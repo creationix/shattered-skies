@@ -524,20 +524,51 @@ export function landscape(tv) {
 			recenter();
 		}
 	}
+	function limitZoom(value) {
+		return context === "map"
+			? clamp(value, 0.24, 1.15)
+			: clamp(value, 0.38, 2.25);
+	}
+	function panLimit() {
+		if (context === "map") return 40 * Math.sqrt(g.nodes.length / 33);
+		return context === "board" ? goal : 6;
+	}
+	function gesture(from, to) {
+		// Unproject the two midpoints onto the horizontal plane. The world
+		// position that was between the fingers stays there as they spread.
+		const next = limitZoom((zoom * from.span) / to.span);
+		const scale = (2 * goal) / innerHeight;
+		const dx =
+			scale *
+			((from.x - innerWidth / 2) * zoom - (to.x - innerWidth / 2) * next);
+		const dy =
+			(scale *
+				((from.y - innerHeight / 2) * zoom - (to.y - innerHeight / 2) * next)) /
+			Math.sin(slant + tilt);
+		const limit = panLimit();
+		// Offsets live in the island's original frame, even after orbiting.
+		shiftX = clamp(
+			shiftX + dx * Math.cos(yaw) + dy * Math.sin(yaw),
+			-limit,
+			limit,
+		);
+		shiftY = clamp(
+			shiftY + (dy * Math.cos(yaw) - dx * Math.sin(yaw)) * Math.sin(slant),
+			-limit,
+			limit,
+		);
+		zoom = next;
+	}
 	function adjust(u, v, z, dt) {
 		if (context === "board") {
 			yaw += u * dt * 2.45;
 			tilt = clamp(tilt - v * dt * 1.55, -0.37, 0.8);
 		} else {
-			const limit = context === "map" ? 40 * Math.sqrt(g.nodes.length / 33) : 6;
+			const limit = panLimit();
 			shiftX = clamp(shiftX + u * dt * distance * 1.45, -limit, limit);
 			shiftY = clamp(shiftY + v * dt * distance * 1.45, -limit, limit);
 		}
-		zoom = clamp(
-			zoom * Math.exp(-z * dt * 1.38),
-			context === "map" ? 0.24 : 0.38,
-			context === "map" ? 1.15 : 2.25,
-		);
+		zoom = limitZoom(zoom * Math.exp(-z * dt * 1.38));
 	}
 	function direction(from, to) {
 		const { x, y, z } = point(to).sub(point(from));
@@ -662,6 +693,7 @@ export function landscape(tv) {
 		resize,
 		lighting,
 		adjust,
+		gesture,
 		recenter,
 		cameraMode,
 		direction,

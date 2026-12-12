@@ -91,6 +91,43 @@ function art() {
 			disc(250, 254, 6, ice),
 	);
 }
+function touchScreen() {
+	const ring = (x, y, dx, dy, c, label) =>
+		at(
+			x,
+			y,
+			1,
+			text(0, -71, label, c, 23) +
+				disc(0, 0, 54, c) +
+				disc(0, 0, 51, "#142a40") +
+				disc(0, 0, 23, c + "36") +
+				line("0,0 " + dx + "," + dy, c, 3) +
+				disc(dx, dy, 21, c),
+		);
+	return svg(
+		'<rect x="7" y="12" width="506" height="316" rx="27" fill="#132f48" stroke="#809bad" stroke-width="4"/>' +
+			island(260, 121, 0.76, red) +
+			ring(105, 128, 32, -25, gold, "Aim") +
+			ring(415, 128, -29, 24, ice, "Orbit") +
+			at(
+				75,
+				260,
+				0.95,
+				'<path fill="#11263b" stroke="#ffda89" stroke-width="3" d="M-14 -44H14V-14H44V14H14V44H-14V14H-44V-14H-14Z"/>',
+			) +
+			badge(444, 224, "Y", gold, 16) +
+			badge(444, 296, "A", gold, 16) +
+			badge(408, 260, "X", ice, 16) +
+			badge(480, 260, "B", "#ff9286", 16) +
+			disc(234, 242, 14, ice) +
+			disc(286, 242, 14, ice) +
+			arrow(311, 242, 44, ice) +
+			'<g transform="translate(209 242) rotate(180)">' +
+			arrow(0, 0, 44, ice) +
+			"</g>" +
+			text(260, 291, "Pinch to zoom", ice, 21),
+	);
+}
 function controller() {
 	const stick = (x, y, name) =>
 		disc(x, y, 35, "#0b1c2d") +
@@ -249,7 +286,7 @@ export const chapters = [
 	"Win the sky",
 	"Weather & revival",
 ];
-export function guide(page, pad, intro, limit) {
+export function guide(page, pad, intro, limit, touch = false) {
 	const confirm = pad ? "A" : "OK",
 		cancel = pad ? "B" : "Back";
 	const pages = [
@@ -265,36 +302,51 @@ export function guide(page, pad, intro, limit) {
 			],
 		],
 		[
-			pad ? controller : remote,
-			...(pad
+			touch ? touchScreen : pad ? controller : remote,
+			...(touch
 				? [
 						[
-							"Left stick · Aim",
-							"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. D-pad picks orders.",
+							"Left side · Aim",
+							"Touch open ground on the left and slide to aim. Tap Y while aiming to select or inspect. Use the arrows to choose orders.",
+						],
+						[
+							"Right side · Camera",
+							"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap the ground to reset.",
 						],
 						[
 							"A · Select     B · Back",
-							"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
-						],
-						[
-							"Right stick · Camera",
-							"Orbit the board or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
+							"X builds. Y opens the map. Put a thumb on each side, well apart, to use both sticks together.",
 						],
 					]
-				: [
-						[
-							"Left and right",
-							"Choose a route or recipient. Up and down select an order.",
-						],
-						[
-							"OK · Select",
-							"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
-						],
-						[
-							"Hold OK · Map",
-							"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
-						],
-					]),
+				: pad
+					? [
+							[
+								"Left stick · Aim",
+								"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. D-pad picks orders.",
+							],
+							[
+								"A · Select     B · Back",
+								"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
+							],
+							[
+								"Right stick · Camera",
+								"Orbit the board or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
+							],
+						]
+					: [
+							[
+								"Left and right",
+								"Choose a route or recipient. Up and down select an order.",
+							],
+							[
+								"OK · Select",
+								"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
+							],
+							[
+								"Hold OK · Map",
+								"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
+							],
+						]),
 		],
 		[
 			() =>
@@ -382,9 +434,11 @@ export function guide(page, pad, intro, limit) {
 			],
 			[
 				"Turn it to fit",
-				(pad
-					? "Move with the stick or D-pad. Rotate with LB or RB."
-					: "Move with arrows. Hold OK to rotate.") +
+				(touch
+					? "Drag on the left to move. Tap ↶ or ↷ to rotate."
+					: pad
+						? "Move with the stick or D-pad. Rotate with LB or RB."
+						: "Move with arrows. Hold OK to rotate.") +
 					" Red squares are blocked. Press " +
 					confirm +
 					" to build for one order.",

@@ -6,7 +6,7 @@
 		"balance": "node balance/run.mjs",
 		"league": "sh balance/tournament.sh",
 		"build": "node pack.cjs",
-		"test": "node sticks.test.mjs && node routes.test.mjs && node captain.test.mjs && node balance/check.mjs && node balance/weather.test.mjs && node storms.test.mjs && node kingdoms.test.mjs && node flyover.test.mjs && node pack.cjs && node check.cjs && node play.cjs && node storm-play.cjs && node sky-play.cjs && node tour-play.cjs && node browser-pad.test.cjs"
+		"test": "node sticks.test.mjs && node routes.test.mjs && node captain.test.mjs && node balance/check.mjs && node balance/weather.test.mjs && node storms.test.mjs && node kingdoms.test.mjs && node flyover.test.mjs && node pack.cjs && node check.cjs && node play.cjs && node storm-play.cjs && node sky-play.cjs && node tour-play.cjs && node browser-pad.test.cjs && node touch-play.cjs"
 	},
 	"devDependencies": {
 		"esbuild": "0.28.2",

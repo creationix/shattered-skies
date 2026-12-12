@@ -69,8 +69,15 @@ const { pathToFileURL } = require("node:url");
 			);
 		};
 		const press = async (b) => {
-			await send([b]);
-			await send();
+			// Hold for exactly one poll. Two slow renders can exceed the
+			// 355 ms D-pad repeat threshold on software WebGL.
+			await page.evaluate(async (button) => {
+				const frame = () => new Promise(requestAnimationFrame);
+				window.changePad([button]);
+				await frame();
+				window.changePad();
+				await frame();
+			}, b);
 		};
 		await press(13);
 		assert.match(await page.locator("#orders .chosen").innerText(), /Recruit/);

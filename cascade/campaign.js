@@ -1,4 +1,5 @@
 import { browserPads } from "./browser-pad.js";
+import { installTouch } from "./ipad/touch.js";
 import { forecast, weatherName } from "./weather-menu.js";
 import {
 	lobby,
@@ -60,7 +61,12 @@ import {
 import { landscape, ink, atlasPoint } from "./crossing.js";
 const $ = (id) => document.getElementById(id),
 	params = new URLSearchParams(location.search),
-	tv = params.has("tv");
+	tv = params.has("tv"),
+	touch =
+		window.skiesTouch ||
+		(!params.has("native") &&
+			!window.skiesNative &&
+			matchMedia("(pointer: coarse)").matches);
 let g = generateMap(724),
 	id = 3,
 	index = 0,
@@ -192,10 +198,28 @@ function closeGuide() {
 	} else mode = "menu";
 }
 const wrap = (n, len) => (n + len) % len;
+const touchHints = {
+	"LS  Aim": "Left · Aim",
+	"RS  Orbit": "Right · Orbit",
+	"LT / RT  Zoom": "Pinch · Zoom",
+	"LS  Move": "Left · Move",
+	"RS  Pan": "Right · Pan",
+	"LB / RB  Island": "Next island",
+	"LB  ↶": "↶ Rotate",
+	"RB  ↷": "Rotate ↷",
+	LB: "◀",
+	"RB  Height": "Height ▶",
+	"LS  Choose island": "Left · Island",
+};
 const keys = (items) =>
 	items
 		.map(
-			([key, text]) => '<button data-key="' + key + '">' + text + "</button>",
+			([key, text]) =>
+				'<button data-key="' +
+				key +
+				'">' +
+				((touch && touchHints[text]) || text) +
+				"</button>",
 		)
 		.join("");
 const cell = (title, text) =>
@@ -392,7 +416,7 @@ function announce(r, a, b) {
 const presets = () =>
 	fixed(g) && !g.done ? ["split", ...Object.keys(versus)] : Object.keys(versus);
 let aid = false;
-let pad = resultPad || params.has("pad") || !!handoff?.pad,
+let pad = touch || resultPad || params.has("pad") || !!handoff?.pad,
 	cursor = null;
 function selectOnMap(k, ax = 0, ay = 0) {
 	const candidates = owned(g).filter((n) => band < 0 || n.tier === band);
@@ -1635,7 +1659,8 @@ function drawUI(snap = false) {
 				: "Starting a game replaces the current match.") +
 			"</p>";
 	}
-	if (mode === "help") modal.innerHTML = guide(page, pad, intro, roundLimit(g));
+	if (mode === "help")
+		modal.innerHTML = guide(page, pad, intro, roundLimit(g), touch);
 	if (mode === "travel") return;
 	if (mode === "pass") view.recenter();
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
@@ -2469,6 +2494,18 @@ window.tvAction = (action, gamepad = false) => {
 	}
 	return key(action);
 };
+const pollTouch =
+	touch &&
+	installTouch({
+		context() {
+			if (demo || surprise || cpu(g)) return null;
+			if (mode === "storm") return weatherStage === "target" ? "weather" : null;
+			if (!["select", "inspect", "review", "catalog", "place"].includes(mode))
+				return null;
+			return wide ? "map" : mode + id;
+		},
+		gesture: view.gesture,
+	});
 drawUI(true);
 $("loading").hidden = true;
 let t0 = performance.now(),
@@ -2484,6 +2521,7 @@ const pollPads = params.has("native")
 		});
 function frame(t) {
 	pollPads?.();
+	if (pollTouch) pollTouch();
 	analogFrame(t);
 	const leg = view.render(
 		t,

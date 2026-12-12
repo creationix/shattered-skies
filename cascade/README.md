@@ -18,6 +18,14 @@ Start each turn with two orders. Take the last opposing island to win early or h
 - Choose **Extra order** before spending your last order. Donate 4 ore for one extra order this turn and 6 for a second. You spend only ore. Buying with one order left gives you two. The lowest-scoring rival who still owns land receives the full amount. Ties go to the player with less ore, then the next in turn order. Check the recipient before confirming. Fixed teammates cannot receive donations. Unspent ore carries over. Unused orders expire.
 - Select Build and press OK for construction. Choose a design with left and right. Press OK to position it, use the arrows to move, hold OK to rotate about the white square and tap OK to build. Red squares are blocked. Back returns to the plans. On a keyboard use B to open plans, R to rotate, M for the map, Enter to confirm and Escape to go back.
 
+### Touch on iPad and in the browser
+
+Touch an open spot on the left half of the board and slide to aim. Keep aiming and tap **Y** with your other thumb to select an island you own or inspect a rival. Tap **Y** without aiming to open the map. Slide on the right half to orbit the board or pan the map. Start with thumbs far apart on opposite halves to use both sticks at once.
+
+Start two fingers near each other to pinch and zoom around the point between them. Move them together to pan. Lift both fingers to finish. Double-tap open ground to reset the camera. During construction, slide on the left to move the plan and tap the rotation arrows below it to turn it.
+
+The iPad app runs the same game offline. Run `npm run build` in this directory before building the Skies scheme in [Xcode](ipad/Skies.xcodeproj). Choose a signing team for physical devices.
+
 ### Weather and revival
 
 Three to ten players can use weather in free-for-all. If you lose your last island, you still get a turn.
