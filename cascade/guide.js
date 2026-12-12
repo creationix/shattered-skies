@@ -1,3 +1,4 @@
+import { donationCosts } from "./routes.mjs";
 import { plans } from "./plots.mjs";
 import { commands, orderList } from "./orders.js";
 const gold = "#ffda89",
@@ -200,7 +201,7 @@ function shapes() {
 					y0 = Math.min(...p.tiles.map((c) => c[1]));
 				return at(
 					10,
-					6 + 66 * i,
+					1 + 56 * i,
 					1,
 					p.tiles
 						.map(
@@ -212,7 +213,7 @@ function shapes() {
 								'" width="17" height="17" rx="3" fill="#7be2bb"/>',
 						)
 						.join("") +
-						text(131, 32, name, "#fff2db", 22) +
+						text(128, 32, name, "#fff2db", 19) +
 						text(235, 32, p.cost + " ore", gold, 20) +
 						text(391, 32, p.benefit, ice, 20),
 				);
@@ -246,8 +247,9 @@ export const chapters = [
 	"Travel between heights",
 	"Fit a building",
 	"Win the sky",
+	"Weather & revival",
 ];
-export function guide(page, pad, intro) {
+export function guide(page, pad, intro, limit) {
 	const confirm = pad ? "A" : "OK",
 		cancel = pad ? "B" : "Back";
 	const pages = [
@@ -258,7 +260,7 @@ export function guide(page, pad, intro) {
 				"When the earth broke apart, the great engines lifted whole cities into the sky. The rivers kept flowing. Now the engines are running low on ore.",
 			],
 			[
-				"Ten rounds until the last bell",
+				limit + " rounds until the last bell",
 				"Each of you rules a sky kingdom. Take the mines, raise keeps and race for the foundries. When the last bell rings, the kingdom with the most points takes the crown.",
 			],
 		],
@@ -272,7 +274,7 @@ export function guide(page, pad, intro) {
 						],
 						[
 							"A · Select     B · Back",
-							"X opens building plans. Y opens the map. Point at one of your islands and press A to jump there.",
+							"X builds and Y opens the map. Press B at handoff or during CPU play for Menu → Player controls.",
 						],
 						[
 							"Right stick · Camera",
@@ -282,15 +284,15 @@ export function guide(page, pad, intro) {
 				: [
 						[
 							"Left and right",
-							"Switch between the islands you own. Up and down cycle through destinations and orders.",
+							"Choose a route or recipient. Up and down select an order.",
 						],
 						[
 							"OK · Select",
-							"Review an order, then press OK again to confirm. Back cancels or opens the menu.",
+							"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
 						],
 						[
 							"Hold OK · Map",
-							"Use up and down to filter by height. Press OK to go back.",
+							"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
 						],
 					]),
 		],
@@ -301,24 +303,32 @@ export function guide(page, pad, intro) {
 				"</small>" +
 				orderList(
 					"recruit",
-					commands.map(([type]) => ({ type })),
+					commands
+						.filter(([type]) => type !== "revive")
+						.map(([type]) => ({ type })),
 					3,
 					8,
 				) +
 				"</div>",
 			[
-				"Two orders per turn",
+				"Start with two orders",
 				pad
-					? "Use D-pad up and down to pick an order. Left and right cycle through routes. Press A to review."
-					: "Use up and down to find an order. Press OK to review.",
+					? "The gold row at the bottom is your order. D-pad up and down change it. Left and right pick a route. A reviews."
+					: "The gold row at the bottom is your order. Up and down change it. Left and right pick a route. OK reviews.",
 			],
 			[
 				"Spend ore or expand",
-				"Recruit adds three troops here for two ore. Or send troops to capture a neighbor. Each costs one order.",
+				pad
+					? "Recruit adds three troops for two ore. Check your last order, then press A to end your turn. Pass the pad. Only A starts the next turn."
+					: "Recruit adds three troops for two ore. Check your last order, then press OK to end your turn. Pass the remote for the next player to press OK.",
 			],
 			[
-				"Pass the controller",
-				"After two orders the next player takes over. Choose End turn to pass early. Unused ore carries over.",
+				"Extra order",
+				"Donate " +
+					donationCosts[0] +
+					" ore to the lowest-scoring rival for another order this turn. A second costs " +
+					donationCosts[1] +
+					". You spend ore only. One order becomes two.",
 			],
 		],
 		[
@@ -355,7 +365,7 @@ export function guide(page, pad, intro) {
 			],
 			[
 				"A lift opens both directions",
-				"Choose Build lift at a crossing and pay three ore. Rivals can use it too. " +
+				"Spend three ore for a two-way lift. Weather creates updrafts that only carry you uphill. " +
 					(pad
 						? "Use D-pad left and right to pick the route."
 						: "Cycle orders to find a lift route."),
@@ -365,10 +375,8 @@ export function guide(page, pad, intro) {
 			shapes,
 			[
 				"Choose a plan",
-				(pad
-					? "Press X, then left or right."
-					: "Find Construct and press OK.") +
-					" Check the price and bonus. Press " +
+				(pad ? "Press X, then left or right." : "Find Build and press OK.") +
+					" Gold squares fit this plan in at least one rotation. Press " +
 					confirm +
 					" to position it.",
 			],
@@ -383,22 +391,50 @@ export function guide(page, pad, intro) {
 			],
 			[
 				"Invest or score",
-				"Farms and factories pay off next turn. Armories stop two attackers each battle. Keeps and depots score immediately.",
+				"Armories add four defense. A watchtower adds one on a single square. Keeps and depots score immediately.",
 			],
 		],
 		[
 			points,
 			[
 				"Hold valuable land",
-				"Foundry islands score three points, starting keeps two, and other islands one. Buildings add their own points.",
+				"Foundries score three points and produce no ore. Starting keeps score two points and other islands one.",
 			],
 			[
 				"Grow your supply",
-				"From round two, gain one ore per turn plus one per mine. Farm and keep islands each gain a troop.",
+				"From round two, gain one ore plus one per Mine and built Factory. Open the island map for the breakdown. Farms and keeps grow troops.",
 			],
 			[
 				"Count the flags",
-				"Most points after round ten wins. Tied leaders share victory. Capture the last rival island to win early.",
+				"The highest score after round " +
+					limit +
+					" wins. Tied leaders share victory. Capture the last rival island to win early.",
+			],
+		],
+		[
+			() =>
+				svg(
+					island(122, 157, 0.84, red) +
+						island(396, 157, 0.84, blue) +
+						text(260, 68, "Give an island · 1 order") +
+						text(260, 150, "→", gold, 60) +
+						text(122, 249, "Ember", red) +
+						text(396, 249, "Tide", blue) +
+						text(260, 307, "Troops and buildings stay"),
+				),
+			[
+				"Lost your last island?",
+				"In free-for-all with 3–10 players, pick weather first. Press " +
+					confirm +
+					" to lock it in. Move to a marked island, review, then cast.",
+			],
+			[
+				"A way out",
+				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before both orders.",
+			],
+			[
+				"Bring someone back",
+				"Keep at least one island. Choose Revive on another. The recipient can decline or return on their next turn. Each player can return once.",
 			],
 		],
 	];

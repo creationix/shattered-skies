@@ -2,22 +2,47 @@
 
 ## River Kingdoms
 
-Open [Kingdoms.html](Kingdoms.html) in a desktop browser or launch The Cascades on Android TV. The offline game uses Three.js and WebGL. The TV app runs it in a WebView. Two to four players share the controls. The default match starts with four. Back opens the menu with player count, lighting, a new world, a restart, and two short demos. A demo uses a temporary board and returns to your match. The game saves locally after each confirmed order. A restart or new game replaces the save.
+Open [Kingdoms.html](Kingdoms.html) in a desktop browser or launch The Cascades on Android TV. The offline game uses Three.js and WebGL. The TV app runs it in a WebView. Two to ten players share the controls. The default match starts with four. Back opens the menu with player count, lighting, a new world, a restart, and two short demos. A demo uses a temporary board and returns to your match. The game saves locally after each confirmed order. A restart or new game replaces the save.
 
-The first launch opens the [story](guide-0.png). Choose How to play for the six-page illustrated guide. Left and right change pages. A or OK advances and B or Back leaves the guide. Reopen it anytime from the board menu. The first button press starts the original music. Music and Sound effects can be switched off independently in that menu. Settings persist on the device.
+The first launch opens the [story](guide-0.png). Choose How to play for the illustrated guide. Left and right change pages. A or OK advances and B or Back leaves the guide. Reopen it anytime from the board menu. The first button press starts the original music. Music and Sound effects can be switched off independently in that menu. Settings persist on the device.
 
-You have two orders per turn. Take the last opposing island to win early or hold the most points at the end of round ten. A foundry island is worth three, a starting keep is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
+Choose **Back → New match · 2–10 players**. Use left and right to set the number of seats. Move down to **Rounds** to set 5–50 turns per player. Left and right adjust by one. A or OK jumps to the next multiple of five and wraps from 50 to 5. While choosing players, the suggested length grows from 10 rounds for up to five players to 20 for ten. Adjusting the length keeps your choice even when you change the player count. Open any seat with OK or A, change its color and controls, then save. Picking a color in use swaps the two kingdoms. Any seat can be human or CPU. CPU seats also have a strategy setting. Set the combat rule and select **Start match**. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands respectively.
 
-- Left and right switch between your islands. Up and down cycle through orders. Press OK to review, choose troop numbers with the arrows, then OK to commit. Back cancels. Hold OK for the map and use up and down to filter by elevation.
-- Bridges go both ways. Waterfalls carry troops down. Spend three ore on a lift at a marked pass or waterfall for two-way travel. Both sides gain access. Leave one troop behind. Each defender cancels one attacker, and a tie keeps the defending flag.
-- Beginning in round two you get one ore plus one per mine. Farm islands and starting keeps each gain a troop locally. Recruit three troops for two ore.
-- From the first order press Up once, then OK for construction. Choose a design with left and right. Press OK to position it, use the arrows to move, hold OK to rotate about the white square and tap OK to build. Red squares are blocked. Back returns to the plans. On a keyboard use B to open plans, R to rotate, M for the map, Enter to confirm and Escape to go back.
+Each of the ten colors has four songs. Forge is orange and plays hammered strings and percussion. Tide uses airy flutes and Grove uses a harp. Each kingdom shuffles independently and plays a different song on each successive turn. The title appears under the round number. Restoring a match preserves each playlist.
+
+Start each turn with two orders. Take the last opposing island to win early or hold the most points at the end of the selected final round. A foundry island is worth three, a starting keep is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
+
+- Use up and down to choose an order, then left and right to choose a route or recipient. Press OK to review, choose troop numbers with the arrows, then OK to commit. Back cancels. Select **Island map** or hold OK to find another island. Arrows move between highlighted islands. Hold OK again to cycle. OK selects and Back cancels.
+- Bridges go both ways. Waterfalls carry troops down. Spend three ore on a lift at a marked pass or waterfall for two-way travel. Both sides gain access. Leave one troop behind. Each defender cancels one attacker, and a tie keeps the defending flag. After your final order, inspect the result on the island. Press A to end your turn, then pass the controller. As you pass, the camera moves to the next player’s opening island and its neighbors. Fallen players see the full map. Only a fresh A press starts the next human turn. With a remote use OK, or Enter on a keyboard. Choosing End turn or skipping weather already confirms that you want to pass.
+- Beginning in round two you get one ore plus one per Mine and one per built Factory. Twin chimneys mark a Factory. A Foundry with a molten bowl scores three points and produces no ore of its own. Check your income at handoff or on the island map. Farm islands and starting keeps each gain a troop locally. Recruit three troops for two ore.
+- Choose **Extra order** before spending your last order. Donate 4 ore for one extra order this turn and 6 for a second. You spend only ore. Buying with one order left gives you two. The lowest-scoring rival who still owns land receives the full amount. Ties go to the player with less ore, then the next in turn order. Check the recipient before confirming. Fixed teammates cannot receive donations. Unspent ore carries over. Unused orders expire.
+- Select Build and press OK for construction. Choose a design with left and right. Press OK to position it, use the arrows to move, hold OK to rotate about the white square and tap OK to build. Red squares are blocked. Back returns to the plans. On a keyboard use B to open plans, R to rotate, M for the map, Enter to confirm and Escape to go back.
+
+### Weather and revival
+
+Three to ten players can use weather in free-for-all. If you lose your last island, you still get a turn.
+
+1. Choose the weather and confirm with A or OK. Select Pass to skip.
+2. Use the stick or arrows to move among eligible islands. Press Y or hold OK to cycle, including islands that overlap on screen.
+3. Confirm to inspect the target up close. Confirm again to cast. Back returns to the previous step.
+
+Skyfire and Quake both remove up to two troops and leave at least one. Bridge planks fly apart during a quake and reassemble before play resumes. Tailwind gives a rival two troops. Updraft creates a persistent uphill route at a dry pass or waterfall without a lift. At least one endpoint must be claimed and the lower island must be off cooldown. A waterfall alongside it still flows down, while a closed pass remains blocked downhill until someone builds a lift. The affected island has a one-round cooldown.
+
+Starting in round three, a trailing player on one island also gets a free weather choice before both orders if their best chance of taking another island this turn is below one in three. Rain can add three troops to their island.
+
+To bring back a fallen player, own at least two islands. Choose one to give away, select **Revive** and review the recipient. Use Left or Right to cycle recipients. Confirm and pass the controller for the recipient to accept or decline. An accepted gift costs one order and transfers the whole island, troops, buildings and points. The recipient plays in their next normal slot if they still hold land. Each player may return once. CPUs cast weather and accept gifts. Human players decide when to offer islands.
+
+### Changing who plays
+
+At a handoff or during a CPU preview, press **B**, **Menu** or **Back** to pause. Choose **Player controls**. Up and down select any kingdom, including one casting weather. Left or right switches Human and CPU. Press A or OK to apply all changes and resume, or B to discard them. A returning human gets a fresh handoff. A substitute uses the previous strategy or Adaptive. This keeps all confirmed orders, resources, alliances and scores intact.
+
+A human’s unexpected High Chance outcome stays up until dismissed, even on the final order. Fast-forward shows CPU upsets in a brief banner without pausing play.
 
 ### Playing with computer opponents
 
-Highlight a match in **Play with CPUs** and press **Right** to [choose captains](captains.png). Up and down select a captain or the combat setting. Left and right change it. Press A to return and A again to start. Each captain defaults to Adaptive. The game shows the captain's current aim during its turn.
+Highlight a match in **Quick matches & teams** and press **Right** to [choose captains](captains.png). Up and down select a captain or the combat setting. Left and right change it. Press A to return and A again to start. Each captain defaults to Adaptive. The game shows the captain's current aim during its turn.
 
-Raider attacks early. Builder invests in production. Warden protects exposed land. Patient avoids attacking rivals through round five. Opportunist can break that waiting period to counter a threat or take exposed land. Classic uses the original priorities. The modern captains can independently target a dangerous leader or give just enough aid to keep a valuable island out of the leader's hands. They reconsider after each order.
+Raider attacks early. Builder invests in production. Warden protects exposed land. Patient avoids attacking rivals for the first half of the match, up to five rounds. Opportunist can break that waiting period to counter a threat or take exposed land. Classic uses the original priorities. The modern captains can independently target a dangerous leader or give just enough aid to keep a valuable island out of the leader's hands. They reconsider after each order.
 
 In new games, rival starting Keeps are protected through round two. The first side in duels and two-versus-two starts with one extra ore per player to offset the advantage of playing last. These changes do not reassign existing saves.
 
@@ -25,20 +50,20 @@ In new games, rival starting Keeps are protected through round two. The first si
 
 See the [interactive tournament results](balance/Results.html) and [offline simulation instructions](balance/README.md).
 
-From the board, press **B → Play with CPUs**. The first new game is a free-for-all with two people and two computer captains. Other choices include three people and one CPU, two people and one CPU, solo games, and two fixed team games. Press **A** during a CPU turn to speed up the remaining computer orders until a human plays.
+From the board, press **B → Quick matches & teams**. The first new game is a free-for-all with two people and two computer captains. Other choices include three people and one CPU, two people and one CPU, solo games, and two fixed team games. Press **A** during a CPU turn to speed up the remaining computer orders until a human plays.
 
 In a free-for-all, each color scores separately. Make deals out loud. Choose **Send troops**, aim at another player's island, and press **A** to review. Use **X** to switch between an attack and giving troops. On the remote, hold OK during review. Check the number, then press **A** or tap OK to confirm. A gift costs one order. The recipient keeps the troops and nobody is bound by a truce. Computer captains can receive gifts, but they make their own decisions each turn.
 
-Fixed teams share points and can reinforce each other. To separate the scores mid-game, choose **Play with CPUs → Switch this match to free-for-all**. This keeps the map, troops, buildings, ore and remaining orders. Restoring fixed teams requires starting a new match.
+Fixed teams share points and can reinforce each other. To separate the scores mid-game, choose **Quick matches & teams → Switch this match to free-for-all**. This keeps the map, troops, buildings, ore and remaining orders. Restoring fixed teams requires starting a new match.
 
 ### Android TV gamepad
 
-One controller can be passed around. The app switches button hints as you switch between the controller and remote. Point the left stick at an adjacent island to preview its route. The gold ring follows your aim as you rotate the camera. Use D-pad up and down for the complete order list, including recruiting, ending your turn and building a lift alongside an existing waterfall. D-pad left and right select a destination for the highlighted order. A confirms, B cancels and Start opens the menu from the board. The button names follow Android's standard controller layout.
+In Chrome, focus the game, press and release a button to connect a standard gamepad, then use the controller. One controller can be passed around. The app switches button hints as you switch between the controller and remote. Point the left stick at an adjacent island to preview its route. The gold ring follows your aim as you rotate the camera. The gold row in the bottom bar shows your current order. The rows above and below it show where D-pad up and down will take you. Cycle through all available orders, including recruiting, ending your turn and building a lift alongside an existing waterfall. D-pad left and right select a destination for the highlighted order. A confirms, B cancels and Start opens the menu from the board. The button names follow Android's standard controller layout.
 
 | Screen | X or Y | LB and RB |
 | --- | --- | --- |
 | Board | X opens building plans. Y opens the world map. | Previous or next owned island |
-| World map | Y returns without changing islands. | Filter by height |
+| World map | Y cycles through holdings. | Filter by height |
 | Building plans | | Previous or next design |
 | Placement | | Rotate counterclockwise or clockwise |
 
@@ -50,13 +75,14 @@ On the world map, point toward a holding and press A to jump to it. B returns to
 
 | Building | Footprint | Ore | Benefit |
 | --- | --- | ---: | --- |
+| Watchtower | 1 square | 1 | Adds 1 defense in every battle |
 | Depot | 1 × 2 | 1 | 1 point |
 | Farm | Three-square L | 2 | 1 local troop each turn |
 | Factory | Four-square L | 3 | 1 ore each turn |
-| Armory | Four-square T | 2 | Absorbs two attackers per attack |
+| Armory | Four-square T | 2 | Adds 4 defense per Armory in every battle |
 | Keep | 2 × 2 | 3 | 2 points |
 
-All designs cost one order. Each model uses a continuous foundation traced around the occupied squares. The renderer batches structures and foliage together per island. Rivers, cliffs, flags, original settlements and transport landings limit where a building fits. Small outlying islands may have no spare land.
+Gold outlines show land the current building can use in at least one rotation. A Watchtower can fill any spare square. All designs cost one order. Each model uses a continuous foundation traced around the occupied squares. The renderer batches structures and foliage together per island. Rivers, cliffs, flags, original settlements and transport landings limit where a building fits. Small outlying islands may have no spare land.
 
 [World map](atlas.png) · [Factory](blueprint.png) · [Placement](position.png) · [Rotation](rotate.png)
 

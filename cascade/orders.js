@@ -1,17 +1,27 @@
-// Each command gets one row, even on islands with many bridges.
+// The guide and the board use the same order sequence.
+import { donationCosts } from "./routes.mjs";
 export const commands = [
 	["move", "Send troops", ""],
 	["recruit", "Recruit 3", "2 ore"],
 	["build", "Build", "X"],
+	["map", "Island map", "Y"],
 	["lift", "Build lift", "3 ore"],
+	["donate", "Extra order", donationCosts[0] + " ore"],
+	["revive", "Revive", "1 order"],
 	["end", "End turn", ""],
 ];
-export function orderList(selected, choices, ore, units) {
+export function orderList(selected, choices, ore, units, pad = true) {
 	return commands
+		.filter(
+			([t]) =>
+				!["revive", "donate"].includes(t) || choices.some((o) => o.type === t),
+		)
 		.map(([type, label, tag]) => {
-			const present = choices.some((o) => o.type === type);
+			const present = choices.find((o) => o.type === type);
+			if (type === "donate" && present?.cost) tag = present.cost + " ore";
 			const dim =
 				!present ||
+				(type === "donate" && ore < present.cost) ||
 				(type === "move" && units < 2) ||
 				(type === "lift" && ore < 3) ||
 				(type === "recruit" && ore < 2) ||
@@ -22,7 +32,13 @@ export function orderList(selected, choices, ore, units) {
 				'"><b>' +
 				label +
 				"</b><span>" +
-				(present ? tag : "—") +
+				(present
+					? !pad && type === "build"
+						? ""
+						: !pad && type === "map"
+							? ""
+							: tag
+					: "—") +
 				"</span></div>"
 			);
 		})
@@ -42,4 +58,18 @@ export function navigate(choices, index, key) {
 	}
 	const routes = choices.filter((o) => o.type === old.type);
 	return choices.indexOf(cycle(routes, routes.indexOf(old)));
+}
+
+// Preview exactly where a D-pad press will land, even with missing routes.
+export function orderPicker(choices, index) {
+	const row = (key, i) => {
+		const { type } = choices[i];
+		const label = commands.find(([t]) => t === type)[1];
+		return `<button data-key="${key}" class="${key === "tour" ? "chosen" : key}">${label}</button>`;
+	};
+	return (
+		row("up", navigate(choices, index, "up")) +
+		row("tour", index) +
+		row("down", navigate(choices, index, "down"))
+	);
 }

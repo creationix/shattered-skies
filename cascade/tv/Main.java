@@ -10,6 +10,8 @@ import android.util.Log;
 public class Main extends Activity {
  WebView view;
  boolean held;
+ // Only the initial down edge of the physical A key confirms an order.
+ private final android.util.SparseBooleanArray heldA = new android.util.SparseBooleanArray();
  public void onCreate(Bundle state){
   super.onCreate(state);
   view=new WebView(this);
@@ -33,7 +35,7 @@ public class Main extends Activity {
    InputDevice device = InputDevice.getDevice(id);
    if (device != null && device.supportsSource(InputDevice.SOURCE_JOYSTICK) && controller(device)) paired = true;
   }
-  if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl("file:///android_asset/kingdoms.html?tv"+(paired?"&pad":"")+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
+  if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl("file:///android_asset/kingdoms.html?tv&native"+(paired?"&pad":"")+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
   else view.loadUrl("file:///android_asset/index.html?tv"+(getIntent().getBooleanExtra("profile",false)?"&profile":"")+(getIntent().getBooleanExtra("compare",false)?"&compare":""));
  }
  private void send(String action, boolean pad) {
@@ -64,7 +66,14 @@ public class Main extends Activity {
    case KEYCODE_DPAD_DOWN: action = "down"; break;
    case KEYCODE_DPAD_LEFT: action = "left"; break;
    case KEYCODE_DPAD_RIGHT: action = "right"; break;
-   case KEYCODE_BUTTON_A: action = "tour"; break;
+   case KEYCODE_BUTTON_A:
+    int device = e.getDeviceId();
+    if (e.getAction() == ACTION_UP) heldA.delete(device);
+    else if (e.getAction() == ACTION_DOWN && !heldA.get(device)) {
+     heldA.put(device, true);
+     if (e.getRepeatCount() == 0 && !e.isCanceled()) send("tour", true);
+    }
+    return true;
    case KEYCODE_BUTTON_B: case KEYCODE_BACK: action = "back"; break;
    case KEYCODE_BUTTON_X: case KEYCODE_MENU: action = "seed"; break;
    case KEYCODE_BUTTON_Y: action = "map"; break;
@@ -73,6 +82,8 @@ public class Main extends Activity {
    case KEYCODE_BUTTON_THUMBR: action = "recenter"; break;
    case KEYCODE_BUTTON_START: action = "menu"; break;
    case KEYCODE_DPAD_CENTER: case KEYCODE_ENTER:
+    // Grip keys on some pads send Enter or Center. Only remotes use these.
+    if (controller(e.getDevice())) return true;
     if (e.getAction() == ACTION_DOWN) {
      if (e.getRepeatCount() == 0) held = false;
      if (!held && (e.isLongPress() || e.getEventTime() - e.getDownTime() >= 450)) {
@@ -83,7 +94,10 @@ public class Main extends Activity {
      send(e.getEventTime() - e.getDownTime() >= 450 ? "capture" : "tour", false);
     }
     return true;
-   default: return super.dispatchKeyEvent(e);
+   default:
+    // Do not let WebView translate spare controller buttons to focused clicks.
+    if (KeyEvent.isGamepadButton(code)) return true;
+    return super.dispatchKeyEvent(e);
   }
   if (e.getAction() == ACTION_DOWN && e.getRepeatCount() == 0) {
    send(action, pad || e.isFromSource(InputDevice.SOURCE_GAMEPAD) || controller(e.getDevice()));
@@ -158,7 +172,7 @@ public class Main extends Activity {
 
  @Override public void onWindowFocusChanged(boolean focused) {
   super.onWindowFocusChanged(focused);
-  if (!focused && view != null) stopStick();
+  if (!focused && view != null) { heldA.clear(); stopStick(); }
  }
  @Override public void onPause(){stopStick();view.onPause();super.onPause();}
  @Override public void onResume(){super.onResume();view.onResume();}

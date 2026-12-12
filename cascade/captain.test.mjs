@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {
+	maxActions,
+	rounds,
 	newMatch,
 	versus,
 	cpu,
@@ -28,7 +30,7 @@ for (const preset of Object.keys(versus)) {
 			const result = issue(g, id, order, qty);
 			assert.ok(!result.error);
 			count[order.type] = (count[order.type] || 0) + 1;
-			assert.ok(++step <= 80);
+			assert.ok(++step <= g.players * rounds * maxActions);
 		}
 		const winning = winners(g);
 		outcomes[winning.length === g.players ? 2 : +cpu(g, winning[0])]++;
@@ -80,3 +82,25 @@ assert.equal(m.player, 1);
 console.log(
 	"Mid-match team split, aid, immediate reversal and independent CPUs passed",
 );
+
+import { roster, rosterKey, lobby, settings } from "./lobby.mjs";
+for (const preset of Object.keys(versus)) {
+	const match = newMatch(729, 4, preset);
+	const prev = structuredClone(match);
+	const controls = roster(match);
+	for (let i = 0; i < match.players; i++) {
+		rosterKey(controls, "right");
+		rosterKey(controls, "down");
+	}
+	assert.deepEqual(match, prev);
+	match.computers = controls.computers;
+	for (let i = 0; i < match.players; i++) {
+		assert.equal(cpu(match, i), !cpu(prev, i));
+		assert.equal(teamPoints(match, i), teamPoints(prev, i));
+		assert.equal(!!settings(lobby(match)).captains[i], cpu(match, i));
+		for (let j = 0; j < match.players; j++)
+			assert.equal(allied(match, i, j), allied(prev, i, j));
+	}
+	assert.deepEqual(winners(match), winners(prev));
+}
+console.log("Changing any preset seat preserves alliances and scores");

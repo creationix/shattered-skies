@@ -128,8 +128,12 @@ const assert = require("node:assert/strict");
 
 		await press("build", "right", "right");
 		await snap("armory");
+		assert.match(await p.locator("#order").innerText(), /\+4 defense/i);
 		await press("right");
 		await snap("keep");
+		await press("right");
+		await snap("watchtower");
+		assert.match(await p.locator("#order").innerText(), /Watchtower/i);
 		await press(
 			"right",
 			"right",
@@ -150,25 +154,28 @@ const assert = require("node:assert/strict");
 			city.g.nodes[3].built.map((p) => p.kind),
 			["Farm", "Depot"],
 		);
-		assert.equal(city.mode, "pass");
+		assert.equal(city.mode, "result");
+		assert.equal(city.g.lastOrder.kind, "Depot");
+		await press("tour");
+		assert.equal((await stateOf()).mode, "pass");
 		await snap("settlement");
 		await p.reload();
 		await p.waitForFunction(() => window.tvAction);
-		await press("up", "tour", "right");
+		await press("down", "down", "tour", "right");
 		await snap("blueprint");
 		await press("tour", "capture");
 		await snap("rotate");
 		await press("tour");
 		assert.equal(await p.evaluate(() => inspectMatch().mode), "place");
 		assert.equal(await p.evaluate(() => inspectMatch().g.orders), 2);
-		await press("back", "back", "down");
+		await press("back", "back", "up", "up");
 		await press("capture");
 		await snap("atlas");
 		for (let i = 0; i < 3; i++) {
-			await press("down");
+			await pad("rb");
 			assert.equal(await p.locator(".token").count(), 11);
 		}
-		await press("down");
+		await pad("rb");
 		assert.equal(await p.locator(".token").count(), 33);
 		await press("tour", "tour", "left");
 		await snap("review");
@@ -195,18 +202,25 @@ const assert = require("node:assert/strict");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 3);
 		await pad("map", "rb", "rb", "tour");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 4);
-		for (let i = 0; i < landingIndex; i++) await press("down");
+		assert.ok(landingIndex > 0);
+		await press("up", "up");
+		assert.match(await p.locator("#orders .chosen").innerText(), /Extra order/);
+		await press("up");
+		assert.match(await p.locator("#orders .chosen").innerText(), /Build lift/);
 
 		await press("tour", "tour");
 		await snap("lift");
+		assert.equal((await stateOf()).mode, "result");
+		assert.equal((await stateOf()).g.lastOrder.type, "lift");
+		await press("tour");
 		const state = await p.evaluate(() => inspectMatch());
 		assert.equal(state.mode, "pass");
 		assert.equal(state.g.ore[0], 0);
 		assert.equal(state.g.player, 1);
 		assert.ok(state.g.edges.find((e) => e.a === 3 && e.b === 4).lift);
-		await press("tour", "back", "down", "tour");
+		await press("tour", "back", "down", "down", "tour");
 		await snap("rules");
-		await press("back", "down", "down", "down", "tour", "down", "tour");
+		await press("back", "down", "tour", "left", "left", "up", "tour");
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
 		await press("back", "up", "tour");
 		assert.match(await p.locator("#keys").innerText(), /Construction demo/);
@@ -218,6 +232,8 @@ const assert = require("node:assert/strict");
 		await pad("tour", "tour");
 		assert.equal((await stateOf()).g.ore[0], 2);
 		await pad("seed", "left", "tour", "tour");
+		assert.equal((await stateOf()).mode, "result");
+		await pad("tour");
 		assert.equal((await stateOf()).mode, "pass");
 		for (let turn = 1; turn < 20; turn++) {
 			await pad("tour", "up");
@@ -228,7 +244,7 @@ const assert = require("node:assert/strict");
 		assert.match(await p.locator("#order").innerText(), /Ember wins/);
 		console.log("Two-player gamepad match passed through final scoring");
 		// Start from the results menu and play through the CPU turns with the pad.
-		await pad("back", "down", "down", "tour");
+		await pad("back", "down", "down", "down", "down", "tour");
 		assert.match(
 			await p.locator("#modal .selected").innerText(),
 			/Free-for-all .*2 players .*2 CPUs/,
@@ -243,26 +259,26 @@ const assert = require("node:assert/strict");
 			"warden",
 		]);
 		assert.equal((await stateOf()).g.preset, "rivals");
-		for (let round = 1; round <= 10; round++) {
-			for (
-				let human = 0;
-				human < 2 && (await stateOf()).mode === "select";
-				human++
-			) {
-				await pad("up", "tour", "tour");
-				if ((await stateOf()).mode === "pass") await pad("tour");
+		for (let turns = 0; turns < 90; turns++) {
+			const s = await stateOf();
+			if (s.mode === "done") break;
+			if (s.mode === "pass") {
+				await pad("tour");
+				continue;
 			}
-			if ((await stateOf()).mode === "done") break;
-			assert.equal((await stateOf()).mode, "cpu");
+			if (s.mode === "storm" && s.g.player < 2) {
+				await pad("up", "tour");
+				continue;
+			}
+			if (s.mode === "select") {
+				await pad("up", "tour", "tour");
+				continue;
+			}
+			assert.ok(["storm", "cpu", "casting"].includes(s.mode));
 			await pad("tour");
 			await p.waitForFunction(() =>
 				["pass", "done"].includes(inspectMatch().mode),
 			);
-			const next = await stateOf();
-			if (next.mode === "done") break;
-			assert.equal(next.g.round, round + 1);
-			assert.ok(next.g.player < 2);
-			await pad("tour");
 		}
 		assert.equal((await stateOf()).mode, "done");
 		assert.match(await p.locator("#order").innerText(), /wins|tie/);
@@ -272,6 +288,8 @@ const assert = require("node:assert/strict");
 		// Switch combat in place. A seeded underdog attack makes the story reproducible.
 		await pad(
 			"back",
+			"down",
+			"down",
 			"down",
 			"down",
 			"tour",
@@ -320,7 +338,7 @@ const assert = require("node:assert/strict");
 		const playUrl = "file://" + __dirname + "/Kingdoms.html?tv";
 		await p.goto(playUrl + "&pad");
 		await p.waitForFunction(() => window.tvAction);
-		for (let chapter = 0; chapter <= 6; chapter++) {
+		for (let chapter = 0; chapter <= 7; chapter++) {
 			await snap("guide-" + chapter);
 			assert.equal(await p.locator(".guide").count(), 1);
 			assert.ok(
@@ -380,7 +398,7 @@ const assert = require("node:assert/strict");
 			await p.locator("#order").innerText(),
 			/Need more ore|No room/,
 		);
-		await press("back", "back", "down", "down", "down", "tour");
+		await press("back", "back", "down", "down", "down", "down", "tour");
 		const restored = await saved();
 		assert.deepEqual(restored.g.nodes[3], match.g.nodes[3]);
 		await p.goto(playUrl + "&demo&construction");

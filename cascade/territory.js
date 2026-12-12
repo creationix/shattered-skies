@@ -35,14 +35,14 @@ const material = new T.MeshBasicMaterial({
 	side: T.DoubleSide,
 	vertexColors: true,
 });
-export function claim(w, owner = initial[w.id]) {
+export function claim(w, owner = initial[w.id], neutral = 4) {
 	w.owner = owner;
 	if (w.border) {
 		w.border.geometry.dispose();
 		w.border.removeFromParent();
 		w.border = null;
 	}
-	if (owner === 4) return;
+	if (owner === neutral) return;
 	const b = new Batch(),
 		tone = C(colors[owner]),
 		edge = w.edge;
@@ -83,13 +83,17 @@ export function claim(w, owner = initial[w.id]) {
 		}
 	}
 	// A standard on the near bank keeps small holdings legible at a distance.
-	const site = w.tiles
-		.filter((t) => t.z >= w.Z)
-		.sort((a, b) => Math.abs(a.x - w.X) - Math.abs(b.x - w.X) || b.z - a.z)[0];
+	const site =
+		w.standard ??
+		w.tiles
+			.filter((t) => t.z >= w.Z)
+			.sort(
+				(a, b) => Math.abs(a.x - w.X) - Math.abs(b.x - w.X) || b.z - a.z,
+			)[0];
 	if (site) {
-		const x = site.x - 0.48,
+		const x = site.x - (w.standard ? 0 : 0.48),
 			y = site.y,
-			z = site.z + 0.43;
+			z = site.z + (w.standard ? 0 : 0.43);
 		b.cylinder(V(x, y + 0.99, z), 0.034, 0.052, 2.4, 0x382e3b, 6);
 		b.stone(V(x, y + 2.23, z), 0.095, 0.13, 0.095, 0xffdf91);
 		const point = (dx, dy) => V(x + dx, y + dy, z + 0.04 * Math.sin(4 * dx));
@@ -103,9 +107,12 @@ export function claim(w, owner = initial[w.id]) {
 		b.tri(a, e, f, tone);
 		for (let i = 0; i <= owner; i++)
 			b.box(
-				point(0.43 + (i - owner * 0.5) * 0.16, 1.75),
+				point(
+					0.48 + ((i % 5) - Math.min(owner, 4) * 0.5) * 0.16,
+					owner < 5 ? 1.75 : i < 5 ? 1.88 : 1.63,
+				),
 				0.075,
-				0.31,
+				owner < 5 ? 0.31 : 0.16,
 				0.11,
 				0x17233a,
 			);

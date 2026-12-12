@@ -1,0 +1,104 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+(async () => {
+	const { newMatch, owned } = await import("./routes.mjs");
+	const g = newMatch(728, 10);
+	g.done = true;
+	g.round = g.roundLimit;
+	g.nodes.forEach((n, i) => {
+		if (n.owner >= g.players && i % 5) n.owner = Math.floor(i / 4) % g.players;
+	});
+	const save = JSON.stringify({
+		version: 3,
+		g,
+		id: owned(g)[0].id,
+		index: 0,
+		mood: 0,
+	});
+	const browser = await chromium.launch({
+		channel: "chrome",
+		args: ["--mute-audio", "--enable-unsafe-swiftshader"],
+	});
+	try {
+		const page = await browser.newPage({
+			viewport: { width: 1280, height: 720 },
+		});
+		const errors = [];
+		page.on("pageerror", (e) => {
+			errors.push(e.message);
+			console.log(e.stack?.slice(0, 380));
+		});
+		page.on("console", (m) => {
+			if (m.type() === "error") console.log(m.text().slice(0, 220));
+		});
+		await page.addInitScript((save) => {
+			localStorage.setItem("cascades-match-v1", save);
+			localStorage.setItem("cascades-guide-v1", "seen");
+			localStorage.setItem("sky-music", "off");
+			localStorage.setItem("sky-effects", "off");
+		}, save);
+		await page.goto(
+			process.env.PLAY_URL ||
+				pathToFileURL(__dirname + "/../site/index.html").href + "?tv&pad",
+		);
+		await page.waitForFunction(() => !!window.tvAction);
+		const pad = async (...buttons) =>
+			page.evaluate(
+				(buttons) => buttons.forEach((b) => tvAction(b, true)),
+				buttons,
+			);
+		const snap = async (name) => {
+			if (process.env.SHOTS)
+				await page.screenshot({
+					path: process.env.SHOTS + "/" + name + ".png",
+				});
+		};
+		const saved = () =>
+			page.evaluate(() => localStorage.getItem("cascades-match-v1"));
+		const before = await saved();
+		const result = await page.locator("#order").innerText();
+		console.log(result);
+		assert.match(await page.locator("#keys").innerText(), /Fly the isles/);
+		await snap("victory");
+		await pad("tour");
+		await page.waitForSelector("#flightRoute h1", { timeout: 8000 });
+		assert.ok(await page.locator("#order").isHidden());
+		const first = await page.locator("#flightRoute").textContent();
+		await page.waitForTimeout(1500);
+		await snap("flight");
+		console.log(first);
+		await pad("right", "right");
+		assert.match(await page.locator("#flightHints").innerText(), /2×/);
+		await page.waitForFunction(
+			(first) => document.querySelector("#flightRoute").textContent !== first,
+			first,
+			{ timeout: 45000 },
+		);
+		await page.waitForTimeout(1500);
+		await snap("flight-next");
+		await pad("tour");
+		await page.setViewportSize({ width: 1100, height: 720 });
+		await page.waitForTimeout(400);
+		await snap("flight-resize");
+		await pad("back");
+		assert.equal(await page.locator("#order").innerText(), result);
+		assert.equal(await saved(), before);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() =>
+			document.body.classList.contains("flying"),
+		);
+		await page.keyboard.press("Escape");
+		assert.equal(await saved(), before);
+		await pad("right");
+		assert.match(await page.locator("#keys").innerText(), /Next world/);
+		await pad("left", "back");
+		assert.ok(await page.locator("#modal").isVisible());
+		assert.deepEqual(errors, []);
+		console.log(
+			"10-player tour, route change, speed, resize, reentry, final scores and save passed",
+		);
+	} finally {
+		await browser.close();
+	}
+})();

@@ -81,3 +81,27 @@ export function stepper() {
 		},
 	};
 }
+
+// Rank only legal destinations in the requested half-plane. Prefer short
+// hops near the heading and keep a deterministic cycle for overlapping banks.
+export function spatial(items, from, xy, x, y) {
+	if (!items.length) return;
+	if (!items.includes(from)) return items[0];
+	const [u, v] = xy(from);
+	let best = Infinity,
+		next = from;
+	for (const item of items) {
+		const [a, b] = xy(item),
+			dx = a - u,
+			dy = b - v;
+		const along = dx * x + dy * y,
+			across = Math.abs(dx * y - dy * x);
+		if (along <= 0.01) continue;
+		const cost = along + 1.45 * across + (across * across) / along;
+		if (cost < best) {
+			next = item;
+			best = cost;
+		}
+	}
+	return next;
+}

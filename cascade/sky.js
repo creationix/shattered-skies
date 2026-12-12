@@ -77,6 +77,7 @@ export function sky(renderer, tv) {
 				environment: { value: target.texture },
 				basis: { value: new T.Matrix3() },
 				aspect: { value: 1 },
+				scale: { value: 0.64 },
 			},
 			depthTest: false,
 			depthWrite: false,
@@ -85,9 +86,9 @@ export function sky(renderer, tv) {
 			fragmentShader: `varying vec2 screen;
  uniform samplerCube environment;
  uniform mat3 basis;
- uniform float aspect;
+ uniform float aspect,scale;
  void main(){
- vec3 ray=basis*vec3(screen.x*aspect*.64,screen.y*.64,-1.);
+ vec3 ray=basis*vec3(screen.x*aspect*scale,screen.y*scale,-1.);
  gl_FragColor=textureCube(environment,ray);
  #ifndef ENCODE_SKY
  #include <colorspace_fragment>
@@ -106,7 +107,14 @@ export function sky(renderer, tv) {
 	// Give the orthographic board a perspective sky. Ease the horizon into the
 	// frame at play angles while preserving the nadir in the overhead view.
 	const rotation = new T.Matrix4();
+	backdrop.follow = (camera) => {
+		const u = backdrop.material.uniforms;
+		u.basis.value.setFromMatrix4(camera.matrixWorld);
+		u.aspect.value = camera.aspect;
+		u.scale.value = Math.tan((camera.fov * Math.PI) / 360);
+	};
 	backdrop.orient = (yaw, pitch, aspect) => {
+		backdrop.material.uniforms.scale.value = 0.64;
 		const tilt = pitch - 0.24 * Math.sin(2 * pitch);
 		rotation.makeRotationFromEuler(new T.Euler(-tilt, yaw, 0, "YXZ"));
 		backdrop.material.uniforms.basis.value.setFromMatrix4(rotation);

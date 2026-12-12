@@ -22,7 +22,7 @@ button:hover{color:#ffce61}
 #modal{position:absolute;top:50%;left:50%;z-index:9;transform:translate(-50%,-50%);padding:1.5em 2em;width:min(42em,80vw);background:#0b1e31fc}
 #modal button{display:block;width:100%;text-align:left;border-radius:.25em;margin-top:.36em;padding:.38em .7em}
 .selected{background:#f8d085;color:#0b1e31}
-#keys button+button{margin-left:.22em}#keys button:nth-of-type(5){color:#ffda91;font-weight:bold}
+#keys button+button{margin-left:.22em}#keys button[data-key="tour"]{color:#ffda91;font-weight:bold}
 body.wide .token{font-size:.85em}
 body.wide #order{font-size:.82em;padding:.5em .85em}
 body.wide footer{bottom:2.5vh}
@@ -36,14 +36,17 @@ body.wide #scores{position:absolute;left:50%;transform:translateX(-50%);top:-1.5
 #indicator:after{content:"";position:absolute;left:100%;top:50%;margin:.0em 0 0 .18em;transform:translateY(-50%);border-left:.84em solid;border-top:.55em solid transparent;border-bottom:.55em solid transparent}
 #indicator.miss{color:white;opacity:.62}
 #keys button[data-key=""]{pointer-events:none}
-#orders{position:absolute;left:4vw;top:45%;transform:translateY(-50%);width:13.15em;padding:.54em;z-index:4}
-#orders small{display:block;padding:.32em .72em .8em}
-#orders div{display:flex;justify-content:space-between;align-items:center;padding:.52em .55em;border-radius:.25em}
-#orders span{font-size:.84em}
-#orders .chosen{color:#102637;background:#ffda8b}
-#orders .dim{color:#9badbc}
-#keys button:nth-of-type(5){color:inherit;font-weight:inherit}
-#keys button[data-key=tour]{font-weight:bold;color:#ffda91}
+#action{display:flex;max-width:100%;align-items:stretch}
+#orders:not([hidden]){display:grid;flex:none;width:11.15em;border-radius:.5em 0 0 .5em;padding:.12em .35em;border-right:none;background:#0b1e31}
+#orders button{display:flex;align-items:center;gap:.65em;padding:.08em .62em;line-height:1.22;font-size:.86em;font-weight:600;color:#c2d5e0}
+#orders button:before{content:"▲";font-size:.72em;color:#ffda8b}
+#orders .down:before{content:"▼"}
+#orders .chosen{font-size:1.03em;color:#102637;background:#ffda8b;font-weight:750;border-radius:.28em;padding-block:.13em}
+#orders .chosen:before{content:"▶";color:inherit}
+#orders button:not(.chosen):hover{color:#ffda8b}
+#orders:not([hidden])+#order{width:35em;border-radius:0 .5em .5em 0;justify-content:space-evenly;gap:.9em;padding:.36em 1em}
+#orders:not([hidden])+#order div+div{padding-left:.9em}
+footer{font-size:min(1.37vw,2.5vh,31px)}
 #modal.manual{width:88vw;padding:0;max-width:163vh;box-shadow:0 0 0 100vmax #0813279e;overflow:hidden;background:linear-gradient(123deg,#142f44,#091929);font-size:min(1.5vw,2.67vh)}
 body.reading footer,body.reading header,body.reading #labels{visibility:hidden}
 .guide{height:31em;display:flex;flex-direction:column;padding:1.6em 2em 1em}
@@ -75,9 +78,58 @@ body.reading footer,body.reading header,body.reading #labels{visibility:hidden}
 #battle h1{font-size:2em;margin:.35em 0}
 #battle p{color:#e9f5fc;font:1.16em/1.45 Georgia}
 #battle button{background:#ffda89;color:#112739;border-radius:.35em;font-weight:bold;padding:.45em .95em}
+#modal.players{width: min(84vw,141vh);padding:0;overflow:hidden;font-size:min(1.4vw,2.45vh);box-shadow:0 0 0 100vmax #081327a6}
+.lobby{display:grid;grid-template-columns:54% 46%;min-height:30em}
+.lobby section{padding:1.45em 1.8em}
+.lobby h1{font-size:2em;margin:.2em 0 .48em}
+#modal .lobby button{display:flex;justify-content:space-between;align-items:center;padding:.46em .8em;border:1px solid #6e99aa3d;background:#203c52;margin:.3em 0;font-weight:600}
+#modal .lobby button.selected{color:#102336;background:#ffda8b}
+#modal .lobby button span{display:flex;align-items:center}
+.lobby i{display:inline-block;width:.92em;height:.92em;border-radius:50%;box-shadow:0 0 0 2px #193047;margin-right:.7em}
+.lobby .banner{text-align:center;display:flex;align-items:center;flex-direction:column;justify-content:center;border-left:1px solid #6e99aa55;background:linear-gradient(#14304488,#0d2438)}
+.banner svg{width:9.7em;filter:drop-shadow(0 .36em .8em #081929);margin:.6em 0 0}
+.banner h1{color:var(--accent);font-size:2.5em}
+#modal .banner p{min-height:3.6em;color:#d8e6ed;font-size:.95em}
+.swatches{display:flex;gap:.66em;margin:1em auto}
+.swatches i{margin:0}
+.swatches .lit{outline:2px solid white;outline-offset:3px}
+#modal .lobbyKeys button{display:inline-block;margin:0;padding:0 .6em;width:auto;text-align:center}
+.lobbyKeys{border-top:1px solid #6e99aa55;text-align:center;color:#ffda8b;padding:.8em}
+body.six #scores span{font-size:.9em;padding:.55em .52em}
+.token.muted{opacity:.45;font-size:.77em}
+.token.candidate{box-shadow:0 0 0 .19em #081c2aaa,0 0 .7em var(--color);z-index:1}
+.token.cursor{z-index:4;outline:.22em solid #ffe383;box-shadow:0 0 0 .46em #132838,0 0 1.4em #ffd375}
+.token.cursor:after{content:"";position:absolute;left:calc(50% - .62em);bottom:calc(100% + .7em);border:.62em solid transparent;border-top:1em solid #ffe383;filter:drop-shadow(0 2px 3px #162737)}
+#modal.forecast{width:min(70vw,124vh);font-size:min(1.36vw,2.42vh);box-shadow:0 0 0 100vmax #07182c88}
+.forecast h1{font-size:2em;margin:.16em 0 .6em}
+#modal.forecast button{display:grid;align-items:center;grid-template-columns:2.8em 8em 1fr;min-height:3.6em;padding:.6em .9em;border:1px solid #90d4ef38}
+.forecast svg{width:2em}
+.forecast span{font-size:.92em}
+.forecastKeys{text-align:center;margin-top:1.3em;color:#ffe0a4}
+.tune{display:block;color:#afcfd9;font-size:.76em;margin-top:.24em}
+#modal .lobby.large section:first-child{padding-block:1em}
+#modal .lobby.large section:first-child h1{font-size:1.65em;margin:.12em 0 .35em}
+#modal .lobby.large section:first-child button{padding:.216em .75em;margin:.18em 0}
+body.large #scores{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:.32em;width:min(51vw,36em)}
+body.large #scores span{font-size:.91em;display:flex;align-items:center;justify-content:space-between;white-space:nowrap;padding:.36em .48em;border-bottom-width:.19em;font-variant-numeric:tabular-nums}
+body.large #scores b{margin-left:.24em}
+body.large.wide .token.muted{opacity:.42;font-size:.71em;padding:.06em .24em}
+body.large.wide .token.muted strong{color:#fff}
+body.large.wide .token.cursor{font-size:1.1em}
+@media(max-width:960px){body.large header{font-size:1.33vw}}
+
+#flight,body.flying :is(header,footer,#labels,#indicator,#battle,#modal){display:none}
+body.flying #flight{display:block;position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 53%,#08102138 100%);animation:reveal 1.15s ease-out}
+@keyframes reveal{from{background-color:#081425}to{background-color:transparent}}
+#flightRoute,#flightHints{position:absolute;bottom:5vh;opacity:0;transition:opacity .85s}
+#flightRoute{left:4vw;padding:.4em 1em;border-left:.18em solid #ffdc96;text-shadow:0 .08em .28em #001025,0 0 .6em #001025;background:linear-gradient(90deg,#091e32c7,transparent);padding-right:4em}
+#flightRoute small{color:#ffe4ae}
+#flightHints{right:4vw;background:#071c30df;border-radius:.45em;padding:.46em;font-size:.9em}
+#flight.hints #flightHints{pointer-events:auto}
+#flight.hints #flightHints,#flight.hints #flightRoute,#flight.names #flightRoute{opacity:1;transition:opacity .35s}
 </style>
 <body>
 <div id="loading">THE CASCADES</div>
-<aside class="box" id="orders" hidden></aside><div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
-<footer><div id="order" class="box"></div><div id="keys" class="box"></div></footer>
-<div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><!--bundle--></body></html>
+<div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
+<footer><div id="action"><aside class="box" id="orders" aria-label="Orders" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer>
+<div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><div id="flight"><div id="flightRoute"></div><div id="flightHints"></div></div><!--bundle--></body></html>

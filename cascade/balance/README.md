@@ -2,6 +2,8 @@
 
 [Open the interactive results](Results.html) or [preview the first page](results.png). The report is one offline file. The runners need a modern Node.js installation. They ran on Node 26. Run the examples from the cascade folder. No browser, GPU or TV is needed for the simulations.
 
+[Explore weather and island gifts](Weather.html) in a separate set of 296,000 free-for-all games. [Read the rules and reproduce the experiment](WEATHER.md).
+
 ## What the data says
 
 The report counts 812,000 simulated games across 6,000 distinct worlds. Its 18 experiments revisit seeds. The four-rival comparison uses all 24 ways of seating Adaptive, Builder, Raider and Warden on 2,000 maps per combat rule. Win share splits ties evenly.

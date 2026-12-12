@@ -1,8 +1,10 @@
+import { kingdom } from "./cultures.mjs";
 import {
 	owned,
+	donation,
+	donationCosts,
 	odds,
 	protectedKeep,
-	names,
 	team,
 	teamPoints,
 	choices,
@@ -10,9 +12,16 @@ import {
 	value,
 	allied,
 	neutral,
-	rounds,
+	roundLimit,
 } from "./routes.mjs";
-import { fit, total, plans } from "./plots.mjs";
+import {
+	fit,
+	total,
+	plans,
+	armorBonus,
+	armoryDefense,
+	strength as defense,
+} from "./plots.mjs";
 
 // Reuse the first valid plan until an island changes. Surveyed plots are
 // immutable during play and the only change to a town is appending a building.
@@ -51,7 +60,7 @@ export const captains = {
 	],
 	patient: [
 		"Patient",
-		"Builds in peace for five rounds, then attacks weakened rivals.",
+		"Builds in peace for up to five rounds, then attacks weakened rivals.",
 	],
 	classic: [
 		"Classic",
@@ -61,11 +70,22 @@ export const captains = {
 export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 	const player = g.player,
 		ore = g.ore[player],
-		remaining = rounds - g.round;
+		remaining = roundLimit(g) - g.round;
 	const holdings = owned(g);
+	// Spend a surplus just before the last order. Keep enough for a useful follow-up.
+	const cost = donationCosts[g.donations ?? 0];
+	if (g.orders === 1 && cost && ore >= cost + (remaining === 0 ? 1 : 3)) {
+		const order = donation(g);
+		if (order)
+			return {
+				id: holdings[0].id,
+				order,
+				stance: "Buy an extra order",
+				score: 0,
+			};
+	}
 	const friend = (n) => allied(g, n.owner, player);
 	const rival = (n) => !friend(n) && n.owner !== neutral;
-	const defense = (n) => n.units + 2 * total(n, "Armory");
 	const exits = g.nodes.map(() => []),
 		threat = g.nodes.map(() => 0);
 	function link(from, to) {
@@ -75,7 +95,7 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 	}
 	for (const e of g.edges) {
 		if (e.kind !== "pass" || e.lift) link(e.a, e.b);
-		if (e.kind === "bridge" || e.lift) link(e.b, e.a);
+		if (e.kind === "bridge" || e.lift || e.updraft) link(e.b, e.a);
 	}
 	if (style !== "classic")
 		return strategy(g, style, {
@@ -98,12 +118,12 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 			if (score <= best.score || preview(g, a.id, order, count).error) return;
 			best = { id: a.id, order, score, count };
 		};
-		for (const o of choices(g, a.id)) {
+		for (const o of choices(g, a.id, false)) {
 			const b = g.nodes[o.to];
 			if (o.type === "move" && !friend(b)) {
 				const need = defense(b) + 1;
 				if (a.units <= need) continue;
-				const reserve = Math.max(1, exposed - 2 * total(a, "Armory"));
+				const reserve = Math.max(1, exposed - armorBonus(a));
 				const count = Math.max(need, a.units - reserve);
 				const risk = a.units - count < reserve ? value(a) * 2 : 0;
 				const pressure = rival(b)
@@ -177,6 +197,7 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 			!total(a, "Armory")
 		)
 			build("Armory", 8);
+		if (exposed === defense(a) + 1) build("Watchtower", 7.9);
 		const safe = danger ? -4 : 0;
 		build("Keep", (remaining <= 1 ? 12 : remaining <= 3 ? 7 : 3) + safe);
 		build("Depot", (remaining <= 1 ? 8 : remaining <= 3 ? 5 : 1.5) + safe);
@@ -219,7 +240,9 @@ function strategy(
 			(g.round >= 4 && priorGap >= 6));
 	const target = (n) => unite && team(g, n.owner) === threatLeader;
 	const opportunist = style === "opportunist";
-	const wait = (style === "patient" || opportunist) && g.round <= 5;
+	const wait =
+		(style === "patient" || opportunist) &&
+		g.round <= Math.min(5, Math.floor(roundLimit(g) / 2));
 	const waitForOpening = (n) =>
 		wait &&
 		rival(n) &&
@@ -229,7 +252,7 @@ function strategy(
 				(defense(n) <= 2 && (value(n) > 1 || n.units === 1)) ||
 				exits[n.id].some((own) => friend(own) && n.units > defense(own) + 1))
 		);
-	const early = g.round <= 4,
+	const early = g.round <= 4 && remaining > 2,
 		late = remaining <= 2;
 	// With only one rival side there is no third party to punish an
 	// exposed front. Switch out of investment mode when the border closes.
@@ -253,7 +276,7 @@ function strategy(
 	const stance = wait
 		? "Bide time"
 		: unite
-			? "Stop " + names[threatLeader]
+			? "Stop " + kingdom(g, threatLeader)
 			: late
 				? ahead
 					? "Hold the lead"
@@ -292,7 +315,7 @@ function strategy(
 	for (const a of holdings) {
 		const exposed = threat[a.id];
 		const danger = exposed > defense(a);
-		const reserve = Math.max(1, exposed - 2 * total(a, "Armory"));
+		const reserve = Math.max(1, exposed - armorBonus(a));
 		const frontier = exits[a.id].filter((n) => !friend(n));
 		const near = frontier.some(rival);
 		const dangerCost = danger ? value(a) * (cautious ? 4 : 2) : 0;
@@ -326,7 +349,7 @@ function strategy(
 					)
 					.map(prize),
 			);
-		for (const o of choices(g, a.id)) {
+		for (const o of choices(g, a.id, false)) {
 			const b = g.nodes[o.to];
 			if (o.type === "move" && !friend(b)) {
 				const need = defense(b) + 1;
@@ -352,7 +375,7 @@ function strategy(
 							{ ...o, aid: true },
 							11 + value(b) * 3,
 							help,
-							"Aid vs " + names[threatLeader],
+							"Aid vs " + kingdom(g, threatLeader),
 						);
 				}
 				if (protectedKeep(g, b) || waitForOpening(b)) continue;
@@ -412,7 +435,7 @@ function strategy(
 				}
 			} else if (o.type === "recruit" && ore >= 2) {
 				const opens = setupValue(a, a.units + 3);
-				if (g.orders === 2 && opens)
+				if (g.orders >= 2 && opens)
 					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0));
 				if (danger && defense(a) + 3 >= exposed)
 					consider(
@@ -431,7 +454,7 @@ function strategy(
 				o.kind === "blocked" &&
 				ore >= 3 &&
 				!friend(b) &&
-				g.orders === 2 &&
+				g.orders >= 2 &&
 				a.units > defense(b) + 1
 			) {
 				consider(o, 6 + prize(b) * 0.85);
@@ -453,10 +476,12 @@ function strategy(
 			remaining > 0 &&
 			near &&
 			exposed >= defense(a) - 2 &&
-			exposed <= defense(a) + 2 &&
+			exposed <= defense(a) + armoryDefense &&
 			!total(a, "Armory")
 		)
 			build("Armory", 8 + value(a) + (guard ? 6 : 0));
+		if (exposed === defense(a) + 1)
+			build("Watchtower", 7 + value(a) + (guard ? 6 : 0));
 		const safe = (exposed ? 1 : 0) + dangerCost;
 		build("Keep", (remaining === 0 ? 13 : late ? 10 : grow ? 7 : 4) - safe);
 		build("Depot", (remaining === 0 ? 9 : late ? 6 : grow ? 4 : 1.5) - safe);

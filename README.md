@@ -8,9 +8,13 @@
 
 ## First game
 
-On a computer, use the arrow keys, Enter and Escape. On Android TV, pass a remote or gamepad between turns. Choose **Play with CPUs**, highlight a match and press Right to pick each captain and the combat rule. Try two people, a Raider and a Builder in free-for-all.
+In Chrome, focus the game and tap a button to wake a standard gamepad. Alternatively, use the arrow keys, Enter and Escape. On Android TV, pass a remote or gamepad between turns. Choose **Back → New match** for two to ten players. Select any seat to set its color, human or computer control and CPU strategy. Choose the combat rule before starting. Try two people, a Raider and a Builder in free-for-all.
 
-Each player has two orders per turn. The highest score after ten rounds wins. In High Chance combat even a small garrison can hold out. Check the odds before you commit.
+Each player starts with two orders. Choose **Extra order** to donate 4 ore to the lowest-scoring active rival. A second extra order costs 6 ore. Both expire at the end of your turn. Set **Rounds** in New match to choose 5–50 turns per player. The highest score after the last round wins. In High Chance combat even a small garrison can hold out. Check the odds before you commit.
+
+## Fly the isles
+
+At the final score, press **A**, **OK** or **Enter** to follow the bridges and falls of your finished world. The flight keeps exploring until you press **B**, **Back** or **Escape**. Left and right adjust speed. Press A or OK in flight to toggle route names. On the score screen, use left or right to switch between the tour and Next world.
 
 ## Run locally
 

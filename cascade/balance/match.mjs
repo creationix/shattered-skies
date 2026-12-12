@@ -1,5 +1,6 @@
 import { surveyIsland } from "../crossing.js";
 import {
+	maxActions,
 	generateMap,
 	seatMap,
 	versus,
@@ -7,7 +8,7 @@ import {
 	team,
 	neutral,
 	value,
-	rounds,
+	roundLimit,
 	winners,
 } from "../routes.mjs";
 import { decide } from "../captain.mjs";
@@ -89,6 +90,9 @@ export function simulate(
 		builds: {},
 		lifts: 0,
 		recruits: 0,
+		donations: 0,
+		oreGiven: 0,
+		oreReceived: 0,
 		out: 0,
 	}));
 	const result = {
@@ -143,7 +147,7 @@ export function simulate(
 							: "attack"
 				: o.plan?.kind || o.type;
 		const v = issue(g, id, o, count);
-		if (v.error || ++result.orders > g.players * rounds * 2)
+		if (v.error || ++result.orders > g.players * roundLimit(g) * maxActions)
 			throw Error(
 				JSON.stringify({
 					seed: g.seed,
@@ -174,6 +178,11 @@ export function simulate(
 		stats.stances[stance] = (stats.stances[stance] || 0) + 1;
 		if (o.type === "build")
 			stats.builds[action] = (stats.builds[action] || 0) + 1;
+		if (action === "donate") {
+			stats.donations++;
+			stats.oreGiven += v.cost;
+			seats[o.recipient].oreReceived += v.cost;
+		}
 		if (action === "recruit") stats.recruits++;
 		if (action === "lift") stats.lifts++;
 		if (action === "end") stats.missed += before;
@@ -207,6 +216,7 @@ export function simulate(
 				action,
 				from: id,
 				to: o.to,
+				recipient: o.recipient,
 				count,
 				plan: o.plan,
 				chance: v.chance,

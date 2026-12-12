@@ -1,15 +1,43 @@
 import assert from "node:assert/strict";
 import {
 	generateMap,
+	roundLimit,
+	finishOrder,
+	newMatch,
+	neutral,
+	donation,
 	choices,
 	issue,
 	preview,
 	routes,
 	owned,
+	oreIncome,
 	winners,
 	points,
 	rounds,
 } from "./routes.mjs";
+
+{
+	const g = newMatch(728, 4);
+	g.round = 11;
+	const island = owned(g, 1)[0];
+	island.kind = "Foundry";
+	island.base = { kind: "Factory" };
+	island.built = [];
+	g.ore[1] = 0;
+	assert.equal(points(g, 1), 3);
+	assert.equal(oreIncome([island]).income, 1);
+	issue(g, owned(g)[0].id, { type: "end" });
+	assert.equal(g.ore[1], 1);
+	island.built.push({ kind: "Factory" }, { kind: "Factory" });
+	assert.deepEqual(oreIncome([island, { kind: "Mine" }]), {
+		base: 1,
+		mines: 1,
+		factories: 2,
+		income: 4,
+	});
+	assert.equal(oreIncome([]).income, 0);
+}
 function connected(g, id) {
 	const visited = new Set([id]);
 	for (const a of visited)
@@ -73,13 +101,27 @@ assert.equal(
 	preview(g, 4, order(4, "move", 3)).error,
 	"Leave one troop behind",
 );
-for (const p of [2, 3, 4]) {
-	const m = generateMap(728, p);
-	for (let i = 0; i < p * rounds; i++) {
+for (const bad of [0, 4, 51, -1, 8.5, "20"])
+	assert.throws(() => newMatch(728, 4, null, bad), RangeError);
+for (const [p, length] of [
+	[2, 5],
+	[3, rounds],
+	[4, rounds],
+	[10, 24],
+	[10, 50],
+]) {
+	let m = newMatch(728, p, null, length);
+	if (p === 3) delete m.roundLimit;
+	assert.equal(roundLimit(m), length);
+	for (let i = 0; i < p * length; i++) {
+		if (i === 10 * p) m = JSON.parse(JSON.stringify(m));
+		assert.ok(!m.done);
+		assert.equal(m.round, Math.floor(i / p) + 1);
 		assert.equal(m.player, i % p);
 		issue(m, owned(m)[0].id, { type: "end" });
 	}
 	assert.ok(m.done);
+	assert.equal(m.round, length);
 	assert.equal(winners(m).length, p);
 	assert.equal(choices(m, 0).length, 0);
 }
@@ -141,9 +183,146 @@ const defended = garden.nodes[4];
 defended.built = [{ kind: "Armory" }, { kind: "Keep" }, { kind: "Depot" }];
 const attack = choices(garden, 3).find((o) => o.type === "move" && o.to === 4);
 assert.equal(preview(garden, 3, attack, 4).wins, false);
-assert.equal(issue(garden, 3, attack, 5).after, 1);
+assert.equal(preview(garden, 3, attack, 4).after, 2);
+assert.equal(preview(garden, 3, attack, 6).wins, false);
+garden.chance = true;
+assert.equal(preview(garden, 3, attack, 6).chance, 0.5);
+assert.equal(preview(garden, 3, attack, 6).defense, 6);
+defended.built.push({ kind: "Armory" });
+assert.equal(preview(garden, 3, attack, 6).defense, 10);
+defended.built.pop();
+garden.chance = false;
+assert.equal(issue(garden, 3, attack, 7).after, 1);
 assert.equal(defended.owner, 0);
 assert.equal(points(garden, 0), 6);
 console.log(
 	"Rotation, collisions, construction costs, income, defenses and captured buildings passed",
+);
+
+// Extra orders are immediate, with the same deterministic recipient on replay.
+{
+	const match = newMatch(725, 5),
+		home = owned(match)[0];
+	const gift = donation(match);
+	assert.deepEqual(gift, { type: "donate", recipient: 1, cost: 4 });
+	const before = structuredClone(match);
+	assert.ok(issue(match, home.id, gift).error);
+	assert.deepEqual(match, before);
+	match.ore = [10, 0, 7, 7, 0];
+	owned(match, 1)[0].built = [{ kind: "Depot" }];
+	owned(match, 4)[0].owner = neutral;
+	assert.equal(donation(match).recipient, 2); // Lower score outranks lower ore.
+	for (const recipient of [0, 1, 3, 4, neutral])
+		assert.ok(issue(match, home.id, { ...gift, recipient }).error);
+	assert.equal(issue(match, home.id, { ...donation(match), cost: -1 }).cost, 4);
+	assert.deepEqual(match.ore, [6, 0, 11, 7, 0]);
+	assert.equal(match.orders, 3);
+	const restored = JSON.parse(JSON.stringify(match));
+	assert.deepEqual(donation(restored), {
+		type: "donate",
+		recipient: 3,
+		cost: 6,
+	});
+	assert.equal(issue(restored, home.id, donation(restored)).cost, 6);
+	assert.deepEqual(restored.ore, [0, 0, 11, 13, 0]);
+	assert.equal(restored.orders, 4);
+	assert.equal(restored.player, 0);
+	restored.ore[0] = 99;
+	assert.equal(donation(restored), undefined);
+	assert.ok(issue(restored, home.id, gift).error);
+	issue(restored, home.id, { type: "end" });
+	assert.equal(restored.player, 1);
+	assert.equal(restored.orders, 2);
+	assert.equal(donation(restored).cost, 4);
+	const team = newMatch(725, 4, "alliance");
+	assert.equal(donation(team).recipient, 2);
+	const late = newMatch(725, 2);
+	late.orders = 1;
+	late.ore[0] = 4;
+	const id = owned(late)[0].id;
+	issue(late, id, donation(late));
+	assert.equal(late.orders, 2);
+	assert.equal(late.ore[1], 7);
+	assert.equal(late.player, 0);
+}
+console.log(
+	"Extra orders, eligibility, prices, ties, replay and turn limits passed",
+);
+
+// The pause is a presentation choice. Advancing a saved result must be
+// identical to playing through once, including rolls and income.
+for (const chance of [true, false])
+	for (const count of [1, 7]) {
+		const match = generateMap(724);
+		match.round = 4;
+		match.orders = 1;
+		match.chance = chance;
+		match.captains = [null, "adaptive", null, null];
+		const move = choices(match, 3).find((a) => a.type === "move" && a.to === 4);
+		const normal = structuredClone(match);
+		const result = issue(normal, 3, move, count);
+		assert.equal(result.passed, true);
+		issue(match, 3, move, count, { pauseAfterOrder: true });
+		assert.equal(match.player, 0);
+		assert.equal(match.lastOrder.wins, result.wins);
+		assert.equal(match.lastOrder.defense, 2);
+		assert.equal(match.nodes[4].units, result.after);
+		assert.equal(match.orders, 0);
+		assert.deepEqual(choices(match, 3), []);
+		const resumed = JSON.parse(JSON.stringify(match));
+		assert.ok(finishOrder(resumed));
+		assert.equal(finishOrder(resumed), false);
+		assert.deepEqual(resumed, JSON.parse(JSON.stringify(normal)));
+	}
+console.log("Last battle, pause, save, resume and CPU handoff passed");
+
+// A final order stays with the active player until they confirm. The outcome
+// must include the action but exclude the next player's income or growth.
+for (const type of ["recruit", "build", "lift", "revive", "aid", "reinforce"]) {
+	const held = generateMap(724);
+	held.round = 4;
+	held.orders = 1;
+	held.secondChances = true;
+	const a = held.nodes[3],
+		b = held.nodes[4];
+	let order = { type };
+	if (type === "aid" || type === "reinforce") {
+		b.owner = type === "aid" ? 1 : 0;
+		order = {
+			...choices(held, a.id).find((o) => o.type === "move" && o.to === b.id),
+			aid: type === "aid",
+		};
+	} else if (type === "lift") {
+		order = choices(held, a.id).find((o) => o.type === "lift");
+	} else if (type === "build") {
+		a.lots = ["1,1"];
+		order.plan = fit(a, "Watchtower");
+	} else if (type === "revive") {
+		for (const island of owned(held, 1)) island.owner = 0;
+		order.recipient = 1;
+	}
+	const auto = structuredClone(held);
+	const nextOre = held.ore[1];
+	const count = order.type === "move" ? 2 : undefined;
+	assert.equal(issue(auto, a.id, order, count).passed, true, type);
+	assert.equal(
+		issue(held, a.id, order, count, { pauseAfterOrder: true }).passed,
+		false,
+		type,
+	);
+	assert.equal(held.player, 0);
+	assert.equal(held.orders, 0);
+	assert.equal(held.lastOrder.type, order.type);
+	assert.equal(held.ore[1], nextOre);
+	if (type === "recruit") {
+		assert.equal(held.lastOrder.before, 8);
+		assert.equal(a.units, 11);
+	}
+	assert.ok(issue(held, a.id, { type: "end" }).error);
+	const saved = JSON.parse(JSON.stringify(held));
+	assert.equal(finishOrder(saved), true);
+	assert.deepEqual(saved, JSON.parse(JSON.stringify(auto)));
+}
+console.log(
+	"Recruit, construction, lift, revival, aid and reinforcement pauses passed",
 );

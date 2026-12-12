@@ -1,3 +1,6 @@
+import { eventScene, currentPath, updraft } from "./weather-fx.js";
+import { cultures, identity } from "./cultures.mjs";
+import { neutral } from "./routes.mjs";
 import { conflict } from "./plots.mjs";
 import { survey, develop, overlay } from "./town.js";
 import * as T from "./vendor/three.module.js";
@@ -6,6 +9,7 @@ import { terrain } from "./world.js";
 import { claim, colors } from "./territory.js";
 import { water, time, waterLighting } from "./water.js";
 import { sky, moods } from "./sky.js";
+import { flyover, skyline } from "./flyover.js";
 const atlasPitch = 1.42;
 // The overhead camera looks down the X axis. Match label positions even
 // during the flight to the map, before the camera reaches its final pose.
@@ -25,7 +29,7 @@ function dispose(o) {
 	});
 	o.removeFromParent();
 }
-function endpoints(a, b, side = 0) {
+export function endpoints(a, b, side = 0) {
 	const d = point(b).sub(point(a));
 	d.y = 0;
 	d.normalize();
@@ -131,7 +135,7 @@ function lift(batch, a, b) {
 }
 function town(w, n, preview) {
 	if (w.decor) dispose(w.decor);
-	if (w.owner !== n.owner || w.count == null) claim(w, n.owner);
+	if (w.owner !== n.owner || w.count == null) claim(w, n.owner, neutral);
 	const b = new Batch();
 	develop(b, w, n, preview);
 	w.count = n.built.length;
@@ -147,6 +151,17 @@ export function landscape(tv) {
 	document.body.prepend(renderer.domElement);
 	const scene = new T.Scene(),
 		camera = new T.OrthographicCamera(-30, 30, 18, -18, 0.1, 200);
+	const drone = new T.PerspectiveCamera(54, 1, 0.08, 280);
+	const mist = new T.FogExp2(0xffce93, 0.025);
+	let flight = null;
+	function fly(seed) {
+		flight = flyover(g, world, endpoints, skyline(land), seed);
+		scene.fog = mist;
+	}
+	function landCamera() {
+		flight = null;
+		scene.fog = null;
+	}
 	const bg = sky(renderer, tv),
 		sun = new T.DirectionalLight(),
 		fill = new T.HemisphereLight(0xffffff, 0xc3a4ce);
@@ -169,6 +184,7 @@ export function landscape(tv) {
 	renderer.shadowMap.autoUpdate = false;
 	function lighting(m) {
 		const c = moods[m];
+		mist.color.set(c[2]);
 		bg.setMood(c);
 		waterLighting(m === 2);
 		sun.color.set(c[4]);
@@ -205,12 +221,31 @@ export function landscape(tv) {
 	trail.renderOrder = 5;
 	scene.add(trail);
 	const matrix = new T.Matrix4();
+	let effect = null,
+		broken = null;
+	function cast(choice) {
+		const a = g.nodes[choice.id];
+		if (choice.kind === "quake") {
+			broken = g.edges.find(
+				(e) => e.kind === "bridge" && (e.a === a.id || e.b === a.id),
+			);
+			if (broken) roads();
+		}
+		effect = eventScene(
+			scene,
+			choice.kind,
+			a,
+			world[a.id].group,
+			broken ? endpoints(g.nodes[broken.a], g.nodes[broken.b]) : null,
+		);
+	}
 	function roads() {
 		if (links) dispose(links);
 		const batches = [new Batch(), new Batch(), new Batch(), new Batch()];
 		for (const e of g.edges) {
 			const b = batches[e.lift ? 3 : g.nodes[e.a].tier];
-			if (e.kind === "bridge") bridge(b, g.nodes[e.a], g.nodes[e.b]);
+			if (e.kind === "bridge" && e !== broken)
+				bridge(b, g.nodes[e.a], g.nodes[e.b]);
 			if (e.lift) lift(b, g.nodes[e.a], g.nodes[e.b]);
 		}
 		links = new T.Group();
@@ -219,12 +254,33 @@ export function landscape(tv) {
 			m.visible = batch.positions.length > 0;
 			links.add(m);
 		}
+		for (const e of g.edges)
+			if (e.updraft && !e.lift) {
+				const [top, base] = endpoints(g.nodes[e.a], g.nodes[e.b], 1.7);
+				links.add(updraft(base, top));
+			}
 		land.add(links);
 		renderer.shadowMap.needsUpdate = true;
 	}
 	function load(state) {
+		effect?.end();
+		effect = broken = null;
 		if (land) dispose(land);
 		g = state;
+		const extent = Math.max(
+			42,
+			...g.nodes.map((n) => Math.hypot(n.x, n.z) + Math.max(n.rx, n.rz) + 2),
+		);
+		Object.assign(sun.shadow.camera, {
+			top: extent,
+			right: extent,
+			left: -extent,
+			bottom: -extent,
+			far: extent + 95,
+		});
+		sun.shadow.camera.updateProjectionMatrix();
+		for (let i = 0; i < neutral; i++) colors[i] = cultures[identity(g, i)][2];
+		colors[neutral] = 0xb1b5a6;
 		land = new T.Group();
 		scene.add(land);
 		world = g.nodes.map((n) => {
@@ -332,7 +388,8 @@ export function landscape(tv) {
 		aim.copy(wide ? V() : point(a));
 		if (b && !wide && !neighbors) aim.lerp(point(b), 0.49);
 		goal = wide
-			? Math.max(44, (46 * innerHeight) / innerWidth)
+			? Math.max(44, ((g.players > 6 ? 62 : 52) * innerHeight) / innerWidth) *
+				Math.sqrt(g.nodes.length / 33)
 			: Math.max(13.6, (17 * innerHeight) / innerWidth);
 		slant = wide ? atlasPitch : 0.68;
 		pan = wide ? Math.PI / 2 : 0.81 - (a.river ? a.angle * 0.73 : 0);
@@ -404,7 +461,10 @@ export function landscape(tv) {
 					.add(V(0, 0.47, 0)),
 				q,
 			];
-		route = new T.CatmullRomCurve3(path);
+		if (kind === "updraft") {
+			const [top, base] = endpoints(b, a, 1.7);
+			route = currentPath(base, top);
+		} else route = new T.CatmullRomCurve3(path);
 		const curve = new T.Mesh(
 			new T.TubeGeometry(route, 32, 0.1, 5, false),
 			shade,
@@ -435,6 +495,8 @@ export function landscape(tv) {
 		renderer.shadowMap.needsUpdate = true;
 	}
 	function resize() {
+		drone.aspect = innerWidth / innerHeight;
+		drone.updateProjectionMatrix();
 		renderer.setPixelRatio(
 			tv
 				? Math.min(1920 / innerWidth, 1080 / innerHeight)
@@ -467,7 +529,7 @@ export function landscape(tv) {
 			yaw += u * dt * 2.45;
 			tilt = clamp(tilt - v * dt * 1.55, -0.37, 0.8);
 		} else {
-			const limit = context === "map" ? 40 : 6;
+			const limit = context === "map" ? 40 * Math.sqrt(g.nodes.length / 33) : 6;
 			shiftX = clamp(shiftX + u * dt * distance * 1.45, -limit, limit);
 			shiftY = clamp(shiftY + v * dt * distance * 1.45, -limit, limit);
 		}
@@ -492,7 +554,19 @@ export function landscape(tv) {
 		shiftY = y + aim.y * Math.cos(atlasPitch);
 	}
 	const target = V();
-	function render(t, labels, instant = false, indicator) {
+	function render(t, labels, instant = false, indicator, rate = 1) {
+		if (flight) {
+			const shot = flight.frame(t, rate);
+			drone.position.copy(shot.position);
+			drone.rotation.set(-shot.pitch, shot.yaw + Math.PI, 0, "YXZ");
+			drone.updateMatrixWorld();
+			bg.follow(drone);
+			time.value = t * 0.001;
+			for (const w of world) w.animate?.(time.value);
+			renderer.render(scene, drone);
+			last = t;
+			return shot.leg;
+		}
 		const k = instant ? 1 : 1 - Math.exp(-Math.min(80, t - last) * 0.012);
 		last = t;
 		target.copy(aim);
@@ -524,6 +598,13 @@ export function landscape(tv) {
 		camera.updateMatrixWorld();
 		bg.orient(angle, pitch, innerWidth / innerHeight);
 		time.value = t * 0.001;
+		if (effect && !effect.update(t)) {
+			effect = null;
+			if (broken) {
+				broken = null;
+				roads();
+			}
+		}
 		for (const w of world) w.animate?.(time.value);
 		if (caravan) {
 			caravan.units.children.forEach((chip, i) => {
@@ -568,7 +649,10 @@ export function landscape(tv) {
 		renderer.render(scene, camera);
 	}
 	return {
+		fly,
+		landCamera,
 		load,
+		cast,
 		sync,
 		filter,
 		plan,

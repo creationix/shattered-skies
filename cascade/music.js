@@ -1,25 +1,18 @@
-// Slow 6/8, with two alternating strains. Each chord has a bass, an open
-// fifth and two upper voices. A dash in the melody leaves the strings alone.
-const chords = {
-	d: [38, 45, 53, 57],
-	c: [36, 43, 52, 55],
-	b: [34, 41, 50, 53],
-	a: [33, 40, 48, 55],
-	f: [41, 48, 53, 57],
-	g: [31, 38, 47, 55],
-	h: [36, 43, 50, 55],
-	s: [38, 45, 52, 57],
-};
-const phrases = [
-	["ddcf", "62 - 65 64", "60 62 - -"],
-	["bgad", "58 - 59 62", "60 57 - -"],
-	["fdch", "- 60 62 -", "64 - 62 60"],
-	["bgds", "58 62 - 59", "57 - - -"],
-	["dcga", "57 62 - 60", "59 - 60 -"],
-	["bfhd", "- 58 60 -", "62 - 57 -"],
-	["fcbd", "65 - 64 60", "62 58 - 57"],
-	["ghsd", "59 62 60 -", "57 - 62 -"],
-].map(([harmony, a, b]) => [harmony, ...(a + " " + b).split(" ").map(Number)]);
+import { playlist, arrangement, books } from "./score.mjs";
+let layer,
+	color = 0,
+	track = 0,
+	signature = "";
+export function theme(c, seed, round) {
+	const token = [c, seed, round].join("/");
+	if (signature !== token) {
+		signature = token;
+		color = c;
+		track = playlist(c, seed, round)[round - 1];
+		if (ctx) changeSong();
+	}
+	return books[color][5][track][0];
+}
 const enabled = { music: true, effects: true };
 try {
 	for (const k of Object.keys(enabled))
@@ -45,6 +38,7 @@ export function toggle(k) {
 			ctx.currentTime,
 			0.06,
 		);
+	if (k === "music" && ctx && enabled.music) changeSong();
 }
 function voice(out, t, midi, level, length, attack = 0.012, type = "sine") {
 	const osc = ctx.createOscillator(),
@@ -73,58 +67,138 @@ function steam(out, t, level, duration, freq) {
 	s.start(t);
 	s.stop(t + duration);
 }
-function lute(t, n, volume) {
-	voice(bus, t, n, volume, 3.9, 0.034);
-	voice(bus, t + 0.002, n + 12.02, volume * 0.21, 1.51, 0.025);
-	voice(bus, t + 0.003, n + 19, volume * 0.048, 0.82, 0.018);
+// Partials, envelopes and a little detuning distinguish each kingdom's ensemble.
+const instruments = {
+	bow: [
+		0.42,
+		"sine",
+		[
+			[7, 0.16],
+			[12.03, 0.15],
+		],
+	],
+	horn: [
+		0.14,
+		"triangle",
+		[
+			[7, 0.22],
+			[12, 0.12],
+		],
+	],
+	flute: [
+		0.11,
+		"sine",
+		[
+			[12.02, 0.14],
+			[19, 0.07],
+		],
+	],
+	lute: [
+		0.012,
+		"triangle",
+		[
+			[12, 0.24],
+			[19, 0.09],
+		],
+	],
+	glass: [
+		0.045,
+		"sine",
+		[
+			[12, 0.23],
+			[24.15, 0.11],
+		],
+	],
+	hammer: [
+		0.008,
+		"triangle",
+		[
+			[12.14, 0.26],
+			[18.91, 0.13],
+			[27.71, 0.07],
+		],
+	],
+	harp: [
+		0.023,
+		"sine",
+		[
+			[12, 0.36],
+			[19, 0.19],
+		],
+	],
+	bells: [
+		0.009,
+		"sine",
+		[
+			[12, 0.35],
+			[24.22, 0.14],
+		],
+	],
+	choir: [
+		0.32,
+		"sine",
+		[
+			[0.08, 0.52],
+			[-12, 0.25],
+		],
+	],
+	pipe: [
+		0.055,
+		"triangle",
+		[
+			[12, 0.12],
+			[24, 0.14],
+		],
+	],
+	viol: [
+		0.21,
+		"triangle",
+		[
+			[-0.08, 0.32],
+			[7, 0.16],
+		],
+	],
+	drum: [0.008, "sine", [[12, 0.25]]],
+};
+function playNote({ instrument, t, pitch, amp, duration }) {
+	const [rise, wave, partials] = instruments[instrument];
+	const attack = Math.min(rise, duration * 0.45);
+	voice(layer, next + t, pitch, amp, duration, attack, wave);
+	for (const [n, level] of partials)
+		voice(
+			layer,
+			next + t + 0.006,
+			pitch + n,
+			amp * level,
+			duration * 0.83,
+			attack,
+		);
+	if (instrument === "hammer" || instrument === "drum")
+		steam(layer, next + t, 0.02, 0.098, 750);
+}
+function changeSong() {
+	const now = ctx.currentTime;
+	if (layer) {
+		const old = layer;
+		old.gain.cancelScheduledValues(now);
+		old.gain.setTargetAtTime(0, now, 0.18);
+		setTimeout(() => old.disconnect(), 1250);
+	}
+	layer = ctx.createGain();
+	layer.gain.value = 0.08;
+	layer.gain.setTargetAtTime(1, now, 0.22);
+	layer.connect(bus);
+	bar = 0;
+	next = now + 0.06;
+	schedule();
 }
 function schedule() {
-	if (!ctx || ctx.state !== "running") return;
-	if (next < ctx.currentTime) next = ctx.currentTime + 0.06;
-	while (next < ctx.currentTime + 0.55) {
-		const phrase = Math.floor(bar / 4),
-			i = bar % 4;
-		const variation = phrase % 3;
-		const [harmony, ...melody] = phrases[phrase % phrases.length];
-		const [root, fifth, third, high] = chords[harmony[i]];
-		const beat = [0.496, 0.508, 0.498, 0.534][i];
-		const t = next;
-		if (enabled.music) {
-			// Long, low bow swells overlap over rests in the picked line.
-			voice(bus, t, root, 0.021, 6.8, 0.88);
-			voice(bus, t + 0.08, fifth - 0.035, 0.011, 6.1, 1.03);
-			voice(bus, t + 0.18, third, 0.009, 5.6, 0.92);
-			const pattern =
-				variation === 0
-					? [
-							[0, root + 12],
-							[2, fifth + 12],
-							[3.4, third],
-						]
-					: variation === 1
-						? [
-								[0.1, third],
-								[3, high],
-							]
-						: [
-								[1, fifth],
-								[2.6, third],
-								[4, high],
-							];
-			if (i !== 3)
-				for (const [offset, n] of pattern)
-					lute(t + offset * beat, n, offset < 1 ? 0.019 : 0.012);
-			for (let j = 0; j < 2; j++) {
-				const note = melody[i * 2 + j];
-				if (!note || (variation === 2 && j === 1)) continue;
-				const start = t + beat * (j * 3 + 0.24);
-				voice(bus, start, note, 0.013, 3.7, 0.35);
-				voice(bus, start + 0.028, note + 0.047, 0.004, 3.3, 0.5);
-			}
-		}
-		next += 6 * beat;
-		if (i === 3) next += phrase % 2 === 1 ? 7 : 1.35;
-		bar++;
+	if (!ctx || ctx.state !== "running" || !layer) return;
+	if (next < ctx.currentTime) next = ctx.currentTime + 0.04;
+	while (next < ctx.currentTime + 0.5) {
+		const song = arrangement(color, track, bar++);
+		if (enabled.music) for (const note of song.events) playNote(note);
+		next += song.seconds;
 	}
 }
 export function unlock() {
@@ -156,7 +230,7 @@ export function unlock() {
 		const samples = noise.getChannelData(0);
 		for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 		clock = setInterval(schedule, 180);
-		next = ctx.currentTime + 0.08;
+		changeSong();
 		ctx.onstatechange = schedule;
 		schedule();
 	}
@@ -172,6 +246,7 @@ window.addEventListener("pagehide", () => {
 		clearInterval(clock);
 		ctx.close();
 		ctx = null;
+		layer = null;
 	}
 });
 export function sound(k) {
@@ -187,12 +262,26 @@ export function sound(k) {
 		steam(fx, t, 0.12, 0.11, 750);
 		steam(fx, t + 0.13, 0.065, 0.075, 1800);
 	}
+	if (k === "squall" || k === "quake") {
+		for (const hit of k === "squall"
+			? [0.44, 0.66, 0.89]
+			: [0.15, 0.4, 0.68, 0.95, 1.34]) {
+			steam(fx, t + hit, 0.18, 0.68, k === "squall" ? 690 : 235);
+			voice(fx, t + hit, 38, 0.082, 0.63, 0.012, "triangle");
+		}
+	} else if (["rain", "updraft", "tailwind"].includes(k))
+		steam(fx, t, 0.11, 1.8, 1300);
 	const notes = {
+		updraft: [55, 62, 67, 74, 79],
+		rain: [74, 71, 67, 62],
+		tailwind: [62, 69, 74],
+		revive: [57, 62, 65, 69],
 		open: [57],
 		back: [50],
 		build: [50, 62, 69],
 		lift: [50, 57, 62, 69],
 		recruit: [57, 62],
+		donate: [62, 69, 74],
 		move: [45],
 		win: [62, 65, 69, 74],
 		pass: [69, 62, 65],

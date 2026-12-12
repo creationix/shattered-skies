@@ -1,3 +1,4 @@
+export const armoryDefense = 4;
 // Rotation pivots stay on a lot, so even a thin wing can turn at a cliff.
 export const plans = {
 	Farm: {
@@ -21,7 +22,7 @@ export const plans = {
 	},
 	Armory: {
 		cost: 2,
-		benefit: "+2 defense",
+		benefit: "+" + armoryDefense + " defense",
 		tiles: [
 			[0, 0],
 			[-1, 0],
@@ -39,6 +40,7 @@ export const plans = {
 			[0, 1],
 		],
 	},
+	Watchtower: { cost: 1, benefit: "+1 defense", tiles: [[0, 0]] },
 	Depot: {
 		cost: 1,
 		benefit: "+1 point",
@@ -51,6 +53,9 @@ export const plans = {
 export const structures = Object.keys(plans);
 export const total = (n, kind) =>
 	(n.built || []).filter((p) => p.kind === kind).length;
+export const armorBonus = (n) =>
+	total(n, "Armory") * armoryDefense + total(n, "Watchtower");
+export const strength = (n) => n.units + armorBonus(n);
 export const key = (x, z) => x + "," + z;
 export function cells({ x, z, kind, turn }) {
 	return plans[kind].tiles.map(([a, b]) => {
@@ -84,6 +89,10 @@ export function conflict(n, p) {
 	return "";
 }
 export function fit(n, kind, foreground = false) {
+	return placements(n, kind, foreground).next().value ?? null;
+}
+// One source of legal footprints for placement, starting towns and the overlay.
+export function* placements(n, kind, foreground = false) {
 	// Keep the preview in front of the original settlement when there's space.
 	const candidates = foreground
 		? [...n.lots].sort((a, b) => distance(a) - distance(b))
@@ -97,10 +106,9 @@ export function fit(n, kind, foreground = false) {
 	for (const k of candidates) {
 		if (!open.has(k)) continue;
 		const [x, z] = k.split(",").map(Number);
-		for (let turn = 0; turn < 4; turn++) {
+		for (let turn = 0; turn < (kind === "Watchtower" ? 1 : 4); turn++) {
 			const p = { kind, x, z, turn };
-			if (cells(p).every(([a, b]) => open.has(key(a, b)))) return p;
+			if (cells(p).every(([a, b]) => open.has(key(a, b)))) yield p;
 		}
 	}
-	return null;
 }

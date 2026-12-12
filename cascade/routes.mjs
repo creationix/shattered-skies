@@ -1,9 +1,18 @@
-import { plans, total, conflict } from "./plots.mjs";
+import { kingdom, cultures } from "./cultures.mjs";
+import { plans, total, conflict, armorBonus, strength } from "./plots.mjs";
 // No rendering dependencies. The seed controls both geography and the transport graph.
 export const bands = ["Highlands", "Midlands", "Lowlands"];
-export const names = ["Ember", "Tide", "Sol", "Iris"];
+export const maxPlayers = cultures.length;
+export const names = cultures.map((c) => c[0]);
 export const rounds = 10,
-	neutral = 4;
+	neutral = maxPlayers;
+export const minRounds = 5,
+	maxRounds = 50;
+// Older campaigns did not persist a turn limit.
+export function roundLimit(g) {
+	const n = g.roundLimit;
+	return Number.isInteger(n) && n >= minRounds && n <= maxRounds ? n : rounds;
+}
 export const value = (n) =>
 	(n.kind === "Foundry" ? 3 : n.kind === "Keep" ? 2 : 1) +
 	total(n, "Keep") * 2 +
@@ -12,10 +21,21 @@ export const bonus = {
 	Keep: "+1 troop here each turn",
 	Farm: "+1 troop here each turn",
 	Mine: "+1 ore each turn",
-	Foundry: "Worth 3 points",
+	Foundry: "3 points · no ore",
 	Harbor: "Worth 1 point",
 };
+export function islandCount(players) {
+	if (!Number.isInteger(players) || players < 2 || players > maxPlayers)
+		throw RangeError("Choose 2–" + maxPlayers + " players");
+	const chains = Math.max(4, players);
+	return 3 * (chains + Math.ceil((7 * chains) / 4));
+}
 export function generateMap(seed, players = 4, attempt = 0) {
+	const chains = Math.max(4, players),
+		extra = islandCount(players) / 3 - chains,
+		scale = Math.sqrt(chains / 4),
+		// Extend along the horizontal axis of the atlas. Keep older seeds intact.
+		width = scale * (chains > 6 ? 1 + (chains - 6) * 0.065 : 1);
 	let state = seed * 1327 + attempt * 977;
 	const roll = () =>
 		(state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -87,6 +107,63 @@ export function generateMap(seed, players = 4, attempt = 0) {
 		"Frost",
 		"Rain",
 	];
+	if (chains > 4)
+		starts.push(
+			"Ochre",
+			"Glen",
+			"Drift",
+			"Silver",
+			"Flint",
+			"Reed",
+			"West",
+			"Azure",
+			"Bright",
+			"Brass",
+			"Mistwood",
+			"Nettle",
+			"Birch",
+			"Cairn",
+			"Pearl",
+			"Copper",
+			"Lake",
+			"Rust",
+		);
+	if (chains > 6)
+		starts.push(
+			"Aster",
+			"Brine",
+			"Cloudfall",
+			"Birchwood",
+			"Shale",
+			"Hawk",
+			"Marsh",
+			"Cove",
+			"Juniper",
+			"Tor",
+			"Steel",
+			"Willow",
+			"Flame",
+			"Hearth",
+			"Raven",
+			"Gale",
+			"Ruby",
+			"Quartz",
+			"Sage",
+			"Cedar",
+			"Poppy",
+			"Vale",
+			"Salt",
+			"Vine",
+			"Night",
+			"Reef",
+			"Bluff",
+			"Briarwood",
+			"Pear",
+			"Eagle",
+			"Ivy",
+			"Drum",
+			"Quartzwood",
+		);
 	for (let i = starts.length - 1; i > 0; i--) {
 		const j = int(0, i);
 		[starts[i], starts[j]] = [starts[j], starts[i]];
@@ -119,13 +196,13 @@ export function generateMap(seed, players = 4, attempt = 0) {
 			nodes[id].angle = n.angle || 0;
 		}
 	}
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < chains; i++) {
 		let best = -Infinity,
 			plan;
 		for (let k = 0; k < 100; k++) {
 			const angle = range(-0.88, 0.88);
-			let x = range(-21, -1),
-				z = range(-30, 30);
+			let x = range(-21 * scale, -1 + 10 * (scale - 1)),
+				z = range(-30 * width, 30 * width);
 			const sites = [];
 			for (let t = 0; t < 3; t++) {
 				const rx = range(3.9, 7.35),
@@ -150,8 +227,8 @@ export function generateMap(seed, players = 4, attempt = 0) {
 			}
 			const margin = Math.min(
 				...sites.flatMap((a) => [
-					32 - Math.abs(a.z),
-					27 - Math.abs(a.x),
+					32 * width - Math.abs(a.z),
+					27 * scale - Math.abs(a.x),
 					...nodes.map((b) => gap(a, b) - (a.tier === b.tier ? 2 : 0)),
 				]),
 			);
@@ -189,7 +266,7 @@ export function generateMap(seed, players = 4, attempt = 0) {
 		}
 		return links;
 	}
-	for (let j = 0; j < 21; j++) {
+	for (let j = 0; j < extra * 3; j++) {
 		const tier = [0, 2, 1][j % 3];
 		const band = nodes.filter((n) => n.tier === tier);
 		const [u, v] = tree(band).sort(
@@ -217,12 +294,16 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				rz: range(1.65, Math.min(4.8, r * 1.3)),
 				angle: range(-1.5, 1.5),
 			};
-			const clear = Math.min(
-				...nodes.map((n) => gap(n, site) - (tier === n.tier ? 1.7 : -0.35)),
-			);
+			// The best possible placement score caps clearance at 1.4. Even the
+			// two largest islands have that much room beyond 17 world units.
+			let clear = 1.4;
+			for (const n of nodes) {
+				if ((n.x - x) ** 2 + (n.z - z) ** 2 > 17 ** 2) continue;
+				clear = Math.min(clear, gap(n, site) - (tier === n.tier ? 1.7 : -0.35));
+			}
 			const margin = Math.min(
-				36 - Math.abs(z) - r,
-				28 - Math.abs(x) - r,
+				36 * width - Math.abs(z) - r,
+				28 * scale - Math.abs(x) - r,
 				clear,
 			);
 			const score =
@@ -255,7 +336,12 @@ export function generateMap(seed, players = 4, attempt = 0) {
 			.flatMap((a) => band.filter((b) => b.id > a.id).map((b) => [a, b]))
 			.sort(([a, b], [c, d]) => gap(a, b) - gap(c, d));
 		for (const [a, b] of pairs) {
-			if (links.length >= 13 || gap(a, b) > 10) break;
+			if (
+				links.length >=
+					band.length + (chains > 6 ? Math.ceil(chains * 0.6) - 1 : 2) ||
+				gap(a, b) > 10
+			)
+				break;
 			const side = (p, q, r) =>
 				(q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
 			if (
@@ -287,7 +373,11 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				)
 				.sort(([a, b], [c, d]) => gap(a, b) - gap(c, d));
 			for (const [a, b] of passes) {
-				if (used.size >= 4 || gap(a, b) > 10) break;
+				if (
+					used.size >= (chains > 6 ? 2 * Math.ceil(chains / 2) : 4) ||
+					gap(a, b) > 10
+				)
+					break;
 				if (used.has(a) || used.has(b)) continue;
 				link(a.id, b.id, "pass");
 				used.add(a);
@@ -324,24 +414,31 @@ export function seatMap(
 	const edges = world.edges.map((e) => ({ ...e }));
 	if (preset) players = versus[preset].players;
 	// Earlier movers get the watersheds that fared better in rotated starts.
+	const chains = nodes.filter((n) => n.river && n.tier === 0).length;
+	if (players > chains) throw Error("Generate a larger world first");
 	const order =
-		balanced && (!preset || versus[preset].free)
-			? players === 2
-				? variant === "v2"
-					? [2, 0]
-					: [3, 0]
-				: players === 3
-					? variant !== "v1" && seed % 4 === 0
-						? [2, 0, 3]
-						: [2, 3, 0]
-					: [2, 1, 3, 0]
-			: players === 2
-				? [0, 3]
-				: players === 3
-					? [0, 2, 3]
-					: [1, 3, 0, 2];
+		players > 4
+			? Array.from(
+					{ length: players },
+					(_, i) => (i + (seed % players) + players) % players,
+				)
+			: balanced && (!preset || versus[preset].free)
+				? players === 2
+					? variant === "v2"
+						? [2, 0]
+						: [3, 0]
+					: players === 3
+						? variant !== "v1" && seed % 4 === 0
+							? [2, 0, 3]
+							: [2, 3, 0]
+						: [2, 1, 3, 0]
+				: players === 2
+					? [0, 3]
+					: players === 3
+						? [0, 2, 3]
+						: [1, 3, 0, 2];
 
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < chains; i++) {
 		const p = order.indexOf(i);
 		nodes[3 * i].owner = p < 0 ? neutral : p;
 		nodes[3 * i].home = p >= 0;
@@ -356,6 +453,7 @@ export function seatMap(
 		edges,
 		player: 0,
 		round: 1,
+		roundLimit: roundLimit(world),
 		orders: 2,
 		ore: Array(players).fill(3),
 		done: false,
@@ -371,6 +469,18 @@ export function seatMap(
 }
 export function owned(g, p = g.player) {
 	return g.nodes.filter((n) => n.owner === p);
+}
+// Natural Foundries can share the footprint of a Factory. Only structures
+// in the player-built list produce ore, including those inherited by capture.
+export function oreIncome(lands) {
+	const base = lands.length ? 1 : 0;
+	let mines = 0,
+		factories = 0;
+	for (const n of lands) {
+		if (n.kind === "Mine") mines++;
+		factories += total(n, "Factory");
+	}
+	return { base, mines, factories, income: base + mines + factories };
 }
 export function points(g, p) {
 	return owned(g, p).reduce((s, n) => s + value(n), 0);
@@ -421,8 +531,18 @@ export const versus = {
 		detail: "One captain on each side.",
 	},
 };
-export function newMatch(seed, players, preset) {
-	return seatMap(generateMap(seed), players, preset, true, "v4");
+export function newMatch(seed, players, preset, length = rounds) {
+	if (roundLimit({ roundLimit: length }) !== length)
+		throw RangeError("Choose " + minRounds + "–" + maxRounds + " rounds");
+	const g = seatMap(
+		generateMap(seed, preset ? versus[preset].players : players),
+		players,
+		preset,
+		true,
+		"v4",
+	);
+	g.roundLimit = length;
+	return g;
 }
 function pair(g, preset) {
 	const setup = versus[preset];
@@ -458,10 +578,14 @@ function pair(g, preset) {
 	return g;
 }
 export const cpu = (g, p = g.player) =>
-	!!g.preset && p >= versus[g.preset].humans && p < g.players;
+	p >= 0 &&
+	p < g.players &&
+	(g.computers?.[p] ??
+		(g.preset ? p >= versus[g.preset].humans : !!g.captains?.[p]));
 export const fixed = (g) => !!g.preset && !versus[g.preset].free;
 export const team = (g, p) =>
-	!fixed(g) || p === neutral ? p : Number(cpu(g, p));
+	// A substitute plays the same seat on the same team.
+	!fixed(g) || p === neutral ? p : Number(p >= versus[g.preset].humans);
 export const canAid = (g, o) =>
 	!fixed(g) &&
 	o?.type === "move" &&
@@ -496,30 +620,69 @@ export function routes(g, id) {
 		const to = e.a === id ? e.b : e.a;
 		const kind = e.lift
 			? "lift"
-			: e.kind === "bridge"
-				? "bridge"
-				: e.kind === "falls" && id === e.a
-					? "falls"
-					: "blocked";
+			: e.updraft && g.nodes[id].tier > g.nodes[to].tier
+				? "updraft"
+				: e.kind === "bridge"
+					? "bridge"
+					: e.kind === "falls" && id === e.a
+						? "falls"
+						: "blocked";
 		result.push({ to, kind, edge: i });
 	}
 	return result;
 }
-export function choices(g, id) {
-	if (g.done || g.nodes[id]?.owner !== g.player) return [];
+export const weatherEnabled = (g) =>
+	!!g.secondChances && g.players >= 3 && !fixed(g);
+function revivalOrders(g) {
+	if (!weatherEnabled(g) || cpu(g) || owned(g).length < 2) return [];
+	return g.ore.flatMap((_, recipient) =>
+		!g.revived?.[recipient] && !owned(g, recipient).length
+			? [{ type: "revive", recipient }]
+			: [],
+	);
+}
+export const donationCosts = [4, 6];
+export const maxActions = 2 + 2 * donationCosts.length; // Each gift and the order it buys.
+export function donation(g) {
+	const cost = donationCosts[g.donations ?? 0];
+	if (!cost || g.done || !g.orders) return;
+	// Rank live rivals by personal points, then ore, then upcoming turn order.
+	const scores = g.ore.map(() => 0);
+	for (const n of g.nodes) if (n.owner !== neutral) scores[n.owner] += value(n);
+	let recipient;
+	for (let step = 1; step < g.players; step++) {
+		const p = (g.player + step) % g.players;
+		if (!scores[p] || allied(g, p, g.player)) continue;
+		if (
+			recipient === undefined ||
+			scores[p] < scores[recipient] ||
+			(scores[p] === scores[recipient] && g.ore[p] < g.ore[recipient])
+		)
+			recipient = p;
+	}
+	if (recipient !== undefined) return { type: "donate", recipient, cost };
+}
+export function choices(g, id, includeDonation = true) {
+	if (g.lastOrder || g.done || g.nodes[id]?.owner !== g.player) return [];
+	const offer = includeDonation && donation(g);
 	const moves = [],
 		build = [];
 	for (const r of routes(g, id)) {
 		if (r.kind !== "blocked") moves.push({ ...r, type: "move" });
-		if (["falls", "blocked"].includes(r.kind))
+		if (
+			["falls", "blocked"].includes(r.kind) &&
+			!(g.edges[r.edge].updraft && g.edges[r.edge].kind === "falls")
+		)
 			build.push({ ...r, type: "lift" });
 	}
 	return [
 		...moves,
 		...build,
 		{ type: "recruit" },
+		...revivalOrders(g),
 		{ type: "end" },
 		{ type: "build" },
+		...(offer ? [offer] : []),
 	];
 }
 // Symmetric odds. Extra strength matters more than a linear lottery, but
@@ -553,13 +716,22 @@ export function preview(g, id, order, count) {
 	const a = g.nodes[id];
 	if (
 		!order ||
-		!choices(g, id).some(
+		!choices(g, id, order.type === "donate").some(
 			(o) =>
-				o.type === order.type && o.to === order.to && o.edge === order.edge,
+				o.type === order.type &&
+				o.to === order.to &&
+				o.edge === order.edge &&
+				o.recipient === order.recipient,
 		)
 	)
 		return fail("No route");
 	if (order.aid && !canAid(g, order)) return fail("Choose another kingdom");
+	if (order.type === "donate") {
+		const cost = donationCosts[g.donations ?? 0];
+		if (g.ore[g.player] < cost)
+			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
+		return { cost, text: "+1 order this turn" };
+	}
 	if (order.type === "build") {
 		const error = conflict(a, order.plan);
 		if (error) return fail(error);
@@ -568,6 +740,8 @@ export function preview(g, id, order, count) {
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		return { cost, text: benefit };
 	}
+	if (order.type === "revive")
+		return { cost: 0, text: "Revive " + kingdom(g, order.recipient) };
 	if (order.type === "end") return { text: "Pass the remote", cost: 0 };
 	if (order.type !== "move") {
 		const cost = order.type === "lift" ? 3 : 2;
@@ -589,9 +763,9 @@ export function preview(g, id, order, count) {
 	if (!Number.isInteger(count) || count < 1 || count > max)
 		return fail("Invalid force");
 	const friendly = !!order.aid || allied(g, b.owner, g.player);
-	const attack = Math.max(0, count - 2 * total(b, "Armory"));
+	const attack = Math.max(0, count - armorBonus(b));
 	if (g.chance && !friendly) {
-		const defense = b.units + 2 * total(b, "Armory");
+		const defense = strength(b);
 		const chance = odds(count, defense);
 		return {
 			count,
@@ -613,7 +787,7 @@ export function preview(g, id, order, count) {
 		after,
 		friendly,
 		text: order.aid
-			? names[b.owner] + " gets " + count + " · " + after + " total"
+			? kingdom(g, b.owner) + " gets " + count + " · " + after + " total"
 			: friendly
 				? after + " troops at destination"
 				: wins
@@ -621,10 +795,20 @@ export function preview(g, id, order, count) {
 					: "Repelled · " + after + " defenders left",
 	};
 }
+export function finishFallenTurn(g) {
+	if (g.done || !weatherEnabled(g) || owned(g).length || g.orders !== 0)
+		throw Error("No fallen turn");
+	advance(g);
+}
 function advance(g) {
+	g.donations = 0;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
-	const next = alive.find((p) => p > g.player);
-	if (survivingSides(g) === 1 || (next === undefined && g.round === rounds)) {
+	const calendar = weatherEnabled(g) ? g.ore.map((_, i) => i) : alive;
+	const next = calendar.find((p) => p > g.player);
+	if (
+		survivingSides(g) === 1 ||
+		(!alive.some((p) => p > g.player) && g.round >= roundLimit(g))
+	) {
 		g.done = true;
 		return;
 	}
@@ -632,26 +816,54 @@ function advance(g) {
 		g.round++;
 		g.standings = g.ore.map((_, i) => teamPoints(g, i));
 	}
-	g.player = next ?? alive[0];
+	g.player = next ?? calendar[0];
+	if (!alive.includes(g.player)) {
+		g.orders = 0;
+		return;
+	}
 	g.orders = 2;
 	if (g.round === 1) return;
-	g.ore[g.player]++;
-	for (const n of owned(g)) {
-		g.ore[g.player] += total(n, "Factory");
+	const lands = owned(g);
+	g.ore[g.player] += oreIncome(lands).income;
+	for (const n of lands) {
 		n.units += total(n, "Farm");
-		if (n.kind === "Mine") g.ore[g.player]++;
 		if (n.kind === "Farm" || n.kind === "Keep") n.units++;
 	}
 }
-export function issue(g, id, order, count) {
+// Hold a local human's last order before the next income tick. The saved
+// outcome is already applied. Continuing only advances the turn.
+export function finishOrder(g) {
+	if (!g.lastOrder) return false;
+	delete g.lastOrder;
+	advance(g);
+	return true;
+}
+export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	const result = preview(g, id, order, count);
 	if (result.error) return result;
 	const a = g.nodes[id],
 		b = g.nodes[order.to],
 		p = g.player;
+	// Capture pre-order numbers only when a local player may need a receipt.
+	const hold = pauseAfterOrder && !cpu(g) && order.type !== "end";
+	const before = hold ? (b ?? a).units : 0,
+		defender = b?.owner;
 	g.ore[p] -= result.cost;
+	if (order.type === "donate") {
+		g.ore[order.recipient] += result.cost;
+		g.donations = (g.donations ?? 0) + 1;
+		g.orders++;
+		return { ...result, passed: false };
+	}
+	if (order.type === "revive") {
+		a.owner = order.recipient;
+		(g.revived ??= [])[order.recipient] = true;
+	}
 	if (order.type === "build") (a.built ??= []).push({ ...order.plan });
-	if (order.type === "lift") g.edges[order.edge].lift = true;
+	if (order.type === "lift") {
+		g.edges[order.edge].lift = true;
+		delete g.edges[order.edge].updraft;
+	}
 	if (order.type === "recruit") a.units += 3;
 	if (order.type === "move") {
 		if (result.chance !== undefined) {
@@ -666,6 +878,25 @@ export function issue(g, id, order, count) {
 		if (result.wins) b.owner = p;
 	}
 	g.orders--;
-	if (order.type === "end" || !g.orders || survivingSides(g) === 1) advance(g);
+	if (order.type === "end" || !g.orders || survivingSides(g) === 1) {
+		if (!hold) advance(g);
+		else {
+			const receipt = { type: order.type, from: id, before };
+			if (b) receipt.to = b.id;
+			if (order.type === "move") {
+				receipt.sent = result.count;
+				if (!result.friendly)
+					Object.assign(receipt, {
+						type: "battle",
+						defender,
+						defense: before + armorBonus(b),
+						wins: result.wins,
+						chance: result.chance,
+					});
+			}
+			if (order.type === "build") receipt.kind = order.plan.kind;
+			g.lastOrder = receipt;
+		}
+	}
 	return { ...result, passed: p !== g.player };
 }

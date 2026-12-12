@@ -123,9 +123,9 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 	for (let x = -Math.ceil(rx * 1.3); x <= rx * 1.3; x++)
 		for (let z = -Math.ceil(rz * 1.3); z <= rz * 1.3; z++) {
 			if (
-				frac(x, z) > 0.83 ||
+				frac(x, z) > (campaign ? 0.9 : 0.83) ||
 				abs(z - stream(x)) < width(x) + 0.66 ||
-				hills(x, z) > 0.75
+				hills(x, z) > (campaign ? 0.93 : 0.75)
 			)
 				continue;
 			const corners = [
@@ -134,7 +134,8 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 				[0.46, 0.46],
 				[-0.46, 0.46],
 			];
-			if (corners.some(([u, v]) => frac(x + u, z + v) > 0.98)) continue;
+			if (corners.some(([u, v]) => frac(x + u, z + v) > (campaign ? 1 : 0.98)))
+				continue;
 			const y = lotsOnly
 				? 0
 				: max(...corners.map(([u, v]) => h(x + u, z + v)), h(x, z));

@@ -1,3 +1,21 @@
+import { browserPads } from "./browser-pad.js";
+import { forecast, weatherName } from "./weather-menu.js";
+import {
+	lobby,
+	setupKey,
+	setupPanel,
+	settings,
+	roster,
+	rosterPanel,
+	rosterKey,
+} from "./lobby.mjs";
+import { kingdom, identity } from "./cultures.mjs";
+import { neutral, maxPlayers, islandCount, roundLimit } from "./routes.mjs";
+let draftLobby,
+	draftRoster,
+	pausedHandoff = null;
+import { stormChoices, resolveStorm } from "./storms.mjs";
+import { value } from "./routes.mjs";
 import { upset } from "./tales.mjs";
 import { percent } from "./routes.mjs";
 import { captains, decide } from "./captain.mjs";
@@ -11,21 +29,32 @@ import {
 	fixed,
 	dissolve,
 } from "./routes.mjs";
-import { setting, toggle, unlock, sound } from "./music.js";
+import { setting, toggle, unlock, sound, theme } from "./music.js";
 import { chapters, guide } from "./guide.js";
-import { orderList, navigate } from "./orders.js";
-import { aimOrder, controls, stepper } from "./sticks.mjs";
-import { cells, fit, conflict, structures, plans, total } from "./plots.mjs";
+import { orderPicker, navigate } from "./orders.js";
+import { aimOrder, controls, stepper, spatial } from "./sticks.mjs";
+import {
+	cells,
+	fit,
+	conflict,
+	structures,
+	plans,
+	armorBonus,
+	total,
+	strength,
+} from "./plots.mjs";
 import {
 	generateMap,
 	bands,
 	owned,
+	oreIncome,
 	points,
 	choices,
 	preview,
 	bonus,
 	names,
 	issue,
+	finishOrder,
 	winners,
 } from "./routes.mjs";
 import { landscape, ink, atlasPoint } from "./crossing.js";
@@ -42,13 +71,34 @@ const saveKey = "cascades-match-v1";
 const persist = !params.has("test");
 let demo = params.has("demo"),
 	returnMatch = null,
-	previous = null;
+	previous = null,
+	handoff = null,
+	resultPad = false;
 function restore() {
 	if (!persist) return;
 	try {
 		const data = JSON.parse(localStorage.getItem(saveKey));
-		if (data && data.g.nodes.length === 33) {
+		if (
+			data &&
+			data.g.nodes.length === islandCount(data.g.players) &&
+			(!data.version || data.version <= 3)
+		) {
 			g = data.g;
+			g.roundLimit = roundLimit(g);
+			// v1.3 saved paused battles using a dedicated field.
+			if (g.battle) {
+				g.lastOrder = { type: "battle", ...g.battle };
+				delete g.battle;
+			}
+			handoff = data.handoff ?? null;
+			resultPad = !!g.lastOrder && !!data.resultPad;
+			if (handoff)
+				previous = { a: g.nodes[handoff.from], b: g.nodes[handoff.to] };
+			// Previous formats used the next unused player ID for neutral land.
+			if (data.version !== 3) {
+				const oldNeutral = data.version === 2 ? 6 : 4;
+				for (const n of g.nodes) if (n.owner === oldNeutral) n.owner = neutral;
+			}
 			for (const n of g.nodes) n.angle ??= 0;
 			id = data.id;
 			index = data.index;
@@ -59,15 +109,39 @@ function restore() {
 function save() {
 	if (persist && !demo)
 		try {
-			localStorage.setItem(saveKey, JSON.stringify({ g, id, index, mood }));
+			localStorage.setItem(
+				saveKey,
+				JSON.stringify({
+					version: 3,
+					g,
+					id,
+					index,
+					mood,
+					resultPad: g.lastOrder ? pad : undefined,
+					handoff:
+						(mode === "pass" || pausedHandoff) && !cpu(g)
+							? {
+									from: previous.a.id,
+									to: previous.b?.id,
+									report,
+									pad: pausedHandoff?.pad ?? pad,
+								}
+							: undefined,
+				}),
+			);
 		} catch {}
 }
 if (!demo) restore();
+g.secondChances = !demo;
 const view = landscape(tv);
 view.load(g);
 view.lighting(mood);
 const source = () => g.nodes[id],
-	actions = () => choices(g, id),
+	actions = () => {
+		const list = choices(g, id);
+		if (!demo && list.length && !cpu(g)) list.push({ type: "map" });
+		return list;
+	},
 	current = () => actions()[index];
 function token(n, cls, text) {
 	return (
@@ -84,9 +158,15 @@ function token(n, cls, text) {
 		"</div>"
 	);
 }
-let mode = g.done ? "done" : "select",
+let mode = g.lastOrder
+		? "result"
+		: g.done
+			? "done"
+			: handoff
+				? "pass"
+				: "select",
 	count = 0,
-	report = "",
+	report = handoff?.report ?? "",
 	row = 0,
 	playerCount = g.players;
 wide = g.done;
@@ -94,7 +174,12 @@ let page = 0,
 	intro = false;
 const welcomeKey = "cascades-guide-v1";
 try {
-	intro = persist && !demo && !localStorage.getItem(welcomeKey);
+	intro =
+		persist &&
+		!demo &&
+		!g.lastOrder &&
+		!handoff &&
+		!localStorage.getItem(welcomeKey);
 } catch {}
 if (intro) mode = "help";
 function closeGuide() {
@@ -115,22 +200,82 @@ const keys = (items) =>
 		.join("");
 const cell = (title, text) =>
 	"<div><small>" + title + "</small><b>" + text + "</b></div>";
+function incomeCell(lands) {
+	if (!lands.length) return "";
+	const { base, mines, factories, income } = oreIncome(lands);
+	return cell(
+		"+" + income + " ore per turn",
+		base +
+			" base · " +
+			mines +
+			(mines === 1 ? " mine" : " mines") +
+			" · " +
+			factories +
+			(factories === 1 ? " factory" : " factories"),
+	);
+}
+function islandYield(n) {
+	const factories = total(n, "Factory");
+	return (
+		(factories && n.kind === "Foundry" ? "3 points" : bonus[n.kind]) +
+		(factories ? " · +" + factories + " factory ore" : "")
+	);
+}
+const troops = (n) => n + (n === 1 ? " troop" : " troops");
+const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
 const kind = (n) => bands[n.tier] + " · " + n.kind;
 const menu = () => [
-	"Resume",
-	"How to play",
-	"Play with CPUs",
-	"Light · " + ["Sunrise", "Lagoon", "Dusk"][mood],
-	"Local players · " + playerCount,
-	"New local game · " + (g.seed + 1),
-	"Restart map",
-	"Combat · " + (g.chance ? "High Chance" : "Predictable") + "　◀ ▶",
-	"Music · " + setting("music"),
-	"Sound effects · " + setting("effects"),
-	"Watch river demo",
-	"Watch building demo",
+	["resume", "Resume"],
+	...(!g.done ? [["players", "Player controls · Human / CPU"]] : []),
+	["help", "How to play"],
+	["new", "New match · 2–" + maxPlayers + " players"],
+	["light", "Light · " + ["Sunrise", "Lagoon", "Dusk"][mood]],
+	["quick", "Quick matches & teams"],
+	["next", "Next world · " + (g.seed + 1)],
+	["restart", "Restart map"],
+	[
+		"combat",
+		"Combat · " + (g.chance ? "High Chance" : "Predictable") + "　◀ ▶",
+	],
+	["music", "Music · " + setting("music")],
+	["effects", "Sound effects · " + setting("effects")],
+	["demo", "Watch river demo"],
+	["construction", "Watch building demo"],
 ];
+function openMenu() {
+	pausedHandoff = mode === "pass" ? { pad } : null;
+	// Invalidate every pending preview, including a move already in flight.
+	if (cpu(g)) {
+		decision = null;
+		weatherList = [];
+		fast = false;
+		count = index = 0;
+	}
+	resetAxes();
+	mode = "menu";
+	row = 0;
+}
+function resumeMatch() {
+	if (pausedHandoff) pad = pausedHandoff.pad;
+	mode = g.done ? "done" : pausedHandoff ? "pass" : "select";
+	pausedHandoff = null;
+}
+function applyRoster() {
+	const wasCPU = cpu(g);
+	g.computers = draftRoster.computers.slice();
+	if (wasCPU !== cpu(g)) {
+		index = count = 0;
+		id = owned(g)[0]?.id ?? id;
+		pausedHandoff = cpu(g) ? null : { pad: pausedHandoff?.pad ?? pad };
+		if (!cpu(g)) {
+			previous = { a: source() };
+			report = "Human control · " + g.orders + " orders left";
+		}
+	}
+	resumeMatch();
+	save();
+}
 let setup = 0,
 	captainRow = 0,
 	draft = [],
@@ -193,9 +338,14 @@ function dismiss(event) {
 }
 function announce(r, a, b) {
 	if (r.chance === undefined) return;
-	const attacker = names[a.owner],
-		defender = names[b.owner] || "the island guard";
-	surprise = upset(g, r, attacker, defender, b.name);
+	const attacker = kingdom(g, a.owner),
+		defender = kingdom(g, b.owner) || "the island guard";
+	const story = upset(g, r, attacker, defender, b.name);
+	if (g.lastOrder && !story) return;
+	// Fast-forward applies only to CPUs. Do not suppress a human's last attack.
+	surprise = fast && cpu(g, a.owner) ? null : story;
+	if (g.lastOrder && story)
+		g.lastOrder.story = story.title + " · " + story.story;
 	const panel = $("battle");
 	clearTimeout(noticeTimer);
 	panel.hidden = false;
@@ -223,7 +373,7 @@ function announce(r, a, b) {
 			'</p><button data-key="tour">' +
 			(pad ? "A" : "OK") +
 			"　Continue</button>";
-		noticeTimer = setTimeout(() => dismiss(e), 8000);
+		if (cpu(g, a.owner)) noticeTimer = setTimeout(() => dismiss(e), 8000);
 	} else {
 		panel.textContent =
 			(r.wins
@@ -233,7 +383,8 @@ function announce(r, a, b) {
 			b.name +
 			"　·　" +
 			r.after +
-			" remain";
+			" remain" +
+			(story ? "　·　" + story.title : "");
 		noticeTimer = setTimeout(() => (panel.hidden = true), 2400);
 	}
 }
@@ -241,29 +392,29 @@ function announce(r, a, b) {
 const presets = () =>
 	fixed(g) && !g.done ? ["split", ...Object.keys(versus)] : Object.keys(versus);
 let aid = false;
-let pad = params.has("pad"),
+let pad = resultPad || params.has("pad") || !!handoff?.pad,
 	cursor = null;
 function selectOnMap(k, ax = 0, ay = 0) {
 	const candidates = owned(g).filter((n) => band < 0 || n.tier === band);
 	if (!candidates.includes(cursor))
 		cursor = candidates.includes(source()) ? source() : candidates[0];
 	if (!cursor || (!k && !ax && !ay)) return;
-	const [x, y] = atlasPoint(cursor);
-	let best = Infinity;
-	for (const n of candidates) {
-		const [u, v] = atlasPoint(n),
-			dx = u - x,
-			dy = v - y;
-		const forward = k
-			? { left: -dx, right: dx, up: -dy, down: dy }[k]
-			: ax * dx + ay * dy;
-		if (forward <= 0) continue;
-		const score = (dx * dx + dy * dy) / forward;
-		if (score < best) {
-			best = score;
-			cursor = n;
-		}
-	}
+	if (k === "next" || k === "prev")
+		cursor =
+			candidates[
+				wrap(
+					candidates.indexOf(cursor) + (k === "next" ? 1 : -1),
+					candidates.length,
+				)
+			];
+	else
+		cursor = spatial(
+			candidates,
+			cursor,
+			atlasPoint,
+			k ? Number(k === "right") - Number(k === "left") : ax,
+			k ? Number(k === "down") - Number(k === "up") : ay,
+		);
 }
 let piece = 0,
 	placement;
@@ -301,13 +452,18 @@ function buildPanel(a) {
 		select = mode === "catalog";
 	const status =
 		select && issue
-			? "No room"
+			? fit(a, "Watchtower")
+				? "No fit · Try Watchtower"
+				: "Island full"
 			: issue || (price ? "Need more ore" : "Fits here");
 	$("labels").innerHTML = "";
 	$("order").innerHTML =
 		footprint(p) +
 		cell(
-			a.name + " · " + spec.tiles.length + " tiles",
+			a.name +
+				" · " +
+				spec.tiles.length +
+				(spec.tiles.length === 1 ? " tile" : " tiles"),
 			(select ? "◀ " : "") + p.kind + (select ? " ▶" : ""),
 		) +
 		cell(spec.cost + " ore · 1 order", spec.benefit) +
@@ -337,7 +493,7 @@ function buildPanel(a) {
 		? [
 				["left", "◀"],
 				["right", "Plan ▶"],
-				["tour", pad ? "A  Position" : "OK  Position"],
+				...(issue ? [] : [["tour", pad ? "A  Position" : "OK  Position"]]),
 				["back", pad ? "B  Cancel" : "Back  Cancel"],
 			]
 		: [
@@ -358,15 +514,11 @@ function resultLabel() {
 	const winning = winners(g);
 	if (!fixed(g))
 		return (
-			winning.map((i) => names[i]).join(" & ") +
+			winning.map((i) => kingdom(g, i)).join(" & ") +
 			(winning.length > 1 ? " tie" : " wins")
 		);
 	if (winning.length === g.players) return "The teams tie";
-	return cpu(g, winning[0])
-		? "Brass Fleet wins"
-		: g.preset === "duel"
-			? "You win"
-			: "You win together";
+	return allied(g, 0, winning[0]) ? "Alliance wins" : "Brass Fleet wins";
 }
 function scoreboard() {
 	if (fixed(g)) {
@@ -407,6 +559,12 @@ function scoreboard() {
 		)
 		.join("");
 }
+function cpuButtons() {
+	return [
+		...(fast ? [] : [["tour", pad ? "A  Fast forward" : "OK  Fast forward"]]),
+		["back", pad ? "B  Menu" : "Back  Menu"],
+	];
+}
 function prepareCPU() {
 	decision = decide(g);
 	id = decision.id;
@@ -434,7 +592,7 @@ function prepareCPU() {
 				move ? 1250 : fast ? 75 : 450,
 			);
 		},
-		fast ? 100 : 900,
+		fast ? 100 : g.orders === 2 && !g.donations ? 2100 : 900,
 	);
 }
 function cpuCaption(a, b) {
@@ -451,21 +609,412 @@ function cpuCaption(a, b) {
 			count +
 			" troops"
 		);
+	if (o.type === "donate")
+		return (
+			"Give " + o.cost + " ore to " + kingdom(g, o.recipient) + " · +1 order"
+		);
 	if (o.type === "lift") return "Open lift to " + b.name;
 	if (o.type === "build")
 		return "Build " + o.plan.kind + " · " + plans[o.plan.kind].cost + " ore";
 	if (o.type === "recruit") return "Recruit 3 troops · 2 ore";
 	return "End turn";
 }
+let weatherList = [],
+	weatherIndex = 0,
+	weatherStage = "choose";
+const weatherChoice = () => weatherList[weatherIndex];
+const stormTargets = () =>
+	weatherList.filter((o) => o.kind === weatherChoice().kind);
+function prepareStorm() {
+	weatherList = stormChoices(g);
+	if (!weatherList.length) return false;
+	mode = "storm";
+	weatherStage = cpu(g) ? "review" : "choose";
+	weatherIndex = 0;
+	if (cpu(g)) {
+		const state = g,
+			options = weatherList;
+		setTimeout(
+			() => {
+				if (g === state && mode === "storm" && weatherList === options)
+					castStorm();
+			},
+			fast ? 110 : 2100,
+		);
+	}
+	return true;
+}
+function castStorm() {
+	const p = g.player,
+		choice = weatherChoice(),
+		a = g.nodes[choice.id],
+		b = g.nodes[choice.to];
+	const quick = fast && cpu(g);
+	report =
+		kingdom(g, p) +
+		" · " +
+		weatherName(choice.kind) +
+		(choice.kind === "skip" ? "" : " at " + a.name);
+	resolveStorm(g, choice, { pauseAfterOrder: true });
+	if (choice.kind === "updraft") view.sync();
+	if (g.lastOrder) {
+		g.lastOrder.report = report;
+		mode = "result";
+	} else if (g.done) {
+		mode = "done";
+		wide = true;
+	} else if (g.player !== p) {
+		previous = { a };
+		mode = "pass";
+		index = 0;
+		id = owned(g)[0]?.id ?? a.id;
+		if (!cpu(g)) fast = false;
+	} else mode = "select";
+	save();
+	if (choice.kind === "skip" || quick) {
+		drawUI();
+		return;
+	}
+	const next = mode;
+	mode = "casting";
+	$("keys").hidden = $("orders").hidden = true;
+	$("order").innerHTML = cell(
+		weatherName(choice.kind),
+		b ? a.name + " ↑ " + b.name : garrison(a),
+	);
+	$("labels").innerHTML = "";
+	view.cast(choice);
+	sound(choice.kind);
+	setTimeout(() => {
+		if (mode === "casting") {
+			mode = next;
+			drawUI();
+		}
+	}, 2250);
+}
+function drawStorm() {
+	const choice = weatherChoice(),
+		n = g.nodes[choice.id],
+		b = g.nodes[choice.to],
+		ghost = !owned(g).length;
+	const kinds = [...new Set(weatherList.map((o) => o.kind))];
+	const targets = stormTargets(),
+		choose = weatherStage === "choose",
+		review = weatherStage === "review",
+		skip = choice.kind === "skip";
+	const confirm = pad ? "A" : "OK",
+		back = pad ? "B" : "Back";
+	$("modal").hidden = $("indicator").hidden = true;
+	$("stock").innerHTML =
+		'<small style="color:var(--player)">' +
+		(cpu(g) ? "CPU" : "P" + (g.player + 1)) +
+		" · " +
+		kingdom(g, g.player) +
+		"</small><h2>" +
+		(ghost ? "Fallen kingdom" : "Last island") +
+		"</h2>";
+	$("orders").hidden = true;
+	$("modal").classList.toggle("forecast", choose);
+	if (choose) {
+		$("modal").hidden = false;
+		$("modal").innerHTML = forecast(kinds, choice.kind, pad, ghost);
+		$("labels").innerHTML = "";
+		$("keys").hidden = $("order").hidden = true;
+		view.cameraMode("map");
+		view.focus(n, null, null, true, false);
+		return;
+	}
+	const change = {
+		rain: 3,
+		squall: -Math.min(2, n.units - 1),
+		quake: -Math.min(2, n.units - 1),
+		tailwind: 2,
+	}[choice.kind];
+	const result = b
+		? "Wind ↑ " + b.name
+		: skip
+			? "No weather"
+			: n.units + " → " + (n.units + change) + " troops";
+	const target = cell(
+		(kingdom(g, n.owner) || "Neutral") + " · " + n.name,
+		result,
+	);
+	$("order").innerHTML =
+		cell(
+			weatherName(choice.kind),
+			review ? "Confirm weather" : "Choose an island",
+		) + target;
+	$("keys").hidden = false;
+	$("keys").innerHTML = cpu(g)
+		? keys(cpuButtons())
+		: keys(
+				review
+					? [
+							["tour", confirm + "  Cast " + weatherName(choice.kind)],
+							["back", back + "  Change target"],
+						]
+					: [
+							["", "✥  Move"],
+							...(pad
+								? [
+										["map", "Y  Next"],
+										["", "LT / RT  Zoom"],
+									]
+								: [["capture", tv ? "Hold OK  Next" : "M  Next"]]),
+							["tour", confirm + "  Review"],
+							["back", back + "  Weather"],
+						],
+			);
+	if (review) {
+		$("labels").innerHTML =
+			token(n, "dest", n.name) + (b ? token(b, "source", b.name) : "");
+		view.cameraMode("auto");
+		view.focus(n, b, b ? "updraft" : null, false, false);
+	} else {
+		const allowed = new Set(targets.map((o) => o.id));
+		$("labels").innerHTML = skip
+			? ""
+			: g.nodes
+					.filter((a) => allowed.has(a.id))
+					.map((a) => token(a, a === n ? "dest cursor" : "candidate", ""))
+					.join("");
+		view.cameraMode("map");
+		view.focus(n, null, null, true, false);
+		view.followMap(n);
+	}
+}
+function steerStorm(k, x = 0, y = 0) {
+	const at = weatherChoice(),
+		list = stormTargets();
+	const next =
+		k === "lb" || k === "rb"
+			? list[wrap(list.indexOf(at) + (k === "lb" ? -1 : 1), list.length)]
+			: spatial(list, at, (c) => atlasPoint(g.nodes[c.id]), x, y);
+	weatherIndex = weatherList.indexOf(next);
+	drawUI();
+}
+function stormKey(k) {
+	if (cpu(g)) {
+		if (k === "tour") fast = true;
+		return;
+	}
+	const current = weatherChoice(),
+		kinds = [...new Set(weatherList.map((o) => o.kind))];
+	if (k === "back" || k === "menu") {
+		if (weatherStage === "review") weatherStage = "target";
+		else if (weatherStage === "target") weatherStage = "choose";
+		else {
+			mode = "menu";
+			row = 0;
+		}
+	} else if (k === "tour") {
+		if (weatherStage === "review" || current.kind === "skip")
+			return castStorm();
+		weatherStage = weatherStage === "choose" ? "target" : "review";
+	} else if (
+		weatherStage === "choose" &&
+		["up", "down", "left", "right"].includes(k)
+	) {
+		const kind =
+			kinds[
+				wrap(
+					kinds.indexOf(current.kind) + (["up", "left"].includes(k) ? -1 : 1),
+					kinds.length,
+				)
+			];
+		weatherIndex = weatherList.findIndex((o) => o.kind === kind);
+	} else if (weatherStage === "target") {
+		return steerStorm(
+			k === "capture" || k === "map" ? "rb" : k,
+			Number(k === "right") - Number(k === "left"),
+			Number(k === "down") - Number(k === "up"),
+		);
+	}
+	drawUI();
+}
+function resultSummary(r, a, b) {
+	const target = b ?? a,
+		owner = kingdom(g, target.owner) || "Island guard";
+	const change = (n) => r.before + " → " + troops(n.units);
+	switch (r.type) {
+		case "battle": {
+			const defender = kingdom(g, r.defender) || "Island guard";
+			const odds =
+				r.chance === undefined ? "" : " · " + percent(r.chance) + " odds";
+			return (
+				cell(r.wins ? "Captured from " + defender : "Attack repelled", b.name) +
+				cell("Attack · Defense" + odds, r.sent + " vs " + r.defense) +
+				cell(
+					owner + " holds",
+					troops(b.units) +
+						" · " +
+						value(b) +
+						(value(b) === 1 ? " pt" : " pts"),
+				)
+			);
+		}
+		case "recruit":
+			return cell("Recruited 3 troops", a.name) + cell("Garrison", change(a));
+		case "move":
+			return (
+				cell(a.name + " · " + a.units + " left", troops(r.sent) + " sent") +
+				cell(b.name + " · " + owner, change(b))
+			);
+		case "build":
+			return (
+				cell(r.kind + " built", a.name) + cell("Benefit", plans[r.kind].benefit)
+			);
+		case "lift":
+			return (
+				cell("Lift opened", a.name + " ↔ " + b.name) +
+				cell("Two-way route", "Open to everyone")
+			);
+		case "revive":
+			return (
+				cell(owner + " revived", a.name) +
+				cell("Island transferred", troops(a.units))
+			);
+		case "weather":
+			return (
+				cell(weatherName(r.kind), a.name) +
+				(b ? cell("Uphill route", "To " + b.name) : cell("Garrison", change(a)))
+			);
+	}
+}
+function showOrderResult(snap) {
+	const r = g.lastOrder,
+		a = g.nodes[r.from],
+		b = g.nodes[r.to];
+	const pair = r.type === "lift" || (r.type === "weather" && b);
+	const target = pair ? a : (b ?? a);
+	$("orders").hidden = $("indicator").hidden = $("modal").hidden = true;
+	$("labels").innerHTML =
+		token(target, "dest", target.name) +
+		(pair ? token(b, "source", b.name) : "");
+	$("order").innerHTML = resultSummary(r, a, b);
+	$("keys").hidden = false;
+	$("keys").innerHTML = keys([["tour", pad ? "A  End turn" : "OK  End turn"]]);
+	const panel = $("battle");
+	panel.hidden = !r.story;
+	panel.classList.remove("story");
+	if (r.story) panel.textContent = r.story;
+	view.cameraMode("auto");
+	view.focus(target, pair ? b : null, null, false, snap);
+}
+function continueAfterOrder() {
+	const r = g.lastOrder,
+		a = g.nodes[r.from],
+		b = g.nodes[r.to];
+	report =
+		r.report ??
+		(kingdom(g, b.owner) || "Island guard") +
+			(r.wins ? " took " : " held ") +
+			b.name;
+	finishOrder(g);
+	$("battle").hidden = true;
+	previous = { a, b };
+	index = 0;
+	id = owned(g)[0]?.id ?? a.id;
+	mode = g.done ? "done" : "pass";
+	wide = g.done;
+	sound(g.done ? "win" : "pass");
+	save();
+	drawUI();
+}
+let nextWorld = false;
+const speeds = [0.6, 1, 1.5, 2];
+let speed = 1,
+	showRoute = false,
+	lastLeg = null,
+	hintTimer;
+function flightHints() {
+	const el = $("flightHints");
+	el.innerHTML = keys([
+		["left", "◀"],
+		["right", speeds[speed] + "× speed ▶"],
+		[
+			"tour",
+			(pad ? "A" : "OK") + (showRoute ? "  Hide names" : "  Show names"),
+		],
+		["back", pad ? "B  Final score" : "Back  Final score"],
+	]);
+	$("flight").classList.add("hints");
+	clearTimeout(hintTimer);
+	hintTimer = setTimeout(() => $("flight").classList.remove("hints"), 5200);
+}
+function takeOff() {
+	resetAxes();
+	speed = 1;
+	lastLeg = null;
+	showRoute = false;
+	view.fly(
+		params.has("test") && params.has("flightSeed")
+			? Number(params.get("flightSeed"))
+			: randomBattleSeed(),
+	);
+	mode = "flight";
+	document.body.classList.add("flying");
+	$("flight").className = "";
+	flightHints();
+}
+function flightKey(k) {
+	if (k === "back" || k === "menu") {
+		clearTimeout(hintTimer);
+		resetAxes();
+		view.landCamera();
+		mode = "done";
+		document.body.classList.remove("flying");
+		drawUI(true);
+		return true;
+	}
+	if (k === "tour") {
+		showRoute = !showRoute;
+		$("flight").classList.toggle("names", showRoute);
+	} else if (k === "left" || k === "right") {
+		speed = Math.max(
+			0,
+			Math.min(speeds.length - 1, speed + (k === "left" ? -1 : 1)),
+		);
+	} else return true;
+	flightHints();
+	return true;
+}
+function routeTitle(leg) {
+	if (lastLeg === leg) return;
+	lastLeg = leg;
+	const { a, b, e } = leg;
+	const crossing =
+		e.kind === "falls"
+			? "Waterfall"
+			: e.lift
+				? "Lift"
+				: e.updraft
+					? "Updraft"
+					: "Bridge";
+	$("flightRoute").innerHTML =
+		"<small>" +
+		bands[a.tier] +
+		" · " +
+		crossing +
+		"</small><h1>" +
+		a.name +
+		" → " +
+		b.name +
+		"</h1>";
+}
 function drawUI(snap = false) {
+	if (mode === "flight") return;
+	if (mode === "casting") return;
+	const song = theme(identity(g, g.player), g.musicSeed ?? g.seed, g.round);
 	if (surprise) {
 		$("keys").hidden = $("orders").hidden = $("order").hidden = true;
 		$("scores").innerHTML = scoreboard();
 		return;
 	}
 	$("order").hidden = false;
-	if (!demo && !g.done && cpu(g) && (mode === "select" || mode === "pass"))
-		prepareCPU();
+	if (!demo && !g.done && (mode === "select" || (cpu(g) && mode === "pass"))) {
+		if (!prepareStorm() && cpu(g)) prepareCPU();
+	}
 	const a = source(),
 		o = current() || { type: "end" },
 		b = g.nodes[o.to],
@@ -475,19 +1024,27 @@ function drawUI(snap = false) {
 			mode === "review" && aid ? { ...o, aid: true } : o,
 			count || undefined,
 		);
+	document.body.classList.toggle("six", g.players > 4);
+	document.body.classList.toggle("large", g.players > 6);
+	$("scores").style.setProperty("--columns", Math.ceil(g.players / 2));
 	document.body.style.setProperty("--player", ink(g.player));
 	$("title").innerHTML =
 		"<small>" +
 		(g.chance ? "High Chance" : "The Cascades") +
 		"</small><h1>Round " +
 		g.round +
-		" / 10</h1>";
+		" / " +
+		roundLimit(g) +
+		"</h1>" +
+		(setting("music") === "On"
+			? '<span class="tune">♫　' + song + "</span>"
+			: "");
 	$("scores").innerHTML = scoreboard();
 	$("stock").innerHTML =
 		'<small style="color:var(--player)">' +
 		(cpu(g) ? "CPU" : "P" + (g.player + 1)) +
 		" · " +
-		names[g.player] +
+		kingdom(g, g.player) +
 		"</small><h2>" +
 		g.ore[g.player] +
 		" ore · " +
@@ -495,46 +1052,56 @@ function drawUI(snap = false) {
 		" order" +
 		(g.orders === 1 ? "" : "s") +
 		"</h2>";
-	const passing = mode === "pass" && previous;
+	if (mode === "result") return showOrderResult(snap);
+	// Frame the new player's opening island during the handoff itself.
+	// Keep that framing under the pause menu and leave route selection locked.
+	const passing = mode === "pass" || (!demo && !!pausedHandoff);
+	const weatherPass = passing && g.orders === 0;
 	document.body.classList.toggle("wide", wide);
 	view.filter(wide ? band : -1);
+	if (mode === "storm") return drawStorm();
 	const grid = mode === "catalog" || mode === "place";
-	const board = pad && !demo && !wide && mode === "select";
+	const board = !demo && !wide && mode === "select";
 	$("orders").hidden = !board;
-	if (board)
-		$("orders").innerHTML =
-			"<small>▲ ▼　D-pad</small>" +
-			orderList(o.type, actions(), g.ore[g.player], a.units);
-	const neighbors = board
-		? [
-				...new Set(
-					actions()
-						.map((o) => g.nodes[o.to])
-						.filter(Boolean),
-				),
-			]
-		: null;
+	if (board) $("orders").innerHTML = orderPicker(actions(), index);
+	const neighbors =
+		board || (passing && !weatherPass)
+			? [
+					...new Set(
+						actions()
+							.map((o) => g.nodes[o.to])
+							.filter(Boolean),
+					),
+				]
+			: null;
 	view.cameraMode(
-		wide
+		wide || weatherPass
 			? "map"
 			: grid
 				? "grid"
-				: pad && !demo && ["select", "review"].includes(mode)
+				: pad && !demo && (passing || ["select", "review"].includes(mode))
 					? "board"
 					: "auto",
 	);
 	if (mode !== "select" || wide) $("indicator").hidden = true;
 	if (grid) return buildPanel(a);
 	$("labels").innerHTML = passing
-		? token(previous.a, "source", previous.a.name) +
-			(previous.b ? token(previous.b, "dest", previous.b.name) : "")
+		? weatherPass
+			? ""
+			: token(a, "source", a.name)
 		: wide
 			? g.nodes
 					.filter((n) => band < 0 || band === n.tier)
 					.map((n) =>
 						token(
 							n,
-							n === (pad && !g.done ? cursor : a) ? "dest" : "",
+							n === (!g.done ? cursor : a)
+								? "dest cursor"
+								: n.owner === g.player
+									? "candidate"
+									: g.done
+										? ""
+										: "muted",
 							band < 0 ? "" : n.kind,
 						),
 					)
@@ -544,7 +1111,7 @@ function drawUI(snap = false) {
 		$("labels").insertAdjacentHTML(
 			"beforeend",
 			neighbors
-				.filter((n) => n !== b)
+				.filter((n) => passing || n !== b)
 				.map((n) => token(n, "neighbor", ""))
 				.join(""),
 		);
@@ -557,11 +1124,13 @@ function drawUI(snap = false) {
 					? "Recruit · 2 ore"
 					: o.type === "end"
 						? "End turn"
-						: o.kind === "falls"
-							? "Waterfall · one way"
-							: o.kind === "lift"
-								? "Lift · two ways"
-								: "Bridge · two ways";
+						: o.kind === "updraft"
+							? "Updraft · uphill"
+							: o.kind === "falls"
+								? "Waterfall · one way"
+								: o.kind === "lift"
+									? "Lift · two ways"
+									: "Bridge · two ways";
 	const next = "Review";
 	let bar =
 		cell(kind(a), label(a)) +
@@ -585,14 +1154,14 @@ function drawUI(snap = false) {
 	];
 	if (mode === "select" && b)
 		bar += cell(
-			b.owner === 4 ? "Neutral" : names[b.owner],
+			b.owner === neutral ? "Neutral" : kingdom(g, b.owner),
 			o.type === "lift" ? "Public crossing" : bonus[b.kind],
 		);
-	if (mode === "select" && index === 0) buttons[2] = ["up", "▲ Build"];
+
 	if (o.type === "build" && mode === "select")
 		buttons[4] = ["tour", "OK  Plans"];
-	if (mode === "select" && o.type === "move" && total(b, "Armory"))
-		bar += cell("Armor", "+" + 2 * total(b, "Armory"));
+	if (mode === "select" && o.type === "move" && armorBonus(b))
+		bar += cell("Armor", "+" + armorBonus(b));
 	if (mode === "travel") {
 		bar = cell(aid ? "Giving aid" : type, count + " troops to " + b.name);
 		buttons = [];
@@ -603,7 +1172,7 @@ function drawUI(snap = false) {
 				o.type === "move"
 					? "◀ Send " + count + " of " + a.units + " ▶"
 					: label(a),
-			) + cell(b ? b.name + " · " + b.units + " troops" : a.name, res.text);
+			) + cell(b ? garrison(b) : a.name, res.text);
 		if (o.type === "move")
 			bar += cell("At " + a.name, a.units - count + " stay behind");
 		buttons = [
@@ -611,25 +1180,41 @@ function drawUI(snap = false) {
 			["tour", "OK  Confirm"],
 		];
 	} else if (mode === "pass") {
-		bar = cell(report, "Pass to P" + (g.player + 1) + " · " + names[g.player]);
-		buttons = [["tour", "OK  Start turn"]];
+		bar = cell(
+			report,
+			"Pass to P" +
+				(g.player + 1) +
+				" · " +
+				kingdom(g, g.player) +
+				(g.orders === 0 ? " · Weather" : ""),
+		);
+		if (g.orders) bar += incomeCell(owned(g));
+		buttons = [
+			["tour", pad ? "A  Start turn" : "OK  Start turn"],
+			["back", pad ? "B  Menu" : "Back  Menu"],
+		];
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel());
 		buttons = [
-			["tour", "OK  Next world"],
+			["left", "◀"],
+			["tour", nextWorld ? "OK  Next world" : "OK  Fly the isles"],
+			["right", "▶"],
 			["back", "Back  Menu"],
 		];
 	}
 	if (wide && !g.done) {
 		bar =
 			cell(
-				"World " + g.seed + " · " + (band < 0 ? "33 islands" : bands[band]),
+				"World " +
+					g.seed +
+					" · " +
+					(band < 0 ? g.nodes.length + " islands" : bands[band]),
 				band < 0
 					? "Highlands  ↓  Midlands  ↓  Lowlands"
 					: ["Mines supply ore", "Farms grow troops", "Foundries score 3"][
 							band
 						],
-			) + cell("Victory", "Most points after round 10");
+			) + cell("Victory", "Most points after round " + roundLimit(g));
 		buttons = [
 			["up", "▲"],
 			["down", "Height ▼"],
@@ -641,8 +1226,8 @@ function drawUI(snap = false) {
 			cell(kind(a), label(a)) +
 			cell(type, b?.name || "Recruit") +
 			cell("Unavailable", res.error);
-	if (pad && !demo) {
-		if (["menu", "help", "setup", "captains"].includes(mode))
+	if ((pad || board) && !demo) {
+		if (["menu", "help", "setup", "captains", "lobby", "roster"].includes(mode))
 			buttons = [
 				["tour", "A  Select"],
 				["back", "B  Back"],
@@ -669,22 +1254,24 @@ function drawUI(snap = false) {
 			const blocked = o.type !== "build" && res.error;
 			let verb = "Review";
 			if (o.type === "move") {
-				const defense = b.units + total(b, "Armory") * 2;
+				const defense = strength(b);
 				const friendly = allied(g, b.owner, g.player);
 				const goal = friendly
 					? "Reinforce "
-					: b.owner === 4
+					: b.owner === neutral
 						? "Claim "
 						: "Attack ";
 				bar =
-					cell("From " + a.name, a.units + " troops") +
+					cell("From " + a.name, troops(a.units)) +
 					cell(type, goal + b.name) +
 					cell(
 						friendly
 							? b.owner === g.player
 								? "Friendly"
 								: "Ally · P" + (b.owner + 1)
-							: defense + " defense",
+							: defense +
+									" defense" +
+									(armorBonus(b) ? " (+" + armorBonus(b) + ")" : ""),
 						blocked
 							? blocked === "Leave one troop behind"
 								? "Recruit first"
@@ -753,14 +1340,63 @@ function drawUI(snap = false) {
 				text.replace(/^OK /, "A ").replace(/^Back /, "B "),
 			]);
 	}
+	if (board && !pad) {
+		buttons = [
+			...(b
+				? [
+						["left", "◀"],
+						["right", "Route ▶"],
+					]
+				: []),
+			["tour", o.type === "build" ? "OK  Plans" : "OK  Review"],
+			["capture", tv ? "Hold OK  Island map" : "M  Island map"],
+			["back", "Back  Menu"],
+		];
+	}
+	if (board && o.type === "map") {
+		bar =
+			cell("Island map", "Choose a holding") +
+			cell(owned(g).length + " owned", "No order spent");
+		buttons = [
+			["tour", pad ? "A  Open map" : "OK  Open map"],
+			["back", pad ? "B  Menu" : "Back  Menu"],
+		];
+	}
+	if (wide && !g.done && !demo) {
+		const lands = owned(g);
+		bar =
+			cell(
+				lands.length +
+					(lands.length === 1 ? " island · " : " islands · ") +
+					(band < 0 ? "All heights" : bands[band]),
+				cursor ? garrison(cursor) : "No holdings here",
+			) +
+			cell(
+				cursor ? cursor.kind : "Your islands",
+				cursor ? islandYield(cursor) : "Change height",
+			) +
+			incomeCell(lands);
+		buttons = [
+			["", "✥  Move"],
+			...(pad
+				? [
+						["lb", "LB"],
+						["rb", "RB  Height"],
+						["map", "Y  Next"],
+					]
+				: [["capture", tv ? "Hold OK  Next" : "M  Next"]]),
+			["tour", pad ? "A  Select" : "OK  Select"],
+			["back", pad ? "B  Back" : "Back  Cancel"],
+		];
+	}
 	if (mode === "review" && canAid(g, o)) {
-		const other = names[b.owner];
+		const other = kingdom(g, b.owner);
 		bar =
 			cell(
 				(aid ? "Aid " : "Attack ") + other,
 				"◀ Send " + count + " of " + a.units + " ▶",
 			) +
-			cell(b.name + " · " + b.units + " troops", res.text) +
+			cell(garrison(b), res.text) +
 			cell("At " + a.name, a.units - count + " stay behind");
 		buttons = [
 			[
@@ -775,17 +1411,102 @@ function drawUI(snap = false) {
 			["back", pad ? "B  Cancel" : "Back  Cancel"],
 		];
 	}
+	if (o.type === "donate" && !wide && ["select", "review"].includes(mode)) {
+		const who = o.recipient,
+			review = mode === "review";
+		bar =
+			cell(
+				"Give " + o.cost + " ore",
+				"P" + (who + 1) + " · " + kingdom(g, who),
+			) +
+			cell(
+				"Lowest rival score",
+				points(g, who) +
+					" pts · " +
+					g.ore[who] +
+					" → " +
+					(g.ore[who] + o.cost) +
+					" ore",
+			) +
+			cell(
+				"No order spent",
+				res.error || g.orders + " → " + (g.orders + 1) + " remaining",
+			);
+		buttons = [
+			...(res.error
+				? []
+				: [
+						[
+							"tour",
+							(pad ? "A  " : "OK  ") +
+								(review ? "Donate " + o.cost + " ore" : "Review"),
+						],
+					]),
+			["back", (pad ? "B  " : "Back  ") + (review ? "Cancel" : "Menu")],
+		];
+	}
+	if (
+		o.type === "revive" &&
+		!wide &&
+		["select", "review", "offer"].includes(mode)
+	) {
+		const dest =
+			(cpu(g, o.recipient) ? "CPU" : "P" + (o.recipient + 1)) +
+			" · " +
+			kingdom(g, o.recipient);
+		const accepting = mode === "offer",
+			selecting = mode === "select";
+		const confirm = pad ? "A" : "OK",
+			cancel = pad ? "B" : "Back";
+		bar =
+			cell(
+				accepting ? "Pass to " + dest : "Revive " + dest,
+				accepting ? "Accept this island?" : "Give " + a.name,
+			) +
+			cell(
+				a.name + " · " + value(a) + " pts",
+				a.units + " troops + buildings",
+			) +
+			cell(
+				accepting ? "Return next turn" : "Costs 1 order",
+				accepting ? "Or keep weather" : "No alliance",
+			);
+		buttons = selecting
+			? [
+					...(pad
+						? [
+								["rb", "LB / RB  Island"],
+								["right", "◀ ▶  Player"],
+							]
+						: [
+								["left", "◀"],
+								["right", "Player ▶"],
+							]),
+					["tour", confirm + "  Review"],
+					["back", cancel + "  Menu"],
+				]
+			: [
+					[
+						"tour",
+						confirm +
+							(accepting
+								? "  Accept"
+								: cpu(g, o.recipient)
+									? "  Give island"
+									: "  Offer island"),
+					],
+					["back", cancel + (accepting ? "  Decline" : "  Cancel")],
+				];
+	}
 	if (mode === "cpu") {
 		bar =
 			cell(
-				names[g.player] +
+				kingdom(g, g.player) +
 					" · " +
 					captains[g.captains?.[g.player] || "adaptive"][0],
 				a.name,
 			) + cell(decision.stance || "Classic", cpuCaption(a, b));
-		buttons = fast
-			? []
-			: [["tour", pad ? "A  Fast forward" : "OK  Fast forward"]];
+		buttons = cpuButtons();
 	}
 	$("order").innerHTML = bar;
 	$("keys").innerHTML = demo
@@ -794,10 +1515,27 @@ function drawUI(snap = false) {
 		: keys(buttons);
 	$("keys").hidden = !demo && !buttons.length;
 	const modal = $("modal");
+	modal.classList.remove("forecast");
 	modal.classList.toggle("manual", mode === "help");
+	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
 	document.body.classList.toggle("reading", mode === "help");
-	modal.hidden = !["menu", "help", "setup", "captains"].includes(mode);
+	modal.hidden = ![
+		"menu",
+		"help",
+		"setup",
+		"captains",
+		"lobby",
+		"roster",
+	].includes(mode);
 	$("order").hidden = !modal.hidden;
+	if (mode === "lobby") {
+		modal.innerHTML = setupPanel(draftLobby, g.seed + 1, pad);
+		$("keys").hidden = true;
+	}
+	if (mode === "roster") {
+		modal.innerHTML = rosterPanel(g, draftRoster, pad);
+		$("keys").hidden = true;
+	}
 	if (mode === "captains") modal.innerHTML = chooseCaptains();
 	if (mode === "menu")
 		modal.innerHTML =
@@ -806,9 +1544,11 @@ function drawUI(snap = false) {
 			" · New games replace this match</small>" +
 			menu()
 				.map(
-					(s, i) =>
+					([action, s], i) =>
 						'<button class="' +
 						(row === i ? "selected" : "") +
+						'" data-action="' +
+						action +
 						'" data-row="' +
 						i +
 						'">' +
@@ -822,10 +1562,10 @@ function drawUI(snap = false) {
 		const description = split
 			? "Everyone keeps their islands, troops and ore. Scores separate now."
 			: versus[selected].free
-				? "Each color scores separately. To help a rival, " +
+				? "Fallen players cast weather. Revive one by giving an island. To send troops, " +
 					(pad ? "press X" : tv ? "hold OK" : "press B") +
-					" during review. You can attack later."
-				: "Allies share victory points and reinforce each other. You each control your own islands, ore and two orders per turn.";
+					" during review."
+				: "Allies share victory points and reinforce each other. You each control your own islands, ore and orders.";
 		modal.innerHTML =
 			"<small>" +
 			(split ? "Keep this match" : "New match · World " + (g.seed + 1)) +
@@ -864,10 +1604,10 @@ function drawUI(snap = false) {
 				: "Starting a game replaces the current match.") +
 			"</p>";
 	}
-	if (mode === "help") modal.innerHTML = guide(page, pad, intro);
+	if (mode === "help") modal.innerHTML = guide(page, pad, intro, roundLimit(g));
 	if (mode === "travel") return;
 	if (mode === "pass") view.recenter();
-	if (passing) view.focus(previous.a, previous.b, null, false, snap);
+	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
 	else
 		view.focus(
 			a,
@@ -880,10 +1620,21 @@ function drawUI(snap = false) {
 		);
 }
 function start(seed, preset = g.preset, options = g) {
-	g = newMatch(seed, playerCount, preset);
+	nextWorld = false;
+	g = newMatch(
+		seed,
+		options.players ?? playerCount,
+		preset,
+		options.roundLimit,
+	);
+	g.secondChances = true;
 	g.chance = !!options.chance;
 	g.rollState = randomBattleSeed();
-	if (preset) g.captains = options.captains || [];
+	g.musicSeed = randomBattleSeed();
+	g.captains = options.captains || [];
+	if (options.computers) g.computers = options.computers.slice();
+	pausedHandoff = null;
+	if (options.palette) g.palette = options.palette;
 	$("battle").hidden = true;
 	playerCount = g.players;
 	fast = false;
@@ -905,13 +1656,14 @@ function commit(build = null) {
 		b = g.nodes[o.to],
 		p = g.player;
 	const owner = b?.owner;
-	const r = issue(g, id, o, count || undefined);
+	const r = issue(g, id, o, count || undefined, { pauseAfterOrder: !demo });
 	if (r.error) return;
+	if (g.lastOrder) clearTimeout(noticeTimer);
 	if (!demo && r.chance !== undefined) announce(r, a, { name: b.name, owner });
 	aid = false;
 	if (!demo) sound(g.done || r.wins ? "win" : r.passed ? "pass" : o.type);
 	report =
-		names[p] +
+		kingdom(g, p) +
 		" · " +
 		(r.wins
 			? "Took " + b.name
@@ -922,10 +1674,24 @@ function commit(build = null) {
 					: o.type === "recruit"
 						? "Recruited at " + a.name
 						: "Passed");
-	if (o.type === "build") report = names[p] + " · Built " + o.plan.kind;
-	if (r.wins || o.type === "lift" || o.type === "build") view.sync();
+	if (o.type === "donate")
+		report =
+			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);
+	if (o.type === "build") report = kingdom(g, p) + " · Built " + o.plan.kind;
+	if (o.type === "revive") {
+		report =
+			kingdom(g, p) + " revived " + kingdom(g, o.recipient) + " at " + a.name;
+		id = owned(g)[0]?.id ?? a.id;
+	}
+	if (r.wins || o.type === "lift" || o.type === "build" || o.type === "revive")
+		view.sync();
 	count = 0;
 	index = 0;
+	if (g.lastOrder) {
+		g.lastOrder.report = report;
+		mode = "result";
+		return;
+	}
 	if (g.done) {
 		mode = "done";
 		wide = true;
@@ -934,7 +1700,7 @@ function commit(build = null) {
 	if (r.passed) {
 		previous = { a, b };
 		mode = "pass";
-		id = owned(g)[0].id;
+		id = owned(g)[0]?.id ?? a.id;
 		return;
 	}
 	mode = "select";
@@ -958,16 +1724,46 @@ function moveBuilding(dx, dy) {
 	placement.x = clamp(placement.x + dx, n.rx);
 	placement.z = clamp(placement.z + dy, n.rz);
 }
-function key(k, auto = false) {
+function key(k, auto = false, fromPad = false) {
+	if (mode === "flight") return flightKey(k);
 	if (surprise) {
 		if (k === "tour" || k === "back") dismiss(surprise);
+		return true;
+	}
+
+	if (
+		!demo &&
+		(k === "back" || k === "menu") &&
+		(mode === "pass" || mode === "cpu" || (mode === "storm" && cpu(g)))
+	) {
+		openMenu();
+		drawUI();
+		return true;
+	}
+	// Only a new A press may unlock a gamepad handoff. Direct DOM clicks,
+	// keyboard events and remote aliases cannot substitute for this input.
+	if (mode === "pass" && !demo) {
+		if (k !== "tour" || (pad && !fromPad)) return true;
+		resetAxes();
+		unlock();
+		sound("open");
+		mode = "select";
+		save();
+		drawUI();
+		return true;
+	}
+	if (mode === "result") {
+		if (k === "tour" && (!pad || fromPad)) {
+			resetAxes();
+			continueAfterOrder();
+		}
 		return true;
 	}
 	if (demo && !auto) {
 		demo = false;
 		band = -1;
 		if (returnMatch) {
-			({ g, id, index, mood } = returnMatch);
+			({ g, id, index, mood, previous, report } = returnMatch);
 			returnMatch = null;
 		} else {
 			g = generateMap(724);
@@ -976,8 +1772,9 @@ function key(k, auto = false) {
 			mood = 0;
 			restore();
 		}
+		g.secondChances = true;
 		playerCount = g.players;
-		mode = g.done ? "done" : "select";
+		resumeMatch();
 		wide = g.done;
 		count = 0;
 		view.load(g);
@@ -988,11 +1785,16 @@ function key(k, auto = false) {
 	if (mode === "cpu") {
 		if (k === "tour") {
 			fast = true;
-			$("keys").hidden = true;
+			$("keys").innerHTML = keys(cpuButtons());
 		}
 		return true;
 	}
-	if (mode === "travel") return true;
+	if (mode === "storm") {
+		unlock();
+		stormKey(k);
+		return true;
+	}
+	if (mode === "travel" || mode === "casting") return true;
 	if (!auto && !demo) {
 		unlock();
 		if (k === "back" || k === "menu") sound("back");
@@ -1001,6 +1803,7 @@ function key(k, auto = false) {
 				(mode === "select" &&
 					!wide &&
 					current().type !== "build" &&
+					current().type !== "map" &&
 					preview(g, id, current()).error) ||
 				(mode === "place" &&
 					preview(g, id, { type: "build", plan: placement }).error)
@@ -1011,7 +1814,6 @@ function key(k, auto = false) {
 		} else if (mode !== "place") sound("step");
 	}
 	if (
-		pad &&
 		!auto &&
 		!wide &&
 		mode === "select" &&
@@ -1034,7 +1836,7 @@ function key(k, auto = false) {
 	if (mode === "catalog") {
 		if (k === "back") mode = "select";
 		else if (arrow) choosePlan(piece + step);
-		else if (ok) mode = "place";
+		else if (ok && !conflict(source(), placement)) mode = "place";
 	} else if (mode === "place") {
 		if (k === "back") choosePlan(piece);
 		else if (k === "capture" || k === "counter")
@@ -1050,6 +1852,17 @@ function key(k, auto = false) {
 				commit(build);
 				save();
 			}
+		}
+	} else if (mode === "roster") {
+		const result = rosterKey(draftRoster, k);
+		if (result === "cancel") mode = "menu";
+		if (result === "apply") applyRoster();
+	} else if (mode === "lobby") {
+		const result = setupKey(draftLobby, k);
+		if (result === "back") mode = "menu";
+		if (result === "start") {
+			start(g.seed + 1, null, settings(draftLobby));
+			return true;
 		}
 	} else if (mode === "captains") {
 		const rows = captainNames(presets()[setup]).length;
@@ -1073,7 +1886,7 @@ function key(k, auto = false) {
 			const selected = presets()[setup];
 			if (selected === "split") {
 				dissolve(g);
-				mode = "select";
+				resumeMatch();
 				save();
 			} else {
 				const lineup = Array(versus[selected].humans)
@@ -1084,49 +1897,63 @@ function key(k, auto = false) {
 			}
 		} else if (k === "back") mode = "menu";
 	} else if (mode === "menu") {
-		if (row === 7 && (k === "left" || k === "right" || ok)) {
+		const options = menu(),
+			action = options[row][0];
+		if (action === "combat" && (k === "left" || k === "right" || ok)) {
 			g.chance = !g.chance;
 			g.rollState ??= randomBattleSeed();
 			save();
-			drawUI();
-			return true;
-		}
-		if (arrow) row = wrap(row + step, menu().length);
-		if (k === "back" || (ok && row === 0)) mode = g.done ? "done" : "select";
-		else if (ok) {
-			if (row === 1) {
-				page = 0;
-				mode = "help";
+		} else if (arrow) row = wrap(row + step, options.length);
+		else if (k === "back" || (ok && action === "resume")) resumeMatch();
+		else if (ok)
+			switch (action) {
+				case "players":
+					draftRoster = roster(g);
+					mode = "roster";
+					break;
+				case "help":
+					page = 0;
+					mode = "help";
+					break;
+				case "new":
+					draftLobby = lobby(g);
+					mode = "lobby";
+					break;
+				case "quick":
+					setup = 0;
+					draft = ["adaptive", "adaptive", "adaptive"];
+					draftChance = !!g.chance;
+					mode = "setup";
+					break;
+				case "light":
+					mood = (mood + 1) % 3;
+					view.lighting(mood);
+					save();
+					break;
+				case "music":
+				case "effects":
+					toggle(action);
+					break;
+				case "demo":
+				case "construction":
+					runDemo(action === "construction");
+					return true;
+				case "next":
+				case "restart":
+					start(action === "next" ? g.seed + 1 : g.seed);
+					return true;
 			}
-			if (row === 2) {
-				setup = 0;
-				draft = ["adaptive", "adaptive", "adaptive"];
-				draftChance = !!g.chance;
-				mode = "setup";
-			}
-			if (row === 3) {
-				mood = (mood + 1) % 3;
-				view.lighting(mood);
-				save();
-			}
-			if (row === 4) playerCount = 2 + ((playerCount - 1) % 3);
-			if (row === 8 || row === 9) toggle(row === 8 ? "music" : "effects");
-			if (row === 10 || row === 11) {
-				runDemo(row === 11);
-				return true;
-			}
-			if (row === 5 || row === 6) {
-				if (row === 5) start(g.seed + 1, null);
-				else start(g.seed);
-				return true;
-			}
-		}
 	} else if (mode === "help") {
 		if (k === "back" || (ok && page === chapters.length - 1)) closeGuide();
 		else if (arrow || ok)
 			page = Math.min(chapters.length - 1, Math.max(0, page + step));
 	} else if (mode === "done") {
-		if (ok) start(g.seed + 1);
+		if (ok) {
+			if (nextWorld) start(g.seed + 1);
+			else takeOff();
+			return true;
+		}
+		if (k === "left" || k === "right") nextWorld = !nextWorld;
 		else if (k === "back") {
 			mode = "menu";
 			row = 0;
@@ -1134,8 +1961,11 @@ function key(k, auto = false) {
 	} else if (mode === "pass") {
 		if (ok) mode = "select";
 	} else if (wide) {
-		if (pad && arrow) {
+		if (!auto && arrow) {
 			selectOnMap(k);
+			view.followMap(cursor);
+		} else if (!auto && (k === "capture" || k === "map")) {
+			selectOnMap("next");
 			view.followMap(cursor);
 		} else if (k === "layerPrev" || k === "layerNext") {
 			band = wrap(band + 1 + (k === "layerPrev" ? -1 : 1), 4) - 1;
@@ -1143,13 +1973,21 @@ function key(k, auto = false) {
 			view.followMap(cursor);
 		} else if (k === "up" || k === "down") band = wrap(band + 1 + step, 4) - 1;
 		else {
-			if (pad && ok && cursor && cursor !== source()) {
+			if (ok && cursor && cursor !== source()) {
 				id = cursor.id;
 				index = 0;
 			}
 			cursor = null;
 			wide = false;
 			band = -1;
+		}
+	} else if (mode === "offer") {
+		if (k === "back") {
+			mode = "select";
+			index = 0;
+		} else if (ok) {
+			commit();
+			save();
 		}
 	} else if (mode === "review") {
 		if (
@@ -1163,7 +2001,9 @@ function key(k, auto = false) {
 		} else if (arrow && count)
 			count = Math.max(1, Math.min(source().units - 1, count + step));
 		else if (ok) {
-			if (current().type === "move") {
+			if (current().type === "revive" && !cpu(g, current().recipient))
+				mode = "offer";
+			else if (current().type === "move") {
 				const move = aid ? { ...current(), aid: true } : current();
 				mode = "travel";
 				view.travel(count, g.player);
@@ -1186,16 +2026,20 @@ function key(k, auto = false) {
 			}
 		}
 	} else if (k === "back") {
-		mode = "menu";
-		row = 0;
+		openMenu();
 	} else if (
 		k === "seed" ||
 		k === "build" ||
 		(ok && current().type === "build")
 	) {
-		if (!pad || auto) index = actions().length - 1;
-		choosePlan(0);
-	} else if (k === "capture" || k === "map") {
+		if (!pad || auto) index = actions().findIndex((o) => o.type === "build");
+		const first = structures.findIndex((kind) => fit(source(), kind));
+		choosePlan(Math.max(0, first));
+	} else if (
+		k === "capture" ||
+		k === "map" ||
+		(ok && current().type === "map")
+	) {
 		wide = true;
 		cursor = source();
 	} else if (k === "left" || k === "right") {
@@ -1236,7 +2080,47 @@ window.onkeydown = (e) => {
 		if (!e.repeat || k !== "tour") window.tvAction(k);
 	}
 };
+document.onpointermove = () => {
+	if (mode === "flight" && !$("flight").classList.contains("hints"))
+		flightHints();
+};
 document.onclick = (e) => {
+	const card = e.target.closest("[data-weather]");
+	if (card && mode === "storm" && weatherStage === "choose") {
+		weatherIndex = weatherList.findIndex(
+			(o) => o.kind === card.dataset.weather,
+		);
+		key("tour");
+		return;
+	}
+	const driver = e.target.closest("[data-driver]");
+	if (mode === "roster" && driver) {
+		draftRoster.row = Number(driver.dataset.driver);
+		key("right");
+		return;
+	}
+	const seat = e.target.closest("[data-seat]"),
+		field = e.target.closest("[data-field]");
+	if (mode === "lobby" && seat && !draftLobby.edit) {
+		draftLobby.row = +seat.dataset.seat;
+		key(
+			draftLobby.row <= 1
+				? e.clientX <
+					seat.querySelector("b").getBoundingClientRect().left +
+						seat.querySelector("b").getBoundingClientRect().width / 2
+					? "left"
+					: "right"
+				: "tour",
+		);
+		return;
+	}
+	if (mode === "lobby" && field) {
+		draftLobby.field = +field.dataset.field;
+		key(
+			e.clientX < field.getBoundingClientRect().right - 60 ? "left" : "right",
+		);
+		return;
+	}
 	const item = e.target.closest("[data-captain]");
 	if (item) {
 		captainRow = +item.dataset.captain;
@@ -1260,13 +2144,15 @@ if (params.has("test"))
 		camera: view.cameraState(),
 		wide,
 		cursor: cursor?.id,
+		weatherStage,
+		weather: weatherChoice(),
 	});
 let runNumber = 0,
 	buildingDemo = false;
 function runDemo(construction = false) {
 	buildingDemo = construction;
 	if (!demo) {
-		returnMatch = { g, id, index, mood };
+		returnMatch = { g, id, index, mood, previous, report };
 		demo = true;
 		g = generateMap(724);
 		id = 3;
@@ -1283,11 +2169,7 @@ function runDemo(construction = false) {
 		? [
 				"capture",
 				"build",
-				"right",
-				"right",
-				"right",
-				"right",
-				"right",
+				...structures.map(() => "right"),
 				"tour",
 				"capture",
 				"capture",
@@ -1354,6 +2236,7 @@ function resetAxes() {
 	indicator.hidden = true;
 }
 window.tvAxes = (values) => {
+	if (mode === "pass" || mode === "result") return resetAxes();
 	if (!values.length || values.every((v) => Math.abs(v) <= 8))
 		return resetAxes();
 	const prev = axes;
@@ -1364,7 +2247,15 @@ window.tvAxes = (values) => {
 };
 window.addEventListener("blur", resetAxes);
 function analogFrame(t) {
-	if (mode === "cpu" || surprise) return;
+	if (
+		mode === "pass" ||
+		mode === "result" ||
+		mode === "casting" ||
+		mode === "cpu" ||
+		(mode === "storm" && cpu(g)) ||
+		surprise
+	)
+		return;
 	const dt = Math.max(0, Math.min(0.065, (t - lastFrame) / 1000));
 	lastFrame = t;
 	if (!until) return;
@@ -1376,7 +2267,7 @@ function analogFrame(t) {
 	const active = hat || strength > 0.32 || u || v || zoom;
 	if (active && !pad) {
 		pad = true;
-		if (wide) selectOnMap();
+		if (wide && !g.done) selectOnMap();
 		drawUI();
 	}
 	if (demo && active) {
@@ -1385,7 +2276,8 @@ function analogFrame(t) {
 		return;
 	}
 	if (
-		["select", "catalog", "place", "review"].includes(mode) &&
+		(["select", "catalog", "place", "review"].includes(mode) ||
+			(mode === "storm" && weatherStage === "target")) &&
 		(u || v || zoom)
 	) {
 		view.adjust(u, v, zoom, dt);
@@ -1430,13 +2322,15 @@ function analogFrame(t) {
 		t,
 		hat ? hx : x,
 		hat ? hy : y,
-		mode === "place" || wide,
+		mode === "place" || wide || (mode === "storm" && weatherStage === "target"),
 	);
 	if (!step || aimLocked) return;
 	const [dx, dy] = step;
 	if (mode === "place") {
 		moveBuilding(dx, dy);
 		drawUI();
+	} else if (mode === "storm" && weatherStage === "target") {
+		steerStorm(null, hat ? hx : x, hat ? hy : y);
 	} else if (wide && mode === "select") {
 		selectOnMap(null, hat ? hx : x, hat ? hy : y);
 		view.followMap(cursor);
@@ -1446,13 +2340,28 @@ function analogFrame(t) {
 	}
 }
 window.tvAction = (action, gamepad = false) => {
+	if (mode === "casting") return true;
+	if (!demo && !surprise && (mode === "pass" || mode === "result")) {
+		if (mode === "pass" && (action === "back" || action === "menu")) {
+			pad = pad || gamepad;
+			return key(action, false, gamepad);
+		}
+		if (action !== "tour" || (pad && !gamepad)) return true;
+		pad = gamepad;
+		return key(action, false, gamepad);
+	}
 	if (!gamepad) resetAxes();
 	if (gamepad && !pad && wide && !g.done) selectOnMap();
 	pad = gamepad;
 	steps.block();
 	aimLocked = Math.hypot(axes.x, axes.y) > 0.17;
 	indicator.hidden = true;
-	if (action === "recenter" && mode !== "travel" && mode !== "cpu") {
+	if (
+		action === "recenter" &&
+		mode !== "flight" &&
+		mode !== "travel" &&
+		mode !== "cpu"
+	) {
 		view.recenter();
 		drawUI();
 		return true;
@@ -1463,9 +2372,26 @@ drawUI(true);
 $("loading").hidden = true;
 let t0 = performance.now(),
 	frames = 0;
+const pollPads = params.has("native")
+	? null
+	: browserPads(() => {
+			if (pad || mode === "cpu" || mode === "casting" || mode === "travel")
+				return;
+			pad = true;
+			if (mode === "flight") flightHints();
+			else drawUI();
+		});
 function frame(t) {
+	pollPads?.();
 	analogFrame(t);
-	view.render(t, $("labels").children, false, indicator);
+	const leg = view.render(
+		t,
+		$("labels").children,
+		false,
+		indicator,
+		speeds[speed],
+	);
+	if (leg) routeTitle(leg);
 	frames++;
 	if (tv && t - t0 > 4000) {
 		console.log(

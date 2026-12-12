@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second chances · Shattered Skies</title>
+<style>
+:root{color-scheme:dark;--muted:#abc0cc;--mint:#8be5cc;--gold:#ffd384;--line:#345261}
+*{box-sizing:border-box}
+body{background:radial-gradient(ellipse 75% 520px at 78% 0,#204659,transparent),#0b1b26;margin:0;color:#f0f6fa;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:50px 4vw}
+header,.flex,.switch{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1,h2{font:normal clamp(34px,5vw,58px)/1.15 Georgia,serif;margin:8px 0}
+h2{font-size:30px;margin:0 0 10px}
+p{color:var(--muted);margin:8px 0 18px;max-width:85ch}
+small{font-weight:650;letter-spacing:.13em;text-transform:uppercase;color:var(--mint)}
+button{font:inherit;font-weight:600;font-size:14px;cursor:pointer;color:var(--muted);padding:9px 14px;border-radius:6px;border:0;background:none}
+button[aria-pressed=true]{color:#092530;background:var(--mint)}
+button:hover{box-shadow:0 0 0 1px var(--mint)}
+.switch{display:inline-flex;gap:4px;padding:4px;background:#08161e;border:1px solid var(--line);border-radius:10px}
+section{padding:28px 0;border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+th,td{text-align:right;padding:9px 10px;border-bottom:1px solid #203945}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-size:13px}
+td:first-child{font-weight:600}
+td.bar{background:linear-gradient(90deg,#235453 var(--w),transparent var(--w))}
+tr.accent{color:var(--gold);background:#183240}
+strong{color:var(--gold)}
+.note{font-size:14px;margin-top:13px;margin-bottom:0}
+.split{display:grid;grid-template-columns:1fr 1.2fr;gap:25px}
+svg{width:100%;display:block}
+#legend{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:10px;font-weight:650}
+@media(max-width:780px){.split{display:block}main{padding:24px 4vw}header{margin-bottom:20px}td,th{padding:7px}button{padding:8px}section{padding:20px 0}}
+</style>
+<main>
+<header>
+<div><small>Shattered Skies &nbsp; / &nbsp; Balance lab</small>
+<h1>Second chances</h1><p id="sample"></p></div>
+<div class="switch" id="combat"><button value="fixed">Predictable</button><button value="chance">High Chance</button></div>
+</header>
+<section>
+<h2>Does a gift get someone back into the game?</h2>
+<p>Spend one order to give a fallen rival an island, troops and buildings included. The recipient has to hold it until their next turn. No bonus ore, protection or permanent alliance.</p>
+<div id="gifts" class="scroll"></div>
+<p class="note">Rates per gift. A foothold means finishing with at least two islands. Each player can return once. The two policies choose either the cheapest weak island or one with a garrison, income or a useful exit.</p>
+<p id="cost"></p>
+</section>
+<section>
+<h2>Opening a second front</h2>
+<p id="frontNote"></p>
+<div id="front" class="scroll"></div>
+<p id="effect" class="note"></p>
+</section>
+<section>
+<h2>What if opponents leave one island standing?</h2>
+<p>Each fallen captain can direct a storm on their usual turn. Living captains can get help from round three when trailing. Compare how often each rule leaves someone without a way to capture land or build for points.</p>
+<div id="rules" class="scroll"></div>
+<p class="note">Stuck counts one-island turns per 100 games after weather. Living and fallen storms are counts per game. Early means an elimination by round five. Close means within three points. Lead changes count games where two different captains ended rounds in sole first place.</p>
+<p id="cage"></p>
+<p id="proof"></p>
+</section>
+<section class="split">
+<div>
+<small>One world &nbsp; / &nbsp; Predictable only</small>
+<h2>Who gets Redcrest?</h2>
+<p>On map 11027, Tide can revive Sol in round three. Change just the gift policy and follow the scores through ten rounds.</p>
+<div class="switch" id="world"><button value="narrow">No gift</button><button value="cheap">Seavale</button><button value="harbor">Redcrest</button></div>
+<p id="story"></p>
+</div>
+<div><svg viewBox="0 0 500 235" role="img" aria-label="Round by round score for each of the four players"></svg><div id="legend"></div></div>
+</section>
+<footer><small>Offline experiments &nbsp; / &nbsp; Four independent captains</small><p class="note">All comparisons reuse the same maps, seat assignments and initial roll streams within a trial. Ties split win credit. Intervals are approximate 95% margins clustered by map. Human deals, grudges and enjoyment are unmeasured.</p></footer>
+</main>
+<script>
+const data={"main":{"start":20000,"count":2000,"games":224000,"totals":{"fixed-base":{"early":2516,"deadStorms":0,"storms":0,"firstProof":25850,"proofGames":2585,"byEight":0,"stuckByEight":883,"afterLowOdds":4987,"spentStuck":1551,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4915,"swing":6714,"skipped":24063,"games":8000,"raider":2118.916666666665,"adaptive":2047.4166666666658,"builder":2049.916666666666,"cageDiff":-20.5,"warden":1783.7499999999993,"uncertainty":{"cageDiff":0.004385584232493326,"earlyDiff":0,"closeDiff":0}},"fixed-dead":{"early":2516,"deadStorms":23742,"storms":0,"firstProof":24330,"proofGames":2433,"byEight":0,"stuckByEight":866,"afterLowOdds":4881,"spentStuck":1518,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5010,"swing":6851,"skipped":44,"games":8000,"raider":2124.083333333333,"builder":2044.9166666666656,"cageDiff":17.5,"adaptive":2040.7499999999993,"warden":1790.2499999999998,"uncertainty":{"cageDiff":0.0045773001727461215,"earlyDiff":0,"closeDiff":0.00951168482770704}},"fixed-single":{"early":2261,"deadStorms":20888,"storms":7178,"firstProof":22930,"proofGames":2293,"byEight":0,"stuckByEight":852,"afterLowOdds":3137,"spentStuck":972,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5107,"swing":6901,"skipped":38,"games":8000,"raider":2031.2499999999989,"builder":2134.083333333333,"adaptive":2017.249999999999,"warden":1817.416666666666,"uncertainty":{"earlyDiff":0.005371749252572878,"closeDiff":0.011914031277054414}},"fixed-meter":{"early":2258,"deadStorms":20189,"storms":22166,"firstProof":21010,"proofGames":2101,"byEight":0,"stuckByEight":796,"afterLowOdds":2636,"spentStuck":792,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5331,"swing":6949,"skipped":32,"games":8000,"raider":1994.4999999999984,"warden":1854.6666666666658,"builder":2140.499999999999,"adaptive":2010.333333333332,"uncertainty":{"earlyDiff":0.005527302550679037,"closeDiff":0.013290981223782748}},"fixed-locked":{"early":2487,"deadStorms":23103,"storms":1893,"firstProof":23990,"proofGames":2399,"byEight":0,"stuckByEight":866,"afterLowOdds":3612,"spentStuck":177,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5022,"swing":6827,"skipped":49,"games":8000,"raider":2100.0833333333326,"builder":2042.0833333333321,"adaptive":2059.583333333332,"warden":1798.2499999999995,"uncertainty":{"earlyDiff":0.0019693459953306035,"closeDiff":0.010313777139677899}},"fixed-blocked":{"early":2095,"deadStorms":19257,"storms":7122,"firstProof":23870,"proofGames":2387,"byEight":0,"stuckByEight":1146,"afterLowOdds":734,"spentStuck":297,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5110,"swing":6823,"skipped":43,"games":8000,"raider":2029.6666666666654,"builder":2092.8333333333326,"warden":1812.8333333333326,"adaptive":2064.6666666666656,"uncertainty":{"earlyDiff":0.005842434981303247,"closeDiff":0.011378835117524726}},"fixed-narrow":{"early":2095,"deadStorms":19257,"storms":7122,"firstProof":23870,"proofGames":2387,"byEight":0,"stuckByEight":1146,"afterLowOdds":734,"spentStuck":297,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":5110,"swing":6823,"skipped":43,"games":8000,"raider":2029.6666666666654,"builder":2092.8333333333326,"cageDiff":-43,"warden":1812.8333333333326,"adaptive":2064.6666666666656,"uncertainty":{"cageDiff":0.0041777812338298585,"earlyDiff":0.005842434981303247,"closeDiff":0.011378835117524726}},"fixed-cheap":{"early":2095,"deadStorms":9171,"storms":8606,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":1402,"afterLowOdds":948,"spentStuck":378,"gifts":3520,"acted":2736,"expanded":2703,"returned":156,"relost":1506,"lasting":1802,"close":5062,"swing":6790,"skipped":27,"games":8000,"adaptive":2053.333333333332,"leaderWin":1720.6666666666665,"leaderControl":1673.3333333333335,"offerGames":3190,"donorWin":733.3333333333334,"noGiftWin":1137,"warden":1792.9999999999989,"builder":2097.1666666666656,"raider":2056.499999999999,"uncertainty":{"donorDiff":0.016999942896741668,"leaderDiff":0.018170862899936364,"earlyDiff":0.005842434981303247,"closeDiff":0.011895435493511361}},"fixed-harbor":{"early":2095,"deadStorms":6559,"storms":8854,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":1378,"afterLowOdds":937,"spentStuck":383,"gifts":3568,"acted":3408,"expanded":3400,"returned":285,"relost":1045,"lasting":2257,"close":5063,"swing":6812,"skipped":22,"games":8000,"warden":1827.7499999999989,"leaderWin":1707.4166666666665,"leaderControl":1673.3333333333335,"offerGames":3190,"donorWin":583.5833333333333,"noGiftWin":1137,"cageDiff":-103.08333333333334,"builder":2070.9166666666656,"adaptive":2055.2499999999986,"raider":2046.0833333333321,"uncertainty":{"cageDiff":0.004852993376877939,"donorDiff":0.01791323680983969,"leaderDiff":0.018328854930679865,"earlyDiff":0.005842434981303247,"closeDiff":0.011559641813630273}},"fixed-revenge":{"early":2095,"deadStorms":19420,"storms":7268,"firstProof":25190,"proofGames":2519,"byEight":0,"stuckByEight":1158,"afterLowOdds":858,"spentStuck":347,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4980,"swing":6683,"skipped":368,"games":8000,"builder":2077.333333333332,"warden":1814.8333333333323,"adaptive":2078.999999999999,"raider":2028.8333333333323,"uncertainty":{"earlyDiff":0.005842434981303247,"closeDiff":0.011328320158183323}},"chance-base":{"early":2678,"deadStorms":0,"storms":0,"firstProof":22380,"proofGames":2238,"byEight":0,"stuckByEight":177,"afterLowOdds":1613,"spentStuck":320,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4372,"swing":6676,"skipped":25485,"games":8000,"warden":2016.0833333333326,"cageDiff":-111.50000000000001,"builder":2098.583333333333,"raider":1926.2499999999995,"adaptive":1959.0833333333328,"uncertainty":{"cageDiff":0.005418080587866421,"earlyDiff":0,"closeDiff":0}},"chance-dead":{"early":2678,"deadStorms":25024,"storms":0,"firstProof":20250,"proofGames":2025,"byEight":0,"stuckByEight":174,"afterLowOdds":1593,"spentStuck":328,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4572,"swing":6825,"skipped":140,"games":8000,"warden":2031.0833333333328,"cageDiff":-73.16666666666666,"builder":2132.5833333333326,"adaptive":1944.2499999999995,"raider":1892.0833333333328,"uncertainty":{"cageDiff":0.005337337182046926,"earlyDiff":0,"closeDiff":0.010080332660843861}},"chance-single":{"early":2373,"deadStorms":21443,"storms":11534,"firstProof":19270,"proofGames":1927,"byEight":0,"stuckByEight":152,"afterLowOdds":799,"spentStuck":178,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4684,"swing":6820,"skipped":144,"games":8000,"warden":2076.333333333332,"adaptive":1916.499999999999,"builder":2118.999999999999,"raider":1888.1666666666654,"uncertainty":{"earlyDiff":0.007980451490391739,"closeDiff":0.01327709319850925}},"chance-meter":{"early":2457,"deadStorms":21584,"storms":32932,"firstProof":17340,"proofGames":1734,"byEight":0,"stuckByEight":145,"afterLowOdds":630,"spentStuck":134,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4878,"swing":6939,"skipped":168,"games":8000,"raider":1864.4999999999986,"adaptive":1983.4999999999982,"warden":2087.3333333333326,"builder":2064.6666666666642,"uncertainty":{"earlyDiff":0.008837779000197114,"closeDiff":0.014356454069049228}},"chance-locked":{"early":2673,"deadStorms":24877,"storms":388,"firstProof":20200,"proofGames":2020,"byEight":0,"stuckByEight":174,"afterLowOdds":1286,"spentStuck":13,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4574,"swing":6825,"skipped":138,"games":8000,"warden":2025.7499999999993,"builder":2134.4166666666656,"adaptive":1949.5833333333328,"raider":1890.2499999999993,"uncertainty":{"earlyDiff":0.0005472882693104903,"closeDiff":0.010268032245425654}},"chance-blocked":{"early":2641,"deadStorms":24406,"storms":1278,"firstProof":20220,"proofGames":2022,"byEight":0,"stuckByEight":199,"afterLowOdds":667,"spentStuck":16,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4570,"swing":6814,"skipped":138,"games":8000,"warden":2028.5833333333328,"builder":2130.749999999999,"adaptive":1948.7499999999995,"raider":1891.9166666666658,"uncertainty":{"earlyDiff":0.0017383034075984832,"closeDiff":0.010473031182091927}},"chance-narrow":{"early":2628,"deadStorms":24237,"storms":1957,"firstProof":20010,"proofGames":2001,"byEight":0,"stuckByEight":202,"afterLowOdds":64,"spentStuck":14,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4584,"swing":6803,"skipped":137,"games":8000,"warden":2037.749999999999,"cageDiff":-94.16666666666667,"builder":2127.7499999999995,"adaptive":1940.7499999999995,"raider":1893.7499999999993,"uncertainty":{"cageDiff":0.00524062440427906,"earlyDiff":0.0022560282759289266,"closeDiff":0.010714329966606423}},"chance-cheap":{"early":2628,"deadStorms":11557,"storms":2726,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":254,"afterLowOdds":112,"spentStuck":20,"gifts":4453,"acted":3705,"expanded":3176,"returned":177,"relost":2107,"lasting":1876,"close":4523,"swing":6786,"skipped":104,"games":8000,"warden":1987.8333333333323,"builder":2055.6666666666656,"leaderWin":2184.4166666666665,"leaderControl":2083,"offerGames":3891,"donorWin":920.5833333333335,"noGiftWin":1419.1666666666667,"adaptive":1991.6666666666658,"raider":1964.8333333333323,"uncertainty":{"donorDiff":0.016360807164423147,"leaderDiff":0.01740252950794382,"earlyDiff":0.0022560282759289266,"closeDiff":0.011196912315911288}},"chance-harbor":{"early":2628,"deadStorms":8539,"storms":2776,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":278,"afterLowOdds":87,"spentStuck":20,"gifts":4603,"acted":4470,"expanded":4031,"returned":355,"relost":1550,"lasting":2635,"close":4543,"swing":6859,"skipped":93,"games":8000,"warden":1942.1666666666656,"cageDiff":-237.5,"builder":2106.4999999999995,"adaptive":1961.166666666666,"leaderWin":2133.083333333333,"leaderControl":2083,"offerGames":3891,"donorWin":683.0833333333333,"noGiftWin":1419.1666666666667,"raider":1990.1666666666658,"uncertainty":{"cageDiff":0.00603568767059108,"donorDiff":0.016943452836109745,"leaderDiff":0.01784194178227063,"earlyDiff":0.0022560282759289266,"closeDiff":0.011353452335191519}},"chance-revenge":{"early":2628,"deadStorms":24271,"storms":2034,"firstProof":21390,"proofGames":2139,"byEight":0,"stuckByEight":209,"afterLowOdds":132,"spentStuck":28,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":4390,"swing":6658,"skipped":567,"games":8000,"warden":2058.416666666666,"builder":2111.2499999999995,"adaptive":1933.9166666666663,"raider":1896.4166666666663,"uncertainty":{"earlyDiff":0.0022560282759289266,"closeDiff":0.010986395058807647}}}},"front":{"start":22000,"count":3000,"games":72000,"totals":{"fixed-narrow":{"early":3014,"deadStorms":28190,"storms":10470,"firstProof":35420,"proofGames":3542,"byEight":0,"stuckByEight":1606,"afterLowOdds":1162,"spentStuck":438,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":7692,"swing":10300,"skipped":53,"games":12000,"adaptive":2982.2500000000023,"builder":3133.5833333333353,"raider":3239.5833333333358,"warden":2644.5833333333344,"uncertainty":{"earlyDiff":0,"closeDiff":0}},"fixed-harbor":{"early":3014,"deadStorms":18931,"storms":11699,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":1769,"afterLowOdds":1269,"spentStuck":471,"gifts":3516,"acted":3070,"expanded":3059,"returned":89,"relost":1448,"lasting":1732,"close":7530,"swing":10242,"skipped":37,"games":12000,"adaptive":2977.2500000000023,"builder":3197.0833333333358,"raider":3169.9166666666692,"warden":2655.7500000000014,"leaderWin":1817.4999999999998,"leaderControl":1709.8333333333333,"offerGames":3516,"donorWin":675.5000000000001,"noGiftWin":844.5000000000001,"uncertainty":{"donorDiff":0.01491751375203038,"leaderDiff":0.01762950101806067,"earlyDiff":0,"closeDiff":0.005982771430086672}},"fixed-farewell":{"early":3014,"deadStorms":18749,"storms":11586,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":1771,"afterLowOdds":1383,"spentStuck":514,"gifts":3516,"acted":3070,"expanded":3039,"returned":91,"relost":1441,"lasting":1734,"close":7533,"swing":10255,"skipped":38,"games":12000,"adaptive":2960.583333333335,"builder":3219.7500000000023,"raider":3185.0833333333358,"warden":2634.5833333333344,"leaderWin":1792.3333333333333,"leaderControl":1709.8333333333333,"offerGames":3516,"donorWin":689.3333333333333,"noGiftWin":844.5000000000001,"uncertainty":{"donorDiff":0.014505570242371575,"leaderDiff":0.017207223932735487,"finalStormLeaderDiff":0.013952235538026997,"finalStormDonorDiff":0.01125169227158598,"earlyDiff":0,"closeDiff":0.00603013603054268}},"chance-narrow":{"early":3939,"deadStorms":35797,"storms":3021,"firstProof":28710,"proofGames":2871,"byEight":0,"stuckByEight":295,"afterLowOdds":102,"spentStuck":19,"gifts":0,"acted":0,"expanded":0,"returned":0,"relost":0,"lasting":0,"close":6993,"swing":10244,"skipped":222,"games":12000,"warden":3068.0833333333358,"builder":3241.5833333333358,"adaptive":2955.750000000002,"raider":2734.5833333333344,"uncertainty":{"earlyDiff":0,"closeDiff":0}},"chance-harbor":{"early":3939,"deadStorms":26438,"storms":3311,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":312,"afterLowOdds":118,"spentStuck":18,"gifts":3612,"acted":3273,"expanded":2817,"returned":85,"relost":1618,"lasting":1476,"close":6903,"swing":10215,"skipped":192,"games":12000,"warden":3112.41666666667,"builder":3225.0833333333358,"adaptive":2928.5833333333353,"leaderWin":1988.4999999999998,"leaderControl":1856.3333333333335,"offerGames":3612,"donorWin":588.5,"noGiftWin":799.0000000000001,"raider":2733.916666666668,"uncertainty":{"donorDiff":0.014950887247300745,"leaderDiff":0.017848662570931373,"earlyDiff":0,"closeDiff":0.006346510542444197}},"chance-farewell":{"early":3939,"deadStorms":26051,"storms":3283,"firstProof":0,"proofGames":0,"byEight":0,"stuckByEight":312,"afterLowOdds":130,"spentStuck":22,"gifts":3612,"acted":3273,"expanded":2880,"returned":69,"relost":1527,"lasting":1587,"close":6945,"swing":10232,"skipped":186,"games":12000,"warden":3091.7500000000036,"builder":3225.583333333336,"adaptive":2941.9166666666692,"leaderWin":1949.4999999999995,"leaderControl":1856.3333333333335,"offerGames":3612,"donorWin":637.0000000000001,"noGiftWin":799.0000000000001,"raider":2740.7500000000014,"uncertainty":{"donorDiff":0.015295606621601949,"leaderDiff":0.01776515043572547,"finalStormLeaderDiff":0.013007499087573496,"finalStormDonorDiff":0.010807550243779468,"earlyDiff":0,"closeDiff":0.006371547806584846}}}},"story":{"narrow":[[3,3,3,3],[4,6,4,3],[2,10,0,8],[1,9,0,10],[2,8,0,11],[4,6,0,11],[8,9,0,10],[6,13,0,11],[10,11,0,13],[10,12,0,13]],"cheap":[[3,3,3,3],[4,6,4,3],[2,6,5,8],[1,5,6,10],[2,8,7,9],[4,5,4,13],[8,6,7,11],[6,10,8,10],[6,10,9,11],[8,10,10,9]],"harbor":[[3,3,3,3],[4,6,4,3],[2,5,6,8],[2,4,8,8],[2,4,7,11],[4,3,9,11],[4,8,5,11],[4,5,10,11],[4,6,11,11],[4,0,17,11]]}}
+const el=id=>document.getElementById(id)
+const num=n=>n.toLocaleString('en-US')
+const pct=(n,d=1)=>(100*n/d).toFixed(1)+'%'
+const pp=n=>(n>0?'+':'')+(100*n).toFixed(2)
+const ci=n=>(100*n).toFixed(2)
+const bar=x=>'<td class="bar" style="--w:'+pct(x)+'">'+pct(x)+'</td>'
+const cell=x=>'<td>'+x+'</td>'
+function table(id,columns,rows){
+ el(id).innerHTML='<table><thead><tr>'+columns.map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+rows.map(([k,line])=>'<tr class="'+(k?'accent':'')+'">'+line+'</tr>').join('')+'</tbody></table>'
+}
+function switches(id,initial,fn){
+ const buttons=[...el(id).querySelectorAll('button')]
+ function update(k){buttons.forEach(b=>b.setAttribute('aria-pressed',b.value===k));fn(k)}
+ buttons.forEach(b=>b.onclick=()=>update(b.value))
+ update(initial)
+}
+el('sample').textContent=num(data.main.games+data.front.games)+' simulations on '+num(data.main.count+data.front.count)+' maps · Free-for-all'
+switches('combat','fixed',mode=>{
+ const read=(k,d=data.main)=>d.totals[mode+'-'+k]
+ const a=read('harbor'), b=read('base'), r=read('narrow'), h=read('harbor',data.front),f=read('farewell',data.front)
+ table('gifts',['Gift policy','Gifts','Took a turn','Captured land','Foothold','Out again','Won or tied'],[['cheap','Cheapest'],['harbor','Defensible']].map(([k,label])=>{
+ const x=read(k)
+ return [false,cell(label)+cell(num(x.gifts))+bar(x.acted/x.gifts)+bar(x.expanded/x.gifts)+bar(x.lasting/x.gifts)+cell(pct(x.relost,x.gifts))+cell(pct(x.returned,x.gifts))]
+ }))
+ el('cost').innerHTML='Across '+num(a.offerGames)+' matched games with a rescue opportunity, the first donor’s win share fell from <strong>'+pct(a.noGiftWin,a.offerGames)+' to '+pct(a.donorWin,a.offerGames)+'</strong> under the defensible gift policy. This includes any later gifts.'
+ el('frontNote').textContent='In '+num(h.offerGames)+' eligible games on a separate set of maps, a trailing captain could give away one point of land facing a rival at least three points ahead. The returning captain could also keep a final storm for their first turn.'
+ table('front',['Policy','Donor win share','Leader win share','Recipient won or tied','Foothold'],[
+ [false,cell('Keep the land')+bar(h.noGiftWin/h.offerGames)+bar(h.leaderControl/h.offerGames)+cell('—')+cell('—')],
+ ...[h,f].map(x=>[false,cell(x===f?'Gift + last storm':'Gift only')+bar(x.donorWin/x.offerGames)+bar(x.leaderWin/x.offerGames)+cell(pct(x.returned,x.gifts))+cell(pct(x.lasting,x.gifts))])])
+ el('effect').textContent='Leader win share includes all players tied for first when the offer arose. Gift alone vs keeping land changed it by '+pp((h.leaderWin-h.leaderControl)/h.offerGames)+' ± '+ci(h.uncertainty.leaderDiff)+' percentage points. Adding the storm vs gift alone changed it by '+pp((f.leaderWin-h.leaderWin)/h.offerGames)+' ± '+ci(f.uncertainty.finalStormLeaderDiff)+' points.'
+ const labels={base:'Live rules',dead:'Fallen only',single:'One island · half charge',meter:'Resource meter',locked:'No capture or points',blocked:'No possible capture',narrow:'Capture odds below ⅓',revenge:'Below ⅓ · revenge',harbor:'Below ⅓ · defensible gift'}
+ table('rules',['Rules','Stuck / 100','Living storms','Fallen storms','Early','Close','Lead change'],Object.entries(labels).map(([k,label])=>{
+ const x=read(k),n=x.games
+ return [k==='narrow',cell(label)+cell((100*x.spentStuck/n).toFixed(2))+cell((x.storms/n).toFixed(2))+cell((x.deadStorms/n).toFixed(2))+cell(pct(x.early,n))+cell(pct(x.close,n))+cell(pct(x.swing,n))]
+ }))
+ el('cage').textContent='Under the highlighted rule, changing one captain to spare every last island shifted that captain’s win share by '+pp(r.cageDiff/r.games)+' ± '+ci(r.uncertainty.cageDiff)+' percentage points.'
+ el('proof').textContent='Under live rules, '+num(b.stuckByEight)+' of '+num(b.games)+' games had a stuck turn by round eight. By then, the score bound had ruled out a living player in '+num(b.byEight)+' games. The proof found such a player in '+pct(b.proofGames,b.games)+' of games overall.'
+})
+switches('world','harbor',key=>{
+ const rows=data.story[key], names=['Ember','Tide','Sol','Iris'], colors=['#ff9676','#65d7ff','#ffd365','#c19dff']
+ const x=i=>36+i*48,y=v=>202-v*9
+ let chart=''
+ for(let v=0;v<=20;v+=5)chart+='<path stroke="#36505c" d="M31 '+y(v)+'h447"/><text x="4" y="'+(y(v)+4)+'" fill="#abc0cc">'+v+'</text>'
+ rows.forEach((_,i)=>chart+='<text text-anchor="middle" x="'+x(i)+'" y="225" fill="#abc0cc">'+(i+1)+'</text>')
+ el('legend').innerHTML=names.map((name,p)=>{
+ chart+='<polyline fill="none" stroke="'+colors[p]+'" stroke-width="3" points="'+rows.map((r,i)=>x(i)+','+y(r[p])).join(' ')+'"/>'
+ rows.forEach((r,i)=>chart+='<circle cx="'+x(i)+'" cy="'+y(r[p])+'" r="4" fill="'+colors[p]+'"><title>'+name+' · Round '+(i+1)+' · '+r[p]+'</title></circle>')
+ return '<span style="color:'+colors[p]+'">'+name+' '+rows.at(-1)[p]+'</span>'
+ }).join('')
+ document.querySelector('svg').innerHTML=chart
+ el('story').textContent={narrow:'Sol stays out. Iris wins by one point.',cheap:'Sol returns with Seavale and ties Tide for first.',harbor:'Sol captures Thorncrest and Goldcrest on the first turn back, then wins outright. Tide finishes with no islands.'}[key]
+})
+</script>
+</html>
