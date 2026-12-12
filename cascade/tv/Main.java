@@ -1,0 +1,165 @@
+package studio.roama.cascades;
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import static android.view.KeyEvent.*;
+import android.webkit.*;
+import android.util.Log;
+public class Main extends Activity {
+ WebView view;
+ boolean held;
+ public void onCreate(Bundle state){
+  super.onCreate(state);
+  view=new WebView(this);
+  view.setBackgroundColor(0xff17304c);
+  view.getSettings().setJavaScriptEnabled(true);
+  view.getSettings().setMediaPlaybackRequiresUserGesture(false);
+  view.getSettings().setDomStorageEnabled(true);
+  view.getSettings().setBlockNetworkLoads(true);
+  view.getSettings().setAllowFileAccess(false);
+  view.getSettings().setAllowContentAccess(false);
+  view.setSoundEffectsEnabled(false);
+  view.setSystemUiVisibility(5894);
+  view.setWebChromeClient(new WebChromeClient(){
+   public boolean onConsoleMessage(ConsoleMessage msg){
+    Log.i("Cascades",msg.message());return true;
+   }
+  });
+  setContentView(view);
+  boolean paired = false;
+  for (int id : InputDevice.getDeviceIds()) {
+   InputDevice device = InputDevice.getDevice(id);
+   if (device != null && device.supportsSource(InputDevice.SOURCE_JOYSTICK) && controller(device)) paired = true;
+  }
+  if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl("file:///android_asset/kingdoms.html?tv"+(paired?"&pad":"")+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
+  else view.loadUrl("file:///android_asset/index.html?tv"+(getIntent().getBooleanExtra("profile",false)?"&profile":"")+(getIntent().getBooleanExtra("compare",false)?"&compare":""));
+ }
+ private void send(String action, boolean pad) {
+
+  view.evaluateJavascript("window.tvAction?.('" + action + "'," + pad + ")",
+    "back".equals(action) ? result -> { if ("false".equals(result)) finish(); } : null);
+ }
+
+ // Some TV remotes advertise GAMEPAD or JOYSTICK even without face buttons.
+ private InputDevice lastDevice;
+ private boolean hasButtons;
+ private boolean controller(InputDevice device) {
+  if (device == null) return false;
+  if (device != lastDevice) {
+   lastDevice = device;
+   boolean[] keys = device.hasKeys(KEYCODE_BUTTON_A, KEYCODE_BUTTON_B);
+   hasButtons = keys[0] && keys[1];
+  }
+  return hasButtons;
+ }
+
+ @Override public boolean dispatchKeyEvent(KeyEvent e) {
+  String action;
+  int code = e.getKeyCode();
+  boolean pad = code >= KEYCODE_BUTTON_A && code <= KEYCODE_BUTTON_MODE;
+  switch (code) {
+   case KEYCODE_DPAD_UP: action = "up"; break;
+   case KEYCODE_DPAD_DOWN: action = "down"; break;
+   case KEYCODE_DPAD_LEFT: action = "left"; break;
+   case KEYCODE_DPAD_RIGHT: action = "right"; break;
+   case KEYCODE_BUTTON_A: action = "tour"; break;
+   case KEYCODE_BUTTON_B: case KEYCODE_BACK: action = "back"; break;
+   case KEYCODE_BUTTON_X: case KEYCODE_MENU: action = "seed"; break;
+   case KEYCODE_BUTTON_Y: action = "map"; break;
+   case KEYCODE_BUTTON_L1: action = "lb"; break;
+   case KEYCODE_BUTTON_R1: action = "rb"; break;
+   case KEYCODE_BUTTON_THUMBR: action = "recenter"; break;
+   case KEYCODE_BUTTON_START: action = "menu"; break;
+   case KEYCODE_DPAD_CENTER: case KEYCODE_ENTER:
+    if (e.getAction() == ACTION_DOWN) {
+     if (e.getRepeatCount() == 0) held = false;
+     if (!held && (e.isLongPress() || e.getEventTime() - e.getDownTime() >= 450)) {
+      held = true;
+      send("capture", false);
+     }
+    } else if (!held && !e.isCanceled()) {
+     send(e.getEventTime() - e.getDownTime() >= 450 ? "capture" : "tour", false);
+    }
+    return true;
+   default: return super.dispatchKeyEvent(e);
+  }
+  if (e.getAction() == ACTION_DOWN && e.getRepeatCount() == 0) {
+   send(action, pad || e.isFromSource(InputDevice.SOURCE_GAMEPAD) || controller(e.getDevice()));
+  }
+  return true;
+ }
+
+ // Send the newest sample once per display frame. A held stick may go
+ // quiet, so refresh it until the controller disconnects or loses focus.
+ private int stickId, seenAxes;
+ private void checkInput(int bit, int amount, String name) {
+  if ((seenAxes & bit) == 0 && amount > 28) {
+   seenAxes |= bit;
+   Log.i("Cascades", "Active input: " + name);
+  }
+ }
+ private boolean pending, active;
+ private final int[] axes = new int[8];
+ private final Runnable publish = new Runnable() {
+  @Override public void run() {
+   pending = false;
+   if (!hasWindowFocus() || InputDevice.getDevice(stickId) == null) {
+    stopStick();
+    return;
+   }
+   view.evaluateJavascript("window.tvAxes?.(" + java.util.Arrays.toString(axes) + ")", null);
+   if (active) view.postDelayed(this, 160);
+  }
+ };
+ private void stopStick() {
+  pending = active = false;
+  view.removeCallbacks(publish);
+  view.evaluateJavascript("window.tvAxes?.([])", null);
+ }
+ private int axis(MotionEvent e, int axis) {
+  return Math.round(100 * e.getAxisValue(axis));
+ }
+ @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+  if (e.getAction() != MotionEvent.ACTION_MOVE ||
+      !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || !controller(e.getDevice()))
+   return super.dispatchGenericMotionEvent(e);
+
+  stickId = e.getDeviceId();
+  axes[0] = axis(e, MotionEvent.AXIS_X);
+  axes[1] = axis(e, MotionEvent.AXIS_Y);
+  axes[2] = axis(e, MotionEvent.AXIS_Z);
+  axes[3] = axis(e, MotionEvent.AXIS_RZ);
+  axes[4] = Math.max(axis(e, MotionEvent.AXIS_LTRIGGER), axis(e, MotionEvent.AXIS_BRAKE));
+  axes[5] = Math.max(axis(e, MotionEvent.AXIS_RTRIGGER), axis(e, MotionEvent.AXIS_GAS));
+  int oldX=axes[6], oldY=axes[7];
+  axes[6] = axis(e, MotionEvent.AXIS_HAT_X);
+  axes[7] = axis(e, MotionEvent.AXIS_HAT_Y);
+  checkInput(1, Math.abs(axes[0])+Math.abs(axes[1]), "left stick");
+  checkInput(2, Math.abs(axes[2])+Math.abs(axes[3]), "right stick");
+  checkInput(4, axes[4], "left trigger");
+  checkInput(8, axes[5], "right trigger");
+  checkInput(16, Math.abs(axes[6])+Math.abs(axes[7]), "D-pad");
+  boolean moving = false;
+  for (int v : axes) if (Math.abs(v) > 8) moving = true;
+  if (!moving && !active) return true;
+  active = moving;
+  if (oldX != axes[6] || oldY != axes[7]) {
+   view.removeCallbacks(publish);
+   publish.run();
+  } else if (!pending) {
+   pending = true;
+   view.removeCallbacks(publish);
+   view.postOnAnimation(publish);
+  }
+  return true;
+ }
+
+ @Override public void onWindowFocusChanged(boolean focused) {
+  super.onWindowFocusChanged(focused);
+  if (!focused && view != null) stopStick();
+ }
+ @Override public void onPause(){stopStick();view.onPause();super.onPause();}
+ @Override public void onResume(){super.onResume();view.onResume();}
+}

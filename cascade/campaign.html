@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Cascades · River kingdoms</title>
+<style>
+*{box-sizing:border-box}body{background:#182949;color:#fffae7;margin:0;overflow:hidden;font:500 clamp(13px,1.37vw,31px)/1.3 system-ui;user-select:none}
+canvas,#labels{position:absolute;inset:0}#labels{pointer-events:none}header,footer,.panel{position:absolute;left:4vw;right:4vw;display:flex;justify-content:space-between;align-items:center;gap:.6em}
+header{top:4vh;pointer-events:none}footer{bottom:3.7vh;flex-direction:column;gap:.5em}
+.box,.token,.panel{background:#0b1e31f5;border:1px solid #ffeac17a;box-shadow:0 .25em .85em #07142a42;border-radius:.5em}
+.box{padding:.52em 1em}
+.token{position:absolute;top:0;left:0;display:flex;align-items:center;gap:.4em;border:2px solid var(--color);border-radius:2em;padding:.12em .55em;white-space:nowrap;font-weight:700;font-size:.95em}
+.token strong{color:var(--color)}.dest{outline:2px solid #ffdc77;outline-offset:3px}.source{z-index:1}
+small{font-size:.71em;color:#efce89;letter-spacing:.11em;text-transform:uppercase;font-weight:700}
+h1,h2{font:500 1.44em Georgia;margin:0}#scores{display:flex;gap:.45em}
+#scores span{color:var(--color);border-bottom:.23em solid;padding:.5em .8em;font-weight:800}
+#scores b{color:white;margin-left:.35em}.active{outline:2px solid #ffedb5}
+#order{border-left:.38em solid var(--player);display:flex;gap:1.2em;align-items:center;padding:.72em 1.2em;max-width:92vw}
+#order div+div{border-left:1px solid #7d99a7;padding-left:1.1em}
+#order b{display:block;font-size:1.1em}#order span{font-size:.94em;color:#cbdee6}
+#keys{font-size:.89em;padding:.32em .9em}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#182949;z-index:99;letter-spacing:.2em}
+#loading[hidden]{display:none}button{border:none;color:inherit;background:none;font:inherit;cursor:pointer;padding:.18em .6em}
+button:hover{color:#ffce61}
+#modal{position:absolute;top:50%;left:50%;z-index:9;transform:translate(-50%,-50%);padding:1.5em 2em;width:min(42em,80vw);background:#0b1e31fc}
+#modal button{display:block;width:100%;text-align:left;border-radius:.25em;margin-top:.36em;padding:.38em .7em}
+.selected{background:#f8d085;color:#0b1e31}
+#keys button+button{margin-left:.22em}#keys button:nth-of-type(5){color:#ffda91;font-weight:bold}
+body.wide .token{font-size:.85em}
+body.wide #order{font-size:.82em;padding:.5em .85em}
+body.wide footer{bottom:2.5vh}
+body.wide #scores{position:absolute;left:50%;transform:translateX(-50%);top:-1.5vh}
+#order .shape{display:grid;grid-auto-rows:.85em;grid-auto-columns:.85em;gap:.13em}
+.shape i{border-radius:.12em;background:#63efbc;box-shadow:inset 0 -.13em #207e74}
+.neighbor{opacity:.9;font-size:.85em}
+.dest{z-index:2}
+#indicator{position:absolute;pointer-events:none;z-index:3;width:9.6em;height:9.6em;border-radius:50%;border:1px solid #fff6cf70;color:#ffe27b;filter:drop-shadow(0 1px 2px #182330)}
+#indicator:before{content:"";position:absolute;inset:-2px;border:4px solid transparent;border-right-color:currentColor;border-radius:50%;clip-path:polygon(50% 50%,100% 22%,100% 78%)}
+#indicator:after{content:"";position:absolute;left:100%;top:50%;margin:.0em 0 0 .18em;transform:translateY(-50%);border-left:.84em solid;border-top:.55em solid transparent;border-bottom:.55em solid transparent}
+#indicator.miss{color:white;opacity:.62}
+#keys button[data-key=""]{pointer-events:none}
+#orders{position:absolute;left:4vw;top:45%;transform:translateY(-50%);width:13.15em;padding:.54em;z-index:4}
+#orders small{display:block;padding:.32em .72em .8em}
+#orders div{display:flex;justify-content:space-between;align-items:center;padding:.52em .55em;border-radius:.25em}
+#orders span{font-size:.84em}
+#orders .chosen{color:#102637;background:#ffda8b}
+#orders .dim{color:#9badbc}
+#keys button:nth-of-type(5){color:inherit;font-weight:inherit}
+#keys button[data-key=tour]{font-weight:bold;color:#ffda91}
+#modal.manual{width:88vw;padding:0;max-width:163vh;box-shadow:0 0 0 100vmax #0813279e;overflow:hidden;background:linear-gradient(123deg,#142f44,#091929);font-size:min(1.5vw,2.67vh)}
+body.reading footer,body.reading header,body.reading #labels{visibility:hidden}
+.guide{height:31em;display:flex;flex-direction:column;padding:1.6em 2em 1em}
+.guideTitle,.guideNav{display:flex;align-items:center;justify-content:space-between;gap:1em}
+.guideTitle h1{font:500 2.3em/1.15 Georgia,serif;color:#fff7df;margin:.12em 0}
+.pips{display:flex;gap:.45em}.pips i{width:.55em;height:.55em;background:#4c6572;border-radius:100%}.pips .lit{background:#ffda89;box-shadow:0 0 .65em #fdb84091}
+.lesson{flex:1;display:grid;align-items:center;grid-template-columns:49% 1fr;gap:2em}
+.diagram svg{display:block;width:100%;border-radius:.65em;background:linear-gradient(150deg,#224862,#10283d)}
+.notes{display:grid;gap:1em}.notes b{color:#ffda89;font-size:1.04em}.notes p{margin:.18em 0 0;line-height:1.36;font-size:.97em}
+.guideNav{border-top:1px solid #7b9caa70;padding-top:.8em;justify-content:flex-end}
+#modal .guideNav button{margin:0;width:auto;font-weight:650;padding:.5em 1em;color:#d8f0ff}
+#modal .guideNav button[data-key=left]{margin-right:auto}
+#modal .guideNav button[data-key=tour]{background:#ffda89;color:#112739}
+#modal .sample{background:#091c2e;margin:auto;width:16em;border-radius:.6em;border:1px solid #628093;padding:1em}
+.sample div{padding:.52em .75em;display:flex;justify-content:space-between;border-radius:.25em}
+.sample small{display:block;margin:0 0 .7em .8em}
+.sample .chosen{color:#102637;background:#ffda89}
+#scores i{display:inline-block;width:.57em;height:.9em;margin-right:.26em;vertical-align:-.04em;border-radius:.1em}
+#modal:not(.manual){padding:1.1em 1.6em}
+#modal:not(.manual) button{margin-top:.22em;padding:.33em .65em}
+#modal button[data-setup]{padding:.55em .8em;margin-top:.4em}
+#order[hidden]{display:none}
+#modal p{margin:.6em 0}
+#modal .custom{color:#ffda89;background:#18344e;font-weight:650}
+#modal button[data-captain]{padding:.75em;margin:.6em 0}
+#modal button[data-captain] strong{float:right}
+#battle{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:8;color:#ffdf99;pointer-events:none}
+#battle.story{top:50%;transform:translate(-50%,-50%);background:linear-gradient(140deg,#173a4a,#09182b);box-shadow:0 0 0 100vmax #06152588;width:min(35em,86vw);padding:1.6em 2em;border-top:4px solid #efbf62;pointer-events:auto}
+#battle h1{font-size:2em;margin:.35em 0}
+#battle p{color:#e9f5fc;font:1.16em/1.45 Georgia}
+#battle button{background:#ffda89;color:#112739;border-radius:.35em;font-weight:bold;padding:.45em .95em}
+</style>
+<body>
+<div id="loading">THE CASCADES</div>
+<aside class="box" id="orders" hidden></aside><div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
+<footer><div id="order" class="box"></div><div id="keys" class="box"></div></footer>
+<div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><!--bundle--></body></html>

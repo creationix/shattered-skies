@@ -1,0 +1,15 @@
+{
+	"name": "sky-cascades",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"balance": "node balance/run.mjs",
+		"league": "sh balance/tournament.sh",
+		"build": "node pack.cjs",
+		"test": "node sticks.test.mjs && node routes.test.mjs && node captain.test.mjs && node balance/check.mjs && node pack.cjs && node check.cjs && node play.cjs"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2",
+		"playwright": "1.63.0"
+	}
+}

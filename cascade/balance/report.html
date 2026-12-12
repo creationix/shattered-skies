@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Cascades | Tournament log</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1622;color:#f1f2e6;font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1120px,94%);margin:38px auto 72px}small,th,label{font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:#edbe74;font-weight:700}
+h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.12;margin:.34em 0}h1{font-size:clamp(32px,5vw,57px)}h2{font-size:25px}
+p,details{color:#b9cdd7;margin:9px 0}strong{color:#fff2cf}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #345063;padding-bottom:22px}header p{text-align:right}nav{margin:22px 0}select,button{font:600 15px system-ui;color:#e5f3fa;background:#152b3c;border:1px solid #446379;padding:10px;border-radius:6px;cursor:pointer}select{margin-left:10px}button.selected{background:#f5c674;color:#162638;border-color:#f5c674}
+section,article{background:#112536;border:1px solid #284253;border-radius:12px;padding:22px;margin-bottom:16px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.cards b{display:block;font:36px Georgia;margin:.1em 0;color:#83dfd1}.cards p{font-size:13px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;padding:10px;border-bottom:1px solid #294153}td:first-child,th:first-child{text-align:left;padding-left:0}th{letter-spacing:.6px;color:#a6c2d2}
+.scroll{overflow:auto}i{height:9px;display:inline-block;border-radius:5px;background:#70cabb}
+th:nth-child(2){width:33%}td:nth-child(2) i{margin-right:14px}td:nth-child(2){color:#85e3d7}
+.foot{font-size:13px}summary{cursor:pointer;color:#f5c674}code{display:block;overflow:auto;color:#95eedc;padding:12px 0}
+svg{width:100%;display:block}svg text{font:12px system-ui;fill:#96b4c8}
+@media(max-width:740px){.cards{grid-template-columns:1fr 1fr}article,section{padding:14px}header p{text-align:left}select{margin:5px 0;width:100%}main{margin-top:20px}th{font-size:10px}}
+</style>
+<main><header><div><small>The Cascades　 /　 Offline playtests</small><h1>Who takes the skies?</h1></div><p id="count"></p></header>
+<nav><label>Match <select id="mode"><option value="rivals">Four rivals</option><option value="triangle">Three rivals</option><option value="duel">Duel</option><option value="alliance">Two vs two</option><option value="practice">Practice · two vs one</option></select></label>
+<div><button data-mode="fixed">Predictable</button> <button data-mode="chance">High Chance</button></div></nav>
+<div id="board"></div>
+<section><h2>What changed in the four-player game?</h2><p>Same 2,000 worlds and predictable combat. Every seat uses the same policy within a row. The second row changes starting positions and protects home Keeps through round two. The last two rows isolate the effect of targeting a leader and sending aid.</p><div class="scroll" id="control"></div></section>
+<section><h2>Who gets the last move?</h2><p>In duels and two-versus-two, the first side starts with one extra ore per player. These comparisons use identical lineups and maps. Switch combat above to see how outcomes change.</p><div id="compare" class="scroll"></div></section><section><h2>How to read the log</h2>
+<p>All seats are simulated, including the ones usually played by people. Close games finish within three points, the value of a Foundry. A lead change compares outright leaders at the ends of rounds, skipping ties. A comeback means every eventual winner was down by at least three after round five. A shared target means at least two opponents attacked the same round-opening leader during a single round from seven onward.</p>
+<p>Win shares split tied victories evenly. Team members get their side’s result. The ± figures are approximate 95% intervals in percentage points, calculated from independent map averages. Rotations on the same map stay together. They describe this set of policies and these procedural worlds. Family enjoyment still needs a couch test.</p>
+<details><summary>Design and reproducibility</summary><p>Each experiment uses 2,000 seeds. Free-for-all configurations that differ only in which seats are human share a simulation. The header counts actual simulations. Separate runs revisit maps. Chance games use a repeatable roll sequence per seed. A single replay can be run from the cascade folder with the command under its score chart. Detailed settings, source hashes, per-game logs and summaries live under balance/runs/league.</p></details></section>
+</main>
+<script>
+const data=/*DATA*/,el=id=>document.getElementById(id)
+const pct=x=>(100*x).toFixed(1)+'%', num=x=>x.toLocaleString('en-US'), f=x=>x.toFixed(2)
+const title=x=>x[0].toUpperCase()+x.slice(1)
+function table(headers,rows){return '<table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+const n=Object.values(data).reduce((s,d)=>s+d.complete.simulations,0)
+el('count').innerHTML='<strong>'+num(n)+' simulated games</strong><br>6,000 distinct worlds · 18 experiments'
+const controls=data.controls.buckets.rivals
+el('control').innerHTML=table(['Test','Close','Lead changed','Comeback','Shared target','Out by R5'],[['Original',data.baseline.buckets.rivals.classic],['New starts · Classic',controls.classic],['Adaptive · no coalition',controls.independent],['Adaptive',controls.adaptive]].map(([k,b])=>[k,...['close','lead','comeback','pressure','earlyOut'].map(v=>pct(b.avg[v]))]))
+let combat="fixed"
+const palette=['#ff696b','#5ddaea','#ffd069','#c5a3ff']
+function plot(g){
+ const h=g.history,max=Math.max(5,...h.flat()),x=i=>42+800*i/Math.max(1,h.length-1),y=v=>213-v*186/max
+ return '<svg viewBox="0 0 885 250" role="img" aria-label="Round by round scores">'+h.map((scores,i)=>'<text x="'+x(i)+'" y="240" text-anchor="middle">R'+(i+1)+'</text><path d="M'+x(i)+' 18V216" stroke="#253f50"/>').join('')+h[0].map((_,j)=>'<polyline stroke="'+palette[j]+'" stroke-width="3" fill="none" points="'+h.map((s,i)=>x(i)+','+y(s[j])).join(' ')+'"/>'+h.map((s,i)=>'<circle cx="'+x(i)+'" cy="'+y(s[j])+'" r="4" fill="'+palette[j]+'"><title>R'+(i+1)+' · '+s[j]+' points</title></circle>').join('')).join('')+'<text x="6" y="32">'+max+'</text><text x="10" y="215">0</text></svg>'
+}
+function render(){
+ const m=el('mode').value
+ document.querySelectorAll('button[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===combat))
+ const test=['duel','alliance'].includes(m)?'initiative-'+combat:m==='triangle'?'front-'+combat:combat
+ const d=data[test],b=d.buckets[m].mixed,a=b.avg,team=m==='alliance'||m==='practice'
+ const cards=[['Close finish',pct(a.close),'Within three points'],['Lead changed',pct(a.lead),'At least once'],['Comeback',pct(a.comeback),'Down 3+ at halfway'],['Early exit',pct(a.earlyOut),'Anyone out by round five']]
+ let html='<div class="cards">'+cards.map(([k,v,t])=>'<article><small>'+k+'</small><b>'+v+'</b><p>'+t+'</p></article>').join('')+'</div>'
+ function strategies(b,early){
+ return table(['Captain','Win share','± pp',...(early?['Attacks R1–5']:[]),'Taken','Built','Out by R5'],Object.entries(b.bots).sort((a,b)=>b[1].win-a[1].win).map(([k,o])=>[title(k),'<i style="width:'+Math.min(65,o.win*105)+'%"></i>'+pct(o.win),(o.ci*100).toFixed(1),...(early?[f(o.avg.earlyAttacks)]:[]),f(o.avg.takes),f(o.avg.builds),pct(o.avg.earlyOut)]))
+ }
+ html+='<section><div class="row"><h2>Captains by win share</h2><small>'+num(b.totals.games)+' games · '+num(d.meta.seeds)+' worlds</small></div><p>'+(m==='practice'?'An intentionally uneven learning mode. Averaging captain wins mixes solo and two-player assignments.':d.meta.schedule==='rotate'?'A seeded draw rotates each roster through every seat.':'Every distinct seat permutation of four strategies on every map.')+'</p><div class="scroll">'+strategies(b,false)+'</div><p class="foot">Taken and built are average captures from rivals and buildings per captain per game. Early exits here count individual captains.</p><h2>'+(team?'By team':'By turn order')+'</h2><div class="row">'+b.shares.map((s,i)=>'<strong style="color:'+palette[i]+'">'+(team?['Alliance','Brass Fleet'][i]:'Seat '+(i+1))+'　'+pct(s)+'</strong>').join('')+'</div><p>'+pct(a.ties)+' ties · '+f(a.margin)+' average margin · '+pct(a.contact)+' saw rival attacks'+(combat==='chance'?' · '+f(a.surprises)+' surprise results per game':'')+'</p></section>'
+ if(m==='rivals'){
+ html+='<section><h2>Does waiting pay?</h2><p>One captain faces three of another type on the same maps. Each gets a turn in every seat. With four players the even share is 25%.</p>'
+ const rows=[]
+ for(const [key,x] of [['pair','patient'],['flex','opportunist']]){
+ const groups=Object.values(data[key+'-'+combat].buckets.rivals)
+ for(const [one,many] of [['raider',x],[x,'raider']]){
+ const b=groups.find(g=>g.bots[one]&&g.bots[many]&&g.bots[one].stats.appearances===g.totals.games)
+ const t=b.bots[one]
+ rows.push([title(one),pct(t.win),title(many),f(t.avg.earlyAttacks),pct(t.avg.earlyOut)])
+ }}
+ html+='<div class="scroll">'+table(['Solo captain','Win share','Three rivals','Attacks R1–5','Out by R5'],rows)+'</div><p>Patient avoids attacking rivals through round five. Opportunist breaks that rule for vulnerable land or an immediate threat. Both can claim neutral islands.</p>'
+ html+='<h2>Mixed groups on fresh maps</h2><p>Four styles drawn from five, rotating on 2,000 other worlds. Early attacks count orders against other colors, excluding neutral expansion.</p><div class="scroll">'+strategies(data['roster-'+combat].buckets.rivals.mixed,true)+'</div></section>'
+ }
+ const g=b.example
+ html+='<section><div class="row"><h2>A game with shifting leads</h2><small>World '+g.seed+'</small></div>'+plot(g)+'<div class="row">'+g.history[0].map((_,i)=>'<b style="color:'+palette[i]+'">'+(team?['Alliance','Brass Fleet'][i]:title(g.lineup[i]))+' · '+g.history.at(-1)[i]+'</b>').join('')+'</div><details><summary>Replay orders in the terminal</summary><code>npm run balance -- --schedule replay --modes '+m+' --start '+g.seed+' --combat '+combat+' --variant '+(d.meta.variant||'v1')+' --bots '+g.lineup.join(',')+'</code></details></section>'
+ el('compare').innerHTML=table(['First side','Normal ore','Extra ore','Games per test'],['duel','alliance'].map(k=>[k==='duel'?'Duel':'Two vs two',...['counter','initiative'].map(q=>pct(data[q+'-'+combat].buckets[k].mixed.shares[0])),num(data['counter-'+combat].buckets[k].mixed.totals.games)]))
+ el('board').innerHTML=html
+}
+el('mode').onchange=render
+document.querySelectorAll('button[data-mode]').forEach(b=>b.onclick=()=>{combat=b.dataset.mode;render()})
+render()
+</script></html>

@@ -1,0 +1,11 @@
+{"name":"full","n":40,"hz":21.3,"ms":47.05,"p95":48.6,"js":3.39,"gpu":null,"calls":23,"triangles":127600}
+{"name":"encoded","n":45,"hz":23.8,"ms":41.98,"p95":43.6,"js":2.6,"gpu":null,"calls":23,"triangles":127600}
+{"name":"encodedLast","n":45,"hz":24.2,"ms":41.36,"p95":42.3,"js":2.01,"gpu":null,"calls":23,"triangles":127600}
+{"name":"lambert","n":64,"hz":34.3,"ms":29.17,"p95":29.6,"js":2.38,"gpu":null,"calls":23,"triangles":127600}
+{"name":"combined","n":76,"hz":41,"ms":24.4,"p95":25.9,"js":1.93,"gpu":null,"calls":23,"triangles":127600}
+{"name":"fullAgain","n":40,"hz":21.3,"ms":47.03,"p95":50.1,"js":2.04,"gpu":null,"calls":23,"triangles":127600}
+{"name":"close","n":31,"hz":16.5,"ms":60.64,"p95":62.4,"js":1.77,"gpu":null,"calls":20,"triangles":107528}
+{"name":"closeEncoded","n":33,"hz":17.4,"ms":57.48,"p95":59,"js":1.8,"gpu":null,"calls":20,"triangles":107528}
+{"name":"closeLambert","n":57,"hz":30.7,"ms":32.53,"p95":33.3,"js":1.76,"gpu":null,"calls":20,"triangles":107528}
+{"name":"closeCombined","n":63,"hz":34,"ms":29.43,"p95":30,"js":1.74,"gpu":null,"calls":20,"triangles":107528}
+{"name":"closeAgain","n":31,"hz":16.5,"ms":60.67,"p95":61.8,"js":1.86,"gpu":null,"calls":20,"triangles":107528}
