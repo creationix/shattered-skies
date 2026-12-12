@@ -10,10 +10,11 @@ const commands = [
 	[9, "menu"],
 	[11, "recenter"],
 ];
-export function browserPads(onConnect) {
+export function browserPads(onConnection) {
 	if (window.skiesNative || !navigator.getGamepads) return;
 	const previous = new Map();
-	let moving = false,
+	let connected = false,
+		moving = false,
 		disabled = false;
 	function reset() {
 		previous.clear();
@@ -52,7 +53,6 @@ export function browserPads(onConnect) {
 				// confirm anything. Require a release and a fresh press.
 				if (before !== undefined && !(before & bit)) action ??= key;
 			}
-			if (before === undefined) onConnect();
 			previous.set(pad.index, mask);
 			const axes = [
 				...pad.axes.slice(0, 4),
@@ -66,6 +66,11 @@ export function browserPads(onConnect) {
 				active = axes;
 				strongest = magnitude;
 			}
+		}
+		const hasPad = previous.size > 0;
+		if (connected !== hasPad) {
+			connected = hasPad;
+			onConnection(connected);
 		}
 		if (active || moving)
 			window.tvAxes(active ? active.map((x) => Math.round(x * 100)) : []);

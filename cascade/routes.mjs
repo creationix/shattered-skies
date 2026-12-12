@@ -742,7 +742,7 @@ export function preview(g, id, order, count) {
 	}
 	if (order.type === "revive")
 		return { cost: 0, text: "Revive " + kingdom(g, order.recipient) };
-	if (order.type === "end") return { text: "Pass the remote", cost: 0 };
+	if (order.type === "end") return { text: "Pass to the next player", cost: 0 };
 	if (order.type !== "move") {
 		const cost = order.type === "lift" ? 3 : 2;
 		if (g.ore[g.player] < cost)

@@ -10,7 +10,7 @@ export const commands = [
 	["revive", "Revive", "1 order"],
 	["end", "End turn", ""],
 ];
-export function orderList(selected, choices, ore, units, pad = true) {
+export function orderList(selected, choices, ore, units, input) {
 	return commands
 		.filter(
 			([t]) =>
@@ -33,10 +33,10 @@ export function orderList(selected, choices, ore, units, pad = true) {
 				label +
 				"</b><span>" +
 				(present
-					? !pad && type === "build"
-						? ""
-						: !pad && type === "map"
-							? ""
+					? type === "build"
+						? input.build
+						: type === "map"
+							? input.map
 							: tag
 					: "—") +
 				"</span></div>"

@@ -1,3 +1,9 @@
+import {
+	keyboard,
+	gamepad,
+	touchscreen,
+	remote as tvRemote,
+} from "./control-guide.js";
 import { donationCosts } from "./routes.mjs";
 import { plans } from "./plots.mjs";
 import { commands, orderList } from "./orders.js";
@@ -128,6 +134,35 @@ function touchScreen() {
 			text(260, 291, "Pinch to zoom", ice, 21),
 	);
 }
+function keyboardDiagram() {
+	const key = (x, y, w, label, color = ice) =>
+		at(
+			x,
+			y,
+			1,
+			`<rect width="${w}" height="54" y="5" rx="9" fill="#081720"/><rect width="${w}" height="54" rx="9" fill="#233f56" stroke="${color}" stroke-width="2"/>` +
+				text(w / 2, 35, label, color, 23),
+		);
+	return svg(
+		text(115, 33, "Order", ice) +
+			key(84, 48, 62, "▲") +
+			key(12, 116, 62, "◀") +
+			key(84, 116, 62, "▼") +
+			key(156, 116, 62, "▶") +
+			text(115, 207, "Route", ice) +
+			key(266, 48, 115, "Enter", gold) +
+			text(448, 82, "Select", gold) +
+			key(266, 116, 115, "Esc", gold) +
+			text(448, 150, "Back", gold) +
+			line("13,226 500,226", "#466279", 2) +
+			key(10, 250, 58, "M") +
+			text(109, 284, "Map", ice) +
+			key(173, 250, 58, "B") +
+			text(279, 284, "Build", ice) +
+			key(346, 250, 58, "R") +
+			text(459, 284, "Rotate", ice),
+	);
+}
 function controller() {
 	const stick = (x, y, name) =>
 		disc(x, y, 35, "#0b1c2d") +
@@ -182,7 +217,7 @@ function remote() {
 			badge(260, 207, "↶", ice, 25) +
 			text(94, 52, "Order") +
 			line("139,49 182,49 214,57") +
-			text(423, 102, "Island") +
+			text(423, 102, "Route") +
 			line("317,92 370,92") +
 			text(99, 211, "Back", ice) +
 			line("145,204 223,204", ice) +
@@ -286,9 +321,85 @@ export const chapters = [
 	"Win the sky",
 	"Weather & revival",
 ];
-export function guide(page, pad, intro, limit, touch = false) {
-	const confirm = pad ? "A" : "OK",
-		cancel = pad ? "B" : "Back";
+const lessons = new Map([
+	[
+		keyboard,
+		[
+			keyboardDiagram,
+			[
+				"Arrow keys · Orders and routes",
+				"Use ↑ and ↓ to choose an order. Use ← and → to pick a route or change the troop count.",
+			],
+			[
+				"Enter · Select     Esc · Back",
+				"Press Enter to review and again to confirm. Esc cancels or opens the menu. You can also click the buttons.",
+			],
+			[
+				"M · Map     B · Build     R · Rotate",
+				"Press M to open the map. Use the arrows to choose an island and Enter to go there. Press B for plans and R to rotate a building.",
+			],
+		],
+	],
+	[
+		touchscreen,
+		[
+			touchScreen,
+			[
+				"Left side · Aim",
+				"Touch open ground on the left and slide to aim. Tap Y while aiming to select or inspect. Use the arrows to choose orders.",
+			],
+			[
+				"Right side · Camera",
+				"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap the ground to reset.",
+			],
+			[
+				"A · Select     B · Back",
+				"X builds. Y opens the map. Put a thumb on each side, well apart, to use both sticks together.",
+			],
+		],
+	],
+	[
+		gamepad,
+		[
+			controller,
+			[
+				"Left stick · Aim",
+				"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. The D-pad picks orders.",
+			],
+			[
+				"A · Select     B · Back",
+				"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
+			],
+			[
+				"Right stick · Camera",
+				"Orbit the board or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
+			],
+		],
+	],
+	[
+		tvRemote,
+		[
+			remote,
+			[
+				"Left and right",
+				"Choose a route or recipient. Up and down select an order.",
+			],
+			[
+				"OK · Select",
+				"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
+			],
+			[
+				"Hold OK · Map",
+				"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
+			],
+		],
+	],
+]);
+export function guide(page, input, intro, limit) {
+	const { confirm, cancel, pad } = input;
+	const touch = input === touchscreen;
+	const keys = input === keyboard;
+
 	const pages = [
 		[
 			art,
@@ -301,57 +412,12 @@ export function guide(page, pad, intro, limit, touch = false) {
 				"Each of you rules a sky kingdom. Take the mines, raise keeps and race for the foundries. When the last bell rings, the kingdom with the most points takes the crown.",
 			],
 		],
-		[
-			touch ? touchScreen : pad ? controller : remote,
-			...(touch
-				? [
-						[
-							"Left side · Aim",
-							"Touch open ground on the left and slide to aim. Tap Y while aiming to select or inspect. Use the arrows to choose orders.",
-						],
-						[
-							"Right side · Camera",
-							"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap the ground to reset.",
-						],
-						[
-							"A · Select     B · Back",
-							"X builds. Y opens the map. Put a thumb on each side, well apart, to use both sticks together.",
-						],
-					]
-				: pad
-					? [
-							[
-								"Left stick · Aim",
-								"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. D-pad picks orders.",
-							],
-							[
-								"A · Select     B · Back",
-								"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
-							],
-							[
-								"Right stick · Camera",
-								"Orbit the board or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
-							],
-						]
-					: [
-							[
-								"Left and right",
-								"Choose a route or recipient. Up and down select an order.",
-							],
-							[
-								"OK · Select",
-								"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
-							],
-							[
-								"Hold OK · Map",
-								"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
-							],
-						]),
-		],
+		lessons.get(input),
 		[
 			() =>
 				'<div class="sample"><small>' +
-				(pad ? "▲ ▼　D-pad" : "▲ ▼　Orders") +
+				"▲ ▼　" +
+				(input === gamepad ? "D-pad" : "Orders") +
 				"</small>" +
 				orderList(
 					"recruit",
@@ -360,19 +426,16 @@ export function guide(page, pad, intro, limit, touch = false) {
 						.map(([type]) => ({ type })),
 					3,
 					8,
+					input,
 				) +
 				"</div>",
 			[
 				"Start with two orders",
-				pad
-					? "The gold row at the bottom is your order. D-pad up and down change it. Left and right pick a route. A reviews."
-					: "The gold row at the bottom is your order. Up and down change it. Left and right pick a route. OK reviews.",
+				`The gold row is your order. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
 			],
 			[
 				"Spend ore or expand",
-				pad
-					? "Recruit adds three troops for two ore. Check your last order, then press A to end your turn. Pass the pad. Only A starts the next turn."
-					: "Recruit adds three troops for two ore. Check your last order, then press OK to end your turn. Pass the remote for the next player to press OK.",
+				`Recruit adds three troops for two ore. Check your last order, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`,
 			],
 			[
 				"Extra order",
@@ -387,9 +450,11 @@ export function guide(page, pad, intro, limit, touch = false) {
 			attack,
 			[
 				"Pick a target",
-				(pad
-					? "Aim with the left stick and press A."
-					: "Choose a route and press OK.") +
+				(touch
+					? "Aim on the left and tap A."
+					: pad
+						? "Aim with the left stick and press A."
+						: "Choose a route and press " + confirm + ".") +
 					" Use left and right to choose how many troops to send. Leave at least one behind.",
 			],
 			[
@@ -418,16 +483,16 @@ export function guide(page, pad, intro, limit, touch = false) {
 			[
 				"A lift opens both directions",
 				"Spend three ore for a two-way lift. Weather creates updrafts that only carry you uphill. " +
-					(pad
-						? "Use D-pad left and right to pick the route."
-						: "Cycle orders to find a lift route."),
+					"Select Build lift and use left and right to pick the route.",
 			],
 		],
 		[
 			shapes,
 			[
 				"Choose a plan",
-				(pad ? "Press X, then left or right." : "Find Build and press OK.") +
+				(input.build
+					? `Press ${input.build}, then left or right.`
+					: "Find Build and press OK.") +
 					" Gold squares fit this plan in at least one rotation. Press " +
 					confirm +
 					" to position it.",
@@ -438,7 +503,9 @@ export function guide(page, pad, intro, limit, touch = false) {
 					? "Drag on the left to move. Tap ↶ or ↷ to rotate."
 					: pad
 						? "Move with the stick or D-pad. Rotate with LB or RB."
-						: "Move with arrows. Hold OK to rotate.") +
+						: keys
+							? "Move with the arrow keys. Press R to rotate."
+							: "Move with arrows. Hold OK to rotate.") +
 					" Red squares are blocked. Press " +
 					confirm +
 					" to build for one order.",
@@ -498,7 +565,11 @@ export function guide(page, pad, intro, limit, touch = false) {
 	return (
 		'<section class="guide"><div class="guideTitle"><div><small>' +
 		(page
-			? "FIELD GUIDE　 /　 " + page + " OF " + (chapters.length - 1)
+			? input.name.toUpperCase() +
+				"　 /　 " +
+				page +
+				" OF " +
+				(chapters.length - 1)
 			: "A TALE OF THE SKY KINGDOMS") +
 		"</small><h1>" +
 		chapters[page] +

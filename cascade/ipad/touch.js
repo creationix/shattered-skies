@@ -1,5 +1,5 @@
 // Touch and physical controllers share all gameplay, including the handoff lock.
-export function installTouch({ context, gesture }) {
+export function installTouch({ context, gesture, send, move }) {
 	const style = document.createElement("style");
 	style.textContent = `
 		html{overscroll-behavior:none}
@@ -73,11 +73,11 @@ export function installTouch({ context, gesture }) {
 					b.hasPointerCapture(e.pointerId) &&
 					document.elementFromPoint(e.clientX, e.clientY) === b
 				)
-					window.tvAction(action, true);
+					send(action);
 			};
 			b.onclick = (e) => {
 				e.stopPropagation();
-				if (!e.detail) window.tvAction(action, true);
+				if (!e.detail) send(action);
 			};
 			section.append(b);
 		}
@@ -128,10 +128,10 @@ export function installTouch({ context, gesture }) {
 			input[i] = f.dx * 100;
 			input[i + 1] = f.dy * 100;
 		}
-		window.tvAxes(input);
+		move(input);
 	}
 	function clear() {
-		if (fingers.size) window.tvAxes([]);
+		if (fingers.size) move([]);
 		fingers.clear();
 		for (const ring of sticks) ring.hidden = true;
 		pinch = startContext = lastTap = null;
@@ -185,7 +185,7 @@ export function installTouch({ context, gesture }) {
 			lastTap = null;
 			if (first.side === f.side || Math.abs(first.x - x) < innerWidth * 0.36) {
 				pinch = pair();
-				window.tvAxes([]);
+				move([]);
 				for (const ring of sticks) ring.hidden = true;
 				return;
 			}
@@ -222,7 +222,7 @@ export function installTouch({ context, gesture }) {
 				e.timeStamp - lastTap.t < 330 &&
 				Math.hypot(lastTap.x - f.x, lastTap.y - f.y) < 32
 			) {
-				window.tvAction("recenter", true);
+				send("recenter");
 				lastTap = null;
 			} else lastTap = { x: f.x, y: f.y, t: e.timeStamp };
 		} else lastTap = null;
@@ -232,7 +232,7 @@ export function installTouch({ context, gesture }) {
 			waiting = fingers.size > 0;
 			pinch = null;
 		} else if (fingers.size) axes();
-		else window.tvAxes([]);
+		else move([]);
 	}
 	for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
 		canvas.addEventListener(name, release);

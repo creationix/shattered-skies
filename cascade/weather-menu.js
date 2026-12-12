@@ -38,7 +38,7 @@ const cards = {
 	],
 };
 export const weatherName = (kind) => cards[kind][0];
-export function forecast(kinds, pick, pad, ghost) {
+export function forecast(kinds, pick, input, ghost) {
 	return (
 		"<small>" +
 		(ghost
@@ -66,10 +66,10 @@ export function forecast(kinds, pick, pad, ghost) {
 			})
 			.join("") +
 		'<div class="forecastKeys">▲ ▼　Weather　　　 ' +
-		(pad ? "A" : "OK") +
+		input.confirm +
 		(pick === "skip" ? "　Pass" : "　Choose target") +
 		"　　　 " +
-		(pad ? "B" : "Back") +
+		input.cancel +
 		"　Menu</div>"
 	);
 }

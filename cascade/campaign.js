@@ -1,3 +1,10 @@
+import {
+	deviceControls,
+	keyboard,
+	remote,
+	gamepad,
+	touchscreen,
+} from "./control-guide.js";
 import { browserPads } from "./browser-pad.js";
 import { installTouch } from "./ipad/touch.js";
 import { forecast, weatherName } from "./weather-menu.js";
@@ -62,11 +69,8 @@ import { landscape, ink, atlasPoint } from "./crossing.js";
 const $ = (id) => document.getElementById(id),
 	params = new URLSearchParams(location.search),
 	tv = params.has("tv"),
-	touch =
-		window.skiesTouch ||
-		(!params.has("native") &&
-			!window.skiesNative &&
-			matchMedia("(pointer: coarse)").matches);
+	device = deviceControls(params),
+	keysInput = tv ? remote : keyboard;
 let g = generateMap(724),
 	id = 3,
 	index = 0,
@@ -123,14 +127,14 @@ function save() {
 					id,
 					index,
 					mood,
-					resultPad: g.lastOrder ? pad : undefined,
+					resultPad: g.lastOrder ? input.pad : undefined,
 					handoff:
 						(mode === "pass" || pausedHandoff) && !cpu(g)
 							? {
 									from: previous.a.id,
 									to: previous.b?.id,
 									report,
-									pad: pausedHandoff?.pad ?? pad,
+									pad: pausedHandoff?.pad ?? input.pad,
 								}
 							: undefined,
 				}),
@@ -218,7 +222,7 @@ const keys = (items) =>
 				'<button data-key="' +
 				key +
 				'">' +
-				((touch && touchHints[text]) || text) +
+				((input === touchscreen && touchHints[text]) || text) +
 				"</button>",
 		)
 		.join("");
@@ -268,7 +272,7 @@ const menu = () => [
 	["construction", "Watch building demo"],
 ];
 function openMenu() {
-	pausedHandoff = mode === "pass" ? { pad } : null;
+	pausedHandoff = mode === "pass" ? input : null;
 	// Invalidate every pending preview, including a move already in flight.
 	if (cpu(g)) {
 		decision = null;
@@ -281,7 +285,7 @@ function openMenu() {
 	row = 0;
 }
 function resumeMatch() {
-	if (pausedHandoff) pad = pausedHandoff.pad;
+	if (pausedHandoff) input = pausedHandoff;
 	mode = g.done ? "done" : pausedHandoff ? "pass" : "select";
 	pausedHandoff = null;
 }
@@ -291,7 +295,7 @@ function applyRoster() {
 	if (wasCPU !== cpu(g)) {
 		index = count = 0;
 		id = owned(g)[0]?.id ?? id;
-		pausedHandoff = cpu(g) ? null : { pad: pausedHandoff?.pad ?? pad };
+		pausedHandoff = cpu(g) ? null : (pausedHandoff ?? input);
 		if (!cpu(g)) {
 			previous = { a: source() };
 			report = "Human control · " + g.orders + " orders left";
@@ -349,7 +353,7 @@ function chooseCaptains() {
 		"<p>" +
 		options[captainRow][2] +
 		"</p><small>▲ ▼ Select　 ◀ ▶ Change　 " +
-		(pad ? "A" : "OK") +
+		input.confirm +
 		" Done</small>"
 	);
 }
@@ -395,7 +399,7 @@ function announce(r, a, b) {
 			"</strong>　" +
 			e.story +
 			'</p><button data-key="tour">' +
-			(pad ? "A" : "OK") +
+			input.confirm +
 			"　Continue</button>";
 		if (cpu(g, a.owner)) noticeTimer = setTimeout(() => dismiss(e), 8000);
 	} else {
@@ -416,8 +420,11 @@ function announce(r, a, b) {
 const presets = () =>
 	fixed(g) && !g.done ? ["split", ...Object.keys(versus)] : Object.keys(versus);
 let aid = false;
-let pad = touch || resultPad || params.has("pad") || !!handoff?.pad,
-	cursor = null;
+let input =
+	params.has("pad") || (device !== touchscreen && (resultPad || handoff?.pad))
+		? gamepad
+		: device;
+let cursor = null;
 function selectOnMap(k, ax = 0, ay = 0) {
 	const candidates = owned(g).filter((n) => band < 0 || n.tier === band);
 	if (!candidates.includes(cursor))
@@ -498,7 +505,7 @@ function buildPanel(a) {
 			status,
 		);
 	$("keys").hidden = false;
-	const move = pad
+	const move = input.pad
 		? [
 				["", "LS  Move"],
 				["", "RS  Pan"],
@@ -517,13 +524,13 @@ function buildPanel(a) {
 		? [
 				["left", "◀"],
 				["right", "Plan ▶"],
-				...(issue ? [] : [["tour", pad ? "A  Position" : "OK  Position"]]),
-				["back", pad ? "B  Cancel" : "Back  Cancel"],
+				...(issue ? [] : [["tour", input.confirm + "  Position"]]),
+				["back", input.cancel + "  Cancel"],
 			]
 		: [
 				...move,
-				["tour", pad ? "A  Build" : "OK  Build"],
-				["back", pad ? "B  Plans" : "Back  Plans"],
+				["tour", input.confirm + "  Build"],
+				["back", input.cancel + "  Plans"],
 			];
 	$("keys").innerHTML = demo
 		? "Construction demo　 ·　 Press any key to play"
@@ -585,8 +592,8 @@ function scoreboard() {
 }
 function cpuButtons() {
 	return [
-		...(fast ? [] : [["tour", pad ? "A  Fast forward" : "OK  Fast forward"]]),
-		["back", pad ? "B  Menu" : "Back  Menu"],
+		...(fast ? [] : [["tour", input.confirm + "  Fast forward"]]),
+		["back", input.cancel + "  Menu"],
 	];
 }
 function prepareCPU() {
@@ -726,8 +733,8 @@ function drawStorm() {
 		choose = weatherStage === "choose",
 		review = weatherStage === "review",
 		skip = choice.kind === "skip";
-	const confirm = pad ? "A" : "OK",
-		back = pad ? "B" : "Back";
+	const confirm = input.confirm,
+		back = input.cancel;
 	$("modal").hidden = $("indicator").hidden = true;
 	$("stock").innerHTML =
 		'<small style="color:var(--player)">' +
@@ -741,7 +748,7 @@ function drawStorm() {
 	$("modal").classList.toggle("forecast", choose);
 	if (choose) {
 		$("modal").hidden = false;
-		$("modal").innerHTML = forecast(kinds, choice.kind, pad, ghost);
+		$("modal").innerHTML = forecast(kinds, choice.kind, input, ghost);
 		$("labels").innerHTML = "";
 		$("keys").hidden = $("order").hidden = true;
 		view.cameraMode("map");
@@ -779,12 +786,12 @@ function drawStorm() {
 						]
 					: [
 							["", "✥  Move"],
-							...(pad
+							...(input.pad
 								? [
 										["map", "Y  Next"],
 										["", "LT / RT  Zoom"],
 									]
-								: [["capture", tv ? "Hold OK  Next" : "M  Next"]]),
+								: [["capture", input.map + "  Next"]]),
 							["tour", confirm + "  Review"],
 							["back", back + "  Weather"],
 						],
@@ -917,7 +924,7 @@ function showOrderResult(snap) {
 		(pair ? token(b, "source", b.name) : "");
 	$("order").innerHTML = resultSummary(r, a, b);
 	$("keys").hidden = false;
-	$("keys").innerHTML = keys([["tour", pad ? "A  End turn" : "OK  End turn"]]);
+	$("keys").innerHTML = keys([["tour", input.confirm + "  End turn"]]);
 	const panel = $("battle");
 	panel.hidden = !r.story;
 	panel.classList.remove("story");
@@ -956,11 +963,8 @@ function flightHints() {
 	el.innerHTML = keys([
 		["left", "◀"],
 		["right", speeds[speed] + "× speed ▶"],
-		[
-			"tour",
-			(pad ? "A" : "OK") + (showRoute ? "  Hide names" : "  Show names"),
-		],
-		["back", pad ? "B  Final score" : "Back  Final score"],
+		["tour", input.confirm + (showRoute ? "  Hide names" : "  Show names")],
+		["back", input.cancel + "  Final score"],
 	]);
 	$("flight").classList.add("hints");
 	clearTimeout(hintTimer);
@@ -1104,12 +1108,13 @@ function drawUI(snap = false) {
 				: [
 						[
 							"tour",
-							(pad ? "A  " : "OK  ") +
+							input.confirm +
+								"  " +
 								"Review " +
 								(o.type === "lift" ? "lift" : "move"),
 						],
 					]),
-			["back", pad ? "B  Return" : "Back  Return"],
+			["back", input.cancel + "  Return"],
 		]);
 		view.cameraMode("board");
 		view.focus(b, null, null, false, snap);
@@ -1134,7 +1139,7 @@ function drawUI(snap = false) {
 			? "map"
 			: grid
 				? "grid"
-				: pad && !demo && (passing || ["select", "review"].includes(mode))
+				: input.pad && !demo && (passing || ["select", "review"].includes(mode))
 					? "board"
 					: "auto",
 	);
@@ -1203,9 +1208,9 @@ function drawUI(snap = false) {
 		["right", "Island ▶"],
 		["up", "▲"],
 		["down", "Order ▼"],
-		["tour", "OK  " + next],
-		["capture", tv ? "Hold OK  Map" : "M  Map"],
-		["back", "Back  Menu"],
+		["tour", input.confirm + "  " + next],
+		["capture", input.map + "  Map"],
+		["back", input.cancel + "  Menu"],
 	];
 	if (mode === "select" && b)
 		bar += cell(
@@ -1214,7 +1219,7 @@ function drawUI(snap = false) {
 		);
 
 	if (o.type === "build" && mode === "select")
-		buttons[4] = ["tour", "OK  Plans"];
+		buttons[4] = ["tour", input.confirm + "  Plans"];
 	if (mode === "select" && o.type === "move" && armorBonus(b))
 		bar += cell("Armor", "+" + armorBonus(b));
 	if (mode === "travel") {
@@ -1231,8 +1236,8 @@ function drawUI(snap = false) {
 		if (o.type === "move")
 			bar += cell("At " + a.name, a.units - count + " stay behind");
 		buttons = [
-			["back", "Back  Cancel"],
-			["tour", "OK  Confirm"],
+			["back", input.cancel + "  Cancel"],
+			["tour", input.confirm + "  Confirm"],
 		];
 	} else if (mode === "pass") {
 		bar = cell(
@@ -1245,16 +1250,19 @@ function drawUI(snap = false) {
 		);
 		if (g.orders) bar += incomeCell(owned(g));
 		buttons = [
-			["tour", pad ? "A  Start turn" : "OK  Start turn"],
-			["back", pad ? "B  Menu" : "Back  Menu"],
+			["tour", input.confirm + "  Start turn"],
+			["back", input.cancel + "  Menu"],
 		];
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel());
 		buttons = [
 			["left", "◀"],
-			["tour", nextWorld ? "OK  Next world" : "OK  Fly the isles"],
+			[
+				"tour",
+				input.confirm + (nextWorld ? "  Next world" : "  Fly the isles"),
+			],
 			["right", "▶"],
-			["back", "Back  Menu"],
+			["back", input.cancel + "  Menu"],
 		];
 	}
 	if (wide && !g.done) {
@@ -1273,7 +1281,7 @@ function drawUI(snap = false) {
 		buttons = [
 			["up", "▲"],
 			["down", "Height ▼"],
-			["capture", "OK  Return"],
+			["capture", input.confirm + "  Return"],
 		];
 	}
 	if (o.type !== "build" && res.error && mode === "select" && !wide)
@@ -1281,11 +1289,11 @@ function drawUI(snap = false) {
 			cell(kind(a), label(a)) +
 			cell(type, b?.name || "Recruit") +
 			cell("Unavailable", res.error);
-	if ((pad || board) && !demo) {
+	if ((input.pad || board) && !demo) {
 		if (["menu", "help", "setup", "captains", "lobby", "roster"].includes(mode))
 			buttons = [
-				["tour", "A  Select"],
-				["back", "B  Back"],
+				["tour", input.confirm + "  Select"],
+				["back", input.cancel + "  Back"],
 			];
 		else if (wide && !g.done) {
 			bar =
@@ -1350,7 +1358,7 @@ function drawUI(snap = false) {
 					) + cell("2 ore · 1 order", blocked || "Ready this turn");
 			} else if (o.type === "end") {
 				bar =
-					cell("End turn", "Pass the controller") +
+					cell("End turn", "Pass to the next player") +
 					cell("Unused orders", g.orders + " left");
 			} else {
 				bar =
@@ -1379,7 +1387,7 @@ function drawUI(snap = false) {
 							: "End turn";
 			if (o.type === "end")
 				bar =
-					cell("End turn", "Pass the controller") +
+					cell("End turn", "Pass to the next player") +
 					cell(
 						"Forfeit",
 						g.orders + " unused order" + (g.orders === 1 ? "" : "s"),
@@ -1389,13 +1397,9 @@ function drawUI(snap = false) {
 				["tour", "A  " + title],
 				["back", "B  Cancel"],
 			];
-		} else
-			buttons = buttons.map(([key, text]) => [
-				key,
-				text.replace(/^OK /, "A ").replace(/^Back /, "B "),
-			]);
+		}
 	}
-	if (board && !pad) {
+	if (board && !input.pad) {
 		buttons = [
 			...(b
 				? [
@@ -1403,9 +1407,9 @@ function drawUI(snap = false) {
 						["right", "Route ▶"],
 					]
 				: []),
-			["tour", o.type === "build" ? "OK  Plans" : "OK  Review"],
-			["capture", tv ? "Hold OK  Island map" : "M  Island map"],
-			["back", "Back  Menu"],
+			["tour", input.confirm + (o.type === "build" ? "  Plans" : "  Review")],
+			["capture", input.map + "  Island map"],
+			["back", input.cancel + "  Menu"],
 		];
 	}
 	if (board && o.type === "map") {
@@ -1413,8 +1417,8 @@ function drawUI(snap = false) {
 			cell("Island map", "Choose a holding") +
 			cell(owned(g).length + " owned", "No order spent");
 		buttons = [
-			["tour", pad ? "A  Open map" : "OK  Open map"],
-			["back", pad ? "B  Menu" : "Back  Menu"],
+			["tour", input.confirm + "  Open map"],
+			["back", input.cancel + "  Menu"],
 		];
 	}
 	if (wide && !g.done && !demo) {
@@ -1433,15 +1437,15 @@ function drawUI(snap = false) {
 			incomeCell(lands);
 		buttons = [
 			["", "✥  Move"],
-			...(pad
+			...(input.pad
 				? [
 						["lb", "LB"],
 						["rb", "RB  Height"],
 						["map", "Y  Next"],
 					]
-				: [["capture", tv ? "Hold OK  Next" : "M  Next"]]),
-			["tour", pad ? "A  Select" : "OK  Select"],
-			["back", pad ? "B  Back" : "Back  Cancel"],
+				: [["capture", input.map + "  Next"]]),
+			["tour", input.confirm + "  Select"],
+			["back", input.cancel + "  Cancel"],
 		];
 	}
 	if (mode === "review" && canAid(g, o)) {
@@ -1456,14 +1460,11 @@ function drawUI(snap = false) {
 		buttons = [
 			[
 				"seed",
-				(pad ? "X" : tv ? "Hold OK" : "B") +
+				(input.pad ? "X" : tv ? "Hold OK" : "B") +
 					(aid ? "  Switch to attack" : "  Send aid instead"),
 			],
-			[
-				"tour",
-				(pad ? "A" : "OK") + (aid ? "  Give " : "  Attack with ") + count,
-			],
-			["back", pad ? "B  Cancel" : "Back  Cancel"],
+			["tour", input.confirm + (aid ? "  Give " : "  Attack with ") + count],
+			["back", input.cancel + "  Cancel"],
 		];
 	}
 	if (o.type === "donate" && !wide && ["select", "review"].includes(mode)) {
@@ -1493,11 +1494,12 @@ function drawUI(snap = false) {
 				: [
 						[
 							"tour",
-							(pad ? "A  " : "OK  ") +
+							input.confirm +
+								"  " +
 								(review ? "Donate " + o.cost + " ore" : "Review"),
 						],
 					]),
-			["back", (pad ? "B  " : "Back  ") + (review ? "Cancel" : "Menu")],
+			["back", input.cancel + "  " + (review ? "Cancel" : "Menu")],
 		];
 	}
 	if (
@@ -1511,8 +1513,8 @@ function drawUI(snap = false) {
 			kingdom(g, o.recipient);
 		const accepting = mode === "offer",
 			selecting = mode === "select";
-		const confirm = pad ? "A" : "OK",
-			cancel = pad ? "B" : "Back";
+		const confirm = input.confirm,
+			cancel = input.cancel;
 		bar =
 			cell(
 				accepting ? "Pass to " + dest : "Revive " + dest,
@@ -1528,7 +1530,7 @@ function drawUI(snap = false) {
 			);
 		buttons = selecting
 			? [
-					...(pad
+					...(input.pad
 						? [
 								["rb", "LB / RB  Island"],
 								["right", "◀ ▶  Player"],
@@ -1584,11 +1586,11 @@ function drawUI(snap = false) {
 	].includes(mode);
 	$("order").hidden = !modal.hidden;
 	if (mode === "lobby") {
-		modal.innerHTML = setupPanel(draftLobby, g.seed + 1, pad);
+		modal.innerHTML = setupPanel(draftLobby, g.seed + 1, input);
 		$("keys").hidden = true;
 	}
 	if (mode === "roster") {
-		modal.innerHTML = rosterPanel(g, draftRoster, pad);
+		modal.innerHTML = rosterPanel(g, draftRoster, input);
 		$("keys").hidden = true;
 	}
 	if (mode === "captains") modal.innerHTML = chooseCaptains();
@@ -1618,7 +1620,7 @@ function drawUI(snap = false) {
 			? "Everyone keeps their islands, troops and ore. Scores separate now."
 			: versus[selected].free
 				? "Fallen players cast weather. Revive one by giving an island. To send troops, " +
-					(pad ? "press X" : tv ? "hold OK" : "press B") +
+					(input.pad ? "press X" : tv ? "hold OK" : "press B") +
 					" during review."
 				: "Allies share victory points and reinforce each other. You each control your own islands, ore and orders.";
 		modal.innerHTML =
@@ -1660,7 +1662,7 @@ function drawUI(snap = false) {
 			"</p>";
 	}
 	if (mode === "help")
-		modal.innerHTML = guide(page, pad, intro, roundLimit(g), touch);
+		modal.innerHTML = guide(page, input, intro, roundLimit(g));
 	if (mode === "travel") return;
 	if (mode === "pass") view.recenter();
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
@@ -1799,7 +1801,7 @@ function key(k, auto = false, fromPad = false) {
 	// Only a new A press may unlock a gamepad handoff. Direct DOM clicks,
 	// keyboard events and remote aliases cannot substitute for this input.
 	if (mode === "pass" && !demo) {
-		if (k !== "tour" || (pad && !fromPad)) return true;
+		if (k !== "tour" || (input.pad && !fromPad)) return true;
 		resetAxes();
 		unlock();
 		sound("open");
@@ -1809,7 +1811,7 @@ function key(k, auto = false, fromPad = false) {
 		return true;
 	}
 	if (mode === "result") {
-		if (k === "tour" && (!pad || fromPad)) {
+		if (k === "tour" && (!input.pad || fromPad)) {
 			resetAxes();
 			continueAfterOrder();
 		}
@@ -2113,7 +2115,8 @@ function key(k, auto = false, fromPad = false) {
 		k === "build" ||
 		(ok && current().type === "build")
 	) {
-		if (!pad || auto) index = actions().findIndex((o) => o.type === "build");
+		if (!input.pad || auto)
+			index = actions().findIndex((o) => o.type === "build");
 		const first = structures.findIndex((kind) => fit(source(), kind));
 		choosePlan(Math.max(0, first));
 	} else if (
@@ -2166,6 +2169,14 @@ document.onpointermove = () => {
 		flightHints();
 };
 document.onclick = (e) => {
+	if (mode === "help" && e.target.dataset.key) {
+		if (
+			device === touchscreen &&
+			(e.pointerType === "touch" || e.sourceCapabilities?.firesTouchEvents)
+		)
+			input = touchscreen;
+		else if (e.pointerType === "mouse" && device === keyboard) input = keyboard;
+	}
 	const card = e.target.closest("[data-weather]");
 	if (card && mode === "storm" && weatherStage === "choose") {
 		weatherIndex = weatherList.findIndex(
@@ -2332,7 +2343,7 @@ function aimedIndex(x, y) {
 function stickSelect(k) {
 	if (
 		k !== "map" ||
-		!pad ||
+		!input.pad ||
 		demo ||
 		performance.now() > until ||
 		axes.hx ||
@@ -2365,16 +2376,19 @@ function resetAxes() {
 	aiming = aimLocked = false;
 	indicator.hidden = true;
 }
-window.tvAxes = (values) => {
+let axisInput;
+function sendAxes(values, source) {
 	if (mode === "pass" || mode === "result") return resetAxes();
 	if (!values.length || values.every((v) => Math.abs(v) <= 8))
 		return resetAxes();
+	axisInput = source;
 	const prev = axes;
 	axes = controls(values.map((v) => v * 0.01));
 	until = performance.now() + 520;
 	if ((axes.hx || axes.hy) && (axes.hx !== prev.hx || axes.hy !== prev.hy))
 		analogFrame(performance.now());
-};
+}
+window.tvAxes = (values) => sendAxes(values, gamepad);
 window.addEventListener("blur", resetAxes);
 function analogFrame(t) {
 	if (
@@ -2395,9 +2409,10 @@ function analogFrame(t) {
 	const strength = Math.hypot(x, y);
 	if (strength < 0.17) aimLocked = false;
 	const active = hat || strength > 0.32 || u || v || zoom;
-	if (active && !pad) {
-		pad = true;
-		if (wide && !g.done) selectOnMap();
+	// Ignore normal stick drift when the player switches back to the keyboard.
+	if (active && input !== axisInput) {
+		input = axisInput;
+		if (wide && !g.done && !cursor) selectOnMap();
 		drawUI();
 	}
 	if (demo && active) {
@@ -2464,20 +2479,21 @@ function analogFrame(t) {
 		key(dx ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down");
 	}
 }
-window.tvAction = (action, gamepad = false) => {
+function sendAction(action, source) {
+	const fromPad = source.pad;
 	if (mode === "casting") return true;
 	if (!demo && !surprise && (mode === "pass" || mode === "result")) {
 		if (mode === "pass" && (action === "back" || action === "menu")) {
-			pad = pad || gamepad;
-			return key(action, false, gamepad);
+			if (fromPad) input = source;
+			return key(action, false, fromPad);
 		}
-		if (action !== "tour" || (pad && !gamepad)) return true;
-		pad = gamepad;
-		return key(action, false, gamepad);
+		if (action !== "tour" || (input.pad && !fromPad)) return true;
+		input = source;
+		return key(action, false, fromPad);
 	}
-	if (!gamepad) resetAxes();
-	if (gamepad && !pad && wide && !g.done) selectOnMap();
-	pad = gamepad;
+	if (!fromPad) resetAxes();
+	if (fromPad && !input.pad && wide && !g.done) selectOnMap();
+	input = source;
 	action = stickSelect(action);
 	steps.block();
 	aimLocked = Math.hypot(axes.x, axes.y) > 0.17;
@@ -2493,10 +2509,14 @@ window.tvAction = (action, gamepad = false) => {
 		return true;
 	}
 	return key(action);
-};
+}
+window.tvAction = (action, fromPad = false) =>
+	sendAction(action, fromPad ? gamepad : keysInput);
 const pollTouch =
-	touch &&
+	device === touchscreen &&
 	installTouch({
+		send: (action) => sendAction(action, touchscreen),
+		move: (values) => sendAxes(values, touchscreen),
 		context() {
 			if (demo || surprise || cpu(g)) return null;
 			if (mode === "storm") return weatherStage === "target" ? "weather" : null;
@@ -2510,15 +2530,19 @@ drawUI(true);
 $("loading").hidden = true;
 let t0 = performance.now(),
 	frames = 0;
-const pollPads = params.has("native")
-	? null
-	: browserPads(() => {
-			if (pad || mode === "cpu" || mode === "casting" || mode === "travel")
-				return;
-			pad = true;
-			if (mode === "flight") flightHints();
-			else drawUI();
-		});
+// Refresh an open guide when a controller appears or the last one leaves.
+// The handoff and final-order locks still require the original confirm button.
+function padConnection(connected) {
+	if (["pass", "result", "casting", "travel"].includes(mode) || surprise)
+		return;
+	const next = connected ? gamepad : device;
+	if (input === next || (!connected && input !== gamepad)) return;
+	input = next;
+	if (mode === "flight") flightHints();
+	else drawUI();
+}
+window.skiesPadConnection = padConnection;
+const pollPads = params.has("native") ? null : browserPads(padConnection);
 function frame(t) {
 	pollPads?.();
 	if (pollTouch) pollTouch();

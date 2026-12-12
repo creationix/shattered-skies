@@ -77,6 +77,13 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             if (!canvas || !canvas.getContext('webgl2') || !document.getElementById('loading').hidden
                 || typeof window.tvAction !== 'function' || typeof window.tvAxes !== 'function') return false;
             if (\(checking ? "true" : "false")) {
+                window.tvAction('right');
+                const guide = () => document.querySelector('.guide').textContent;
+                if (!guide().includes('Enter') || guide().includes('Hold OK')) throw Error('Keyboard guide');
+                window.skiesPadConnection(true);
+                if (!guide().includes('Right stick')) throw Error('Gamepad guide');
+                window.skiesPadConnection(false);
+                if (!guide().includes('KEYBOARD')) throw Error('Keyboard fallback');
                 for (const key of ['back', 'build', 'right', 'right']) window.tvAction(key);
                 const panel = document.getElementById('order').textContent;
                 if (!panel.includes('Armory') || !panel.includes('+4 defense')) throw Error(panel);
@@ -170,6 +177,9 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                         pad.dpad.xAxis.value, -pad.dpad.yAxis.value]
             let axes: [Int] = samples.map { Int(($0 * 100).rounded()) }
             if axes.contains(where: { abs($0) > 8 }) { activeAxes = axes }
+        }
+        if previous.isEmpty != states.isEmpty {
+            game.evaluateJavaScript("window.skiesPadConnection?.(\(!states.isEmpty))")
         }
         previous = states
         if !activeAxes.isEmpty || sendingAxes {

@@ -100,7 +100,7 @@ export function settings(l) {
 		chance: l.chance,
 	};
 }
-export function setupPanel(l, seed, pad) {
+export function setupPanel(l, seed, input) {
 	const active =
 		l.edit || (l.row <= l.count + 1 && l.seats[l.row - 2]) || l.seats[0];
 	const [name, hue] = cultures[active.color];
@@ -138,7 +138,7 @@ export function setupPanel(l, seed, pad) {
 		["Controls", active.cpu ? "CPU" : "Human"],
 		...(active.cpu ? [["Strategy", title(active)]] : []),
 	];
-	const shortcuts = pad ? ["A", "B"] : ["OK", "Back"];
+
 	const detail = l.edit
 		? options
 				.map(
@@ -175,7 +175,7 @@ export function setupPanel(l, seed, pad) {
 			: l.edit
 				? active.cpu
 					? captains[active.style][1]
-					: "Pass the controller to this player on their turn."
+					: "This player takes their turn on this device."
 				: l.row === 0
 					? "Choose two to ten players. Select a row to edit its color and controls."
 					: l.row <= l.count + 1
@@ -216,7 +216,7 @@ export function setupPanel(l, seed, pad) {
 				" rounds for " +
 				islandCount(l.count) +
 				" islands.</p><p>◀ ▶ Adjust one round<br>" +
-				shortcuts[0] +
+				input.confirm +
 				" Jump to the next five"
 			: (l.edit ? "Editing P" + (l.row - 1) : "Kingdom colors") +
 				'</small><svg viewBox="0 0 130 100" aria-hidden="true"><path d="M24 10H106V62L65 94L24 62Z" fill="var(--accent)"/><path fill="#122738" d="M32 21L52 39L65 16L78 39L98 21L88 53H42ZM44 60H86L65 78Z"/></svg><h1>' +
@@ -226,10 +226,10 @@ export function setupPanel(l, seed, pad) {
 				"<p>" +
 				hint) +
 		'</p></section></div><div class="lobbyKeys">▲ ▼ Select　　 ◀ ▶ Change　　 <button data-key="tour">' +
-		shortcuts[0] +
+		input.confirm +
 		(l.edit ? " Save" : l.row === 1 ? " Next five" : " Select") +
 		'</button>　<button data-key="back">' +
-		shortcuts[1] +
+		input.cancel +
 		(l.edit ? " Cancel" : " Back") +
 		"</button></div>"
 	);
@@ -248,7 +248,7 @@ export function rosterKey(r, key) {
 	else if (key === "back") return "cancel";
 	else if (key === "tour") return "apply";
 }
-export function rosterPanel(g, r, pad) {
+export function rosterPanel(g, r, input) {
 	const { row, computers } = r;
 	const color = identity(g, row);
 	const driver = (i) =>
@@ -284,7 +284,7 @@ export function rosterPanel(g, r, pad) {
 	).length;
 	const hint = computers[row]
 		? captains[g.captains?.[row] || "adaptive"][1]
-		: "Pass the controller to this player on their turn.";
+		: "This player takes their turn on this device.";
 	return (
 		'<div class="lobby roster ' +
 		(g.players > 8 ? "large" : "") +
@@ -308,9 +308,9 @@ export function rosterPanel(g, r, pad) {
 			: "◀ ▶　Switch Human / CPU") +
 		"</small><p>Keep all islands, troops, ore, teams and remaining orders.</p></section></div>" +
 		'<div class="lobbyKeys">▲ ▼ Player　　 ◀ ▶ Switch　　 <button data-key="tour">' +
-		(pad ? "A" : "OK") +
+		input.confirm +
 		' Apply &amp; resume</button>　<button data-key="back">' +
-		(pad ? "B" : "Back") +
+		input.cancel +
 		" Cancel</button></div>"
 	);
 }
