@@ -62,7 +62,15 @@ const { pathToFileURL } = require("node:url");
 		});
 		await pad("tour");
 		assert.equal((await state()).mode, "storm");
-		await pad("tour", "rb", "tour");
+		await pad("tour", "rb");
+		const target = (await state()).weather;
+		await page.evaluate(() => {
+			tvAxes([90, 0]);
+			tvAction("map", true);
+			tvAxes([]);
+		});
+		assert.equal((await state()).weatherStage, "review");
+		assert.deepEqual((await state()).weather, target);
 		await snap("storm");
 		await pad("tour");
 		await page.waitForFunction(() => inspectMatch().mode === "result");

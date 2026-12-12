@@ -1060,6 +1060,37 @@ function drawUI(snap = false) {
 	document.body.classList.toggle("wide", wide);
 	view.filter(wide ? band : -1);
 	if (mode === "storm") return drawStorm();
+	if (mode === "inspect") {
+		$("orders").hidden = $("indicator").hidden = true;
+		$("labels").innerHTML = token(b, "dest", b.name);
+		$("order").innerHTML =
+			cell(kingdom(g, b.owner) || "Neutral", garrison(b)) +
+			cell(
+				b.kind + " · " + value(b) + (value(b) === 1 ? " pt" : " pts"),
+				islandYield(b),
+			) +
+			cell(
+				strength(b) + " defense",
+				armorBonus(b) ? "+" + armorBonus(b) + " armor" : "No armor",
+			);
+		$("keys").hidden = false;
+		$("keys").innerHTML = keys([
+			...(res.error
+				? []
+				: [
+						[
+							"tour",
+							(pad ? "A  " : "OK  ") +
+								"Review " +
+								(o.type === "lift" ? "lift" : "move"),
+						],
+					]),
+			["back", pad ? "B  Return" : "Back  Return"],
+		]);
+		view.cameraMode("board");
+		view.focus(b, null, null, false, snap);
+		return;
+	}
 	const grid = mode === "catalog" || mode === "place";
 	const board = !demo && !wide && mode === "select";
 	$("orders").hidden = !board;
@@ -1795,6 +1826,31 @@ function key(k, auto = false, fromPad = false) {
 		return true;
 	}
 	if (mode === "travel" || mode === "casting") return true;
+	if (mode === "inspect") {
+		if (k === "back" || k === "map" || k === "menu") {
+			mode = "select";
+			sound("back");
+			drawUI();
+			return true;
+		}
+		if (k !== "tour" || preview(g, id, current()).error) return true;
+		mode = "select";
+	}
+	if (k === "miss") {
+		sound("error");
+		return true;
+	}
+	if (k === "selectIsland") {
+		const target = g.nodes[current().to];
+		if (target.owner === g.player) {
+			id = target.id;
+			index = 0;
+		} else mode = "inspect";
+		unlock();
+		sound("open");
+		drawUI();
+		return true;
+	}
 	if (!auto && !demo) {
 		unlock();
 		if (k === "back" || k === "menu") sound("back");
@@ -2228,7 +2284,56 @@ let axes = controls([]),
 	aimLocked = false,
 	aiming = false;
 const indicator = $("indicator");
+function aimedIndex(x, y) {
+	const candidates = actions();
+	// A lift may have the same destination as a one-way descent.
+	return aimOrder(
+		current()?.type === "lift"
+			? candidates.map((o) =>
+					o.type === "move" &&
+					candidates.some((l) => l.type === "lift" && l.to === o.to)
+						? {}
+						: o,
+				)
+			: candidates,
+		(to) => view.direction(source(), g.nodes[to]),
+		x,
+		y,
+		index,
+	);
+}
+// Capture the stick and button together. Chrome may report both in one
+// poll, before analogFrame has painted a highlight for that direction.
+function stickSelect(k) {
+	if (
+		k !== "map" ||
+		!pad ||
+		demo ||
+		performance.now() > until ||
+		axes.hx ||
+		axes.hy ||
+		Math.hypot(axes.x, axes.y) <= (aiming ? 0.2 : 0.32)
+	)
+		return k;
+	if (mode === "storm" && weatherStage === "target" && !cpu(g)) return "tour";
+	if (mode !== "select") return k;
+	if (wide) return cursor ? "tour" : "miss";
+	if (aimLocked) return "miss";
+	const best = aimedIndex(axes.x, axes.y);
+	if (best < 0) return "miss";
+	index = best;
+	return "selectIsland";
+}
+function aimHint(label) {
+	const button = $("keys").querySelector('[data-key="map"]');
+	if (!button) return;
+	button.dataset.original ??= button.textContent;
+	const text = label ? "Y  " + label : button.dataset.original;
+	if (button.textContent !== text) button.textContent = text;
+}
 function resetAxes() {
+	if (until) aimHint();
+
 	axes = controls([]);
 	until = 0;
 	steps.step(0, 0, 0);
@@ -2276,7 +2381,7 @@ function analogFrame(t) {
 		return;
 	}
 	if (
-		(["select", "catalog", "place", "review"].includes(mode) ||
+		(["select", "catalog", "place", "review", "inspect"].includes(mode) ||
 			(mode === "storm" && weatherStage === "target")) &&
 		(u || v || zoom)
 	) {
@@ -2290,26 +2395,18 @@ function analogFrame(t) {
 		strength > (aiming ? 0.2 : 0.32)
 	) {
 		aiming = true;
-		const candidates = actions();
-		// A lift may have the same destination as a one-way descent.
-		const best = aimOrder(
-			current()?.type === "lift"
-				? candidates.map((o) =>
-						o.type === "move" &&
-						candidates.some((l) => l.type === "lift" && l.to === o.to)
-							? {}
-							: o,
-					)
-				: candidates,
-			(to) => view.direction(source(), g.nodes[to]),
-			x,
-			y,
-			index,
-		);
+		const best = aimedIndex(x, y);
 		if (best >= 0 && best !== index) {
 			index = best;
 			drawUI();
 		}
+		aimHint(
+			best < 0
+				? "—"
+				: g.nodes[current().to].owner === g.player
+					? "Select"
+					: "Inspect",
+		);
 		indicator.hidden = false;
 		indicator.style.transform =
 			"translate(-50%,-50%) rotate(" + Math.atan2(y, x) + "rad)";
@@ -2318,6 +2415,9 @@ function analogFrame(t) {
 	}
 	aiming = false;
 	indicator.hidden = true;
+	if (wide || (mode === "storm" && weatherStage === "target"))
+		aimHint(!hat && strength > 0.32 ? "Select" : null);
+	else if (mode === "select") aimHint();
 	const step = steps.step(
 		t,
 		hat ? hx : x,
@@ -2353,6 +2453,7 @@ window.tvAction = (action, gamepad = false) => {
 	if (!gamepad) resetAxes();
 	if (gamepad && !pad && wide && !g.done) selectOnMap();
 	pad = gamepad;
+	action = stickSelect(action);
 	steps.block();
 	aimLocked = Math.hypot(axes.x, axes.y) > 0.17;
 	indicator.hidden = true;

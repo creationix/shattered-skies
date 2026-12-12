@@ -270,11 +270,11 @@ export function guide(page, pad, intro, limit) {
 				? [
 						[
 							"Left stick · Aim",
-							"Point at a nearby island. LB and RB switch between islands you own. Use the D-pad to pick orders.",
+							"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. D-pad picks orders.",
 						],
 						[
 							"A · Select     B · Back",
-							"X builds and Y opens the map. Press B at handoff or during CPU play for Menu → Player controls.",
+							"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
 						],
 						[
 							"Right stick · Camera",

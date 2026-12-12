@@ -76,7 +76,12 @@ public class Main extends Activity {
     return true;
    case KEYCODE_BUTTON_B: case KEYCODE_BACK: action = "back"; break;
    case KEYCODE_BUTTON_X: case KEYCODE_MENU: action = "seed"; break;
-   case KEYCODE_BUTTON_Y: action = "map"; break;
+   case KEYCODE_BUTTON_Y:
+    if (pending) {
+     view.removeCallbacks(publish);
+     publish.run();
+    }
+    action = "map"; break;
    case KEYCODE_BUTTON_L1: action = "lb"; break;
    case KEYCODE_BUTTON_R1: action = "rb"; break;
    case KEYCODE_BUTTON_THUMBR: action = "recenter"; break;

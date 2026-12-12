@@ -149,6 +149,7 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         if controllers.isEmpty && previous.isEmpty && !sendingAxes { return }
         var states: [ObjectIdentifier: Set<String>] = [:]
         var activeAxes: [Int] = []
+        var actions: [String] = []
         for controller in controllers {
             guard let pad = controller.extendedGamepad else { continue }
             let id = ObjectIdentifier(controller)
@@ -162,9 +163,7 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             states[id] = held
             // A already down when a controller connects is not a fresh press.
             let pressed = held.subtracting(previous[id] ?? held)
-            for action in pressed {
-                game.evaluateJavaScript("window.tvAction('\(action)', true)")
-            }
+            actions.append(contentsOf: pressed)
             let samples: [Float] = [pad.leftThumbstick.xAxis.value, -pad.leftThumbstick.yAxis.value,
                         pad.rightThumbstick.xAxis.value, -pad.rightThumbstick.yAxis.value,
                         pad.leftTrigger.value, pad.rightTrigger.value,
@@ -180,6 +179,10 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 lastAxes = activeAxes
             }
             sendingAxes = !activeAxes.isEmpty
+        }
+        // Y uses the stick direction from this same controller poll.
+        for action in actions {
+            game.evaluateJavaScript("window.tvAction('\(action)', true)")
         }
     }
 

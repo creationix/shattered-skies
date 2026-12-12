@@ -85,6 +85,53 @@ const { pathToFileURL } = require("node:url");
 		);
 		await press(11);
 		assert.equal((await state()).camera.zoom, 1);
+		await page.waitForTimeout(650);
+		const aim = await page.evaluate(() => {
+			const center = (el) => {
+				const r = el.getBoundingClientRect();
+				return [r.x + r.width / 2, r.y + r.height / 2];
+			};
+			const [x, y] = center(document.querySelector(".source"));
+			const target = document.querySelector(".dest");
+			const [a, b] = center(target),
+				d = Math.hypot(a - x, b - y);
+			return {
+				id: Number(target.dataset.id),
+				axes: [(a - x) / d, (b - y) / d, 0, 0],
+			};
+		});
+		const home = (await state()).id;
+		await send([], aim.axes);
+		assert.match(await page.locator("#keys").innerText(), /Y +Inspect/);
+		await send([3], aim.axes);
+		assert.equal((await state()).mode, "inspect");
+		assert.equal((await state()).id, home);
+		await send();
+		await press(1);
+		await page.evaluate((id) => {
+			const { g } = inspectMatch();
+			g.nodes[id].owner = g.player;
+		}, aim.id);
+		const initial = (await state()).g;
+		await send([], aim.axes);
+		assert.match(await page.locator("#keys").innerText(), /Y +Select/);
+		await send([3], aim.axes);
+		await send([], aim.axes);
+		assert.equal((await state()).id, aim.id);
+		assert.equal((await state()).wide, false);
+		await send();
+		await press(3);
+		assert.ok((await state()).wide);
+		await press(3);
+		assert.equal((await state()).cursor, home);
+		await send([3], aim.axes);
+		await send();
+		assert.equal((await state()).wide, false);
+		assert.equal((await state()).id, home);
+		assert.deepEqual((await state()).g, initial);
+		console.log(
+			"Aim + Y inspected a neutral island and selected owned islands on board and map without an order",
+		);
 		await press(3);
 		assert.ok((await state()).wide);
 		await press(1);
