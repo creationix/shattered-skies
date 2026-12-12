@@ -424,7 +424,8 @@ let input =
 	params.has("pad") || (device !== touchscreen && (resultPad || handoff?.pad))
 		? gamepad
 		: device;
-let cursor = null;
+let cursor = null,
+	inspected = null;
 function selectOnMap(k, ax = 0, ay = 0) {
 	const candidates = owned(g).filter((n) => band < 0 || n.tier === band);
 	if (!candidates.includes(cursor))
@@ -1085,10 +1086,11 @@ function drawUI(snap = false) {
 	// Keep that framing under the pause menu and leave route selection locked.
 	const passing = mode === "pass" || (!demo && !!pausedHandoff);
 	const weatherPass = passing && g.orders === 0;
-	document.body.classList.toggle("wide", wide);
+	document.body.classList.toggle("wide", wide && mode !== "inspect");
 	view.filter(wide ? band : -1);
 	if (mode === "storm") return drawStorm();
 	if (mode === "inspect") {
+		const b = inspected;
 		$("orders").hidden = $("indicator").hidden = true;
 		$("labels").innerHTML = token(b, "dest", b.name);
 		$("order").innerHTML =
@@ -1102,8 +1104,9 @@ function drawUI(snap = false) {
 				armorBonus(b) ? "+" + armorBonus(b) + " armor" : "No armor",
 			);
 		$("keys").hidden = false;
+		// A distant island can be inspected without a route from the source.
 		$("keys").innerHTML = keys([
-			...(res.error
+			...(wide || o.to !== b.id || res.error
 				? []
 				: [
 						[
@@ -1860,7 +1863,13 @@ function key(k, auto = false, fromPad = false) {
 			drawUI();
 			return true;
 		}
-		if (k !== "tour" || preview(g, id, current()).error) return true;
+		if (
+			k !== "tour" ||
+			wide ||
+			current()?.to !== inspected.id ||
+			preview(g, id, current()).error
+		)
+			return true;
 		mode = "select";
 	}
 	if (k === "miss") {
@@ -1868,14 +1877,7 @@ function key(k, auto = false, fromPad = false) {
 		return true;
 	}
 	if (k === "selectIsland") {
-		const target = g.nodes[current().to];
-		if (target.owner === g.player) {
-			id = target.id;
-			index = 0;
-		} else mode = "inspect";
-		unlock();
-		sound("open");
-		drawUI();
+		selectIsland(g.nodes[current().to]);
 		return true;
 	}
 	if (!auto && !demo) {
@@ -2360,6 +2362,79 @@ function stickSelect(k) {
 	index = best;
 	return "selectIsland";
 }
+function selectIsland(target) {
+	if (target.owner === g.player) {
+		id = target.id;
+		index = 0;
+		mode = "select";
+		wide = false;
+		band = -1;
+		cursor = null;
+	} else {
+		inspected = target;
+		mode = "inspect";
+	}
+	view.centerOnIsland();
+	unlock();
+	sound("open");
+	drawUI();
+}
+function tappedIsland(x, y) {
+	// Labels float above the terrain. Respect their stacking order, then
+	// test the visible mesh, then allow a fingertip margin on tiny markers.
+	let hit = null,
+		layer = -1,
+		near = null,
+		distance = 22;
+	for (const label of $("labels").children) {
+		const r = label.getBoundingClientRect();
+		const n = g.nodes[+label.dataset.id];
+		if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+			const z = Number(getComputedStyle(label).zIndex) || 0;
+			if (z >= layer) {
+				hit = n;
+				layer = z;
+			}
+		}
+		const d = Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2);
+		if (d < distance) {
+			near = n;
+			distance = d;
+		}
+	}
+	return hit ?? view.islandAt(x, y) ?? near;
+}
+function tapIsland(x, y) {
+	if (mode !== "select" && mode !== "inspect" && mode !== "storm") return;
+	const target = tappedIsland(x, y);
+	if (!target) return;
+	if (mode === "storm") {
+		if (weatherStage !== "target") return;
+		const choice = weatherChoice();
+		const option =
+			choice.id === target.id
+				? choice
+				: stormTargets().find((o) => o.id === target.id);
+		if (!option) return;
+		weatherIndex = weatherList.indexOf(option);
+		sendAction("tour", touchscreen);
+		return;
+	}
+	if (mode === "select" && !wide && target === source()) return;
+	if (mode === "inspect" && target === inspected) return;
+	input = touchscreen;
+	resetAxes();
+	if (!wide && target.owner !== g.player) {
+		const options = actions();
+		const preferred = options.findIndex(
+			(o) => o.to === target.id && o.type === options[index]?.type,
+		);
+		const route =
+			preferred >= 0 ? preferred : options.findIndex((o) => o.to === target.id);
+		if (route >= 0) index = route;
+	}
+	selectIsland(target);
+}
 function aimHint(label) {
 	const button = $("keys").querySelector('[data-key="map"]');
 	if (!button) return;
@@ -2525,6 +2600,7 @@ const pollTouch =
 			return wide ? "map" : mode + id;
 		},
 		gesture: view.gesture,
+		tap: tapIsland,
 	});
 drawUI(true);
 $("loading").hidden = true;

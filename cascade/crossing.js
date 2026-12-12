@@ -286,6 +286,7 @@ export function landscape(tv) {
 		world = g.nodes.map((n) => {
 			const w = islandTerrain(g, n);
 			w.group = new T.Group();
+			w.group.userData.island = n.id;
 			land.add(w.group);
 			w.group.rotation.y = -n.angle;
 			w.group.position
@@ -514,8 +515,12 @@ export function landscape(tv) {
 		shiftX = 0,
 		shiftY = 0,
 		context = "";
+	function centerOnIsland() {
+		shiftX = shiftY = 0;
+	}
 	function recenter() {
-		yaw = tilt = shiftX = shiftY = 0;
+		centerOnIsland();
+		yaw = tilt = 0;
 		zoom = 1;
 	}
 	function cameraMode(name) {
@@ -569,6 +574,23 @@ export function landscape(tv) {
 			shiftY = clamp(shiftY + v * dt * distance * 1.45, -limit, limit);
 		}
 		zoom = limitZoom(zoom * Math.exp(-z * dt * 1.38));
+	}
+	// Project through the rendered camera, including any unfinished camera
+	// movement. Test only visible land and its buildings, never sky or links.
+	function islandAt(x, y) {
+		const ray = new T.Raycaster();
+		ray.setFromCamera(
+			{ x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight },
+			camera,
+		);
+		const meshes = [];
+		for (const w of world) {
+			if (!w.group.visible) continue;
+			meshes.push(w.mesh, w.decor);
+			if (w.border) meshes.push(w.border);
+		}
+		const [front] = ray.intersectObjects(meshes, false);
+		return front ? g.nodes[front.object.parent.userData.island] : null;
 	}
 	function direction(from, to) {
 		const { x, y, z } = point(to).sub(point(from));
@@ -694,6 +716,8 @@ export function landscape(tv) {
 		lighting,
 		adjust,
 		gesture,
+		islandAt,
+		centerOnIsland,
 		recenter,
 		cameraMode,
 		direction,

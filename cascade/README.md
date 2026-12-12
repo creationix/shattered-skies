@@ -20,9 +20,11 @@ Start each turn with two orders. Take the last opposing island to win early or h
 
 ### Touch on iPad and in the browser
 
+Tap an island or its troop count on the board or map to go there if you own it, or inspect it otherwise. Tap a marked weather target to review it before casting. Tapping an island never spends an order.
+
 Touch an open spot on the left half of the board and slide to aim. Keep aiming and tap **Y** with your other thumb to select an island you own or inspect a rival. Tap **Y** without aiming to open the map. Slide on the right half to orbit the board or pan the map. Start with thumbs far apart on opposite halves to use both sticks at once.
 
-Start two fingers near each other to pinch and zoom around the point between them. Move them together to pan. Lift both fingers to finish. Double-tap open ground to reset the camera. During construction, slide on the left to move the plan and tap the rotation arrows below it to turn it.
+Start two fingers near each other to pinch and zoom around the point between them. Move them together to pan. Lift both fingers to finish. Double-tap empty sky to reset the camera. During construction, slide on the left to move the plan and tap the rotation arrows below it to turn it.
 
 The iPad app runs the same game offline. Run `npm run build` in this directory before building the Skies scheme in [Xcode](ipad/Skies.xcodeproj). Choose a signing team for physical devices.
 

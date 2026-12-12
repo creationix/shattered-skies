@@ -140,6 +140,96 @@ const assert = require("node:assert/strict");
 		await touch("End");
 		await tap("back");
 		assert.equal((await state()).g.orders, 2);
+		// Verify actual terrain picking away from every label, then a direct
+		// label tap. Inspection must not skip the normal review step.
+		const settle = () => page.waitForTimeout(800);
+		const marker = async (sel) =>
+			+(await page.locator(sel).first().getAttribute("data-id"));
+		const tapMarker = async (sel) => {
+			const p = await center(sel);
+			await page.touchscreen.tap(p.x, p.y);
+		};
+		await settle();
+		// Snowcrest is a neutral neighbor on the opening map.
+		const neighbor = 21;
+		const spot = await center('.token[data-id="21"]');
+		spot.y += 42;
+		assert.equal(
+			await page.evaluate(
+				({ x, y }) =>
+					[...document.querySelectorAll(".token")].some((el) => {
+						const r = el.getBoundingClientRect();
+						return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+					}),
+				spot,
+			),
+			false,
+		);
+		await snap("tap-ground");
+		await page.touchscreen.tap(spot.x, spot.y);
+		assert.equal((await state()).mode, "inspect");
+		assert.equal(await marker(".dest"), neighbor);
+		await tap("tour");
+		assert.equal((await state()).mode, "review");
+		await tap("back");
+		await settle();
+		await tapMarker(".dest");
+		assert.equal((await state()).mode, "inspect");
+		assert.equal(await marker(".dest"), neighbor);
+		await tap("back");
+		assert.deepEqual((await state()).g, home.g);
+		// Give the player a second island without changing the turn.
+		await page.evaluate((id) => {
+			const { g } = inspectMatch();
+			g.nodes[id].owner = g.player;
+		}, neighbor);
+		const holdings = (await state()).g;
+		await tap("map");
+		await settle();
+		await tapMarker('.token.muted[data-id="6"]');
+		assert.equal((await state()).mode, "inspect");
+		await tap("tour");
+		assert.equal((await state()).mode, "inspect");
+		await tap("back");
+		assert.ok((await state()).wide);
+		await settle();
+		const other = await marker(".token.candidate");
+		await tapMarker(".token.candidate");
+		assert.equal((await state()).wide, false);
+		assert.equal((await state()).id, other);
+		assert.deepEqual((await state()).g, holdings);
+		await settle();
+		await tapMarker('.token[data-id="' + home.id + '"]');
+		assert.equal((await state()).id, home.id);
+		assert.deepEqual((await state()).g, holdings);
+		console.log(
+			"Terrain, label, scouting, route review and owned island selection passed",
+		);
+
+		// In a fallen turn, selecting a target should not cast weather.
+		await page.evaluate(() => {
+			const { g } = inspectMatch();
+			g.round = 4;
+			for (const n of g.nodes) if (n.owner === 1) n.owner = 0;
+		});
+		await tap("up", "tour", "tour");
+		assert.equal((await state()).mode, "pass");
+		await page.touchscreen.tap(540, 340);
+		assert.equal((await state()).mode, "pass");
+		await tap("tour", "tour");
+		assert.equal((await state()).weatherStage, "target");
+		await settle();
+		const storm = await state();
+		const chosen = await marker(".token.candidate");
+		await tapMarker(".token.candidate");
+		const reviewed = await state();
+		assert.equal(reviewed.weatherStage, "review");
+		assert.equal(reviewed.weather.id, chosen);
+		assert.equal(reviewed.weather.kind, storm.weather.kind);
+		assert.deepEqual(reviewed.g, storm.g);
+		await tap("back");
+		assert.equal((await state()).weatherStage, "target");
+		console.log("Handoff lock and weather target review passed");
 		assert.deepEqual(errors, []);
 		console.log(
 			"Simultaneous sticks, rotated pinch, anchored pan, map, construction, release, cancel and menus passed",

@@ -345,16 +345,16 @@ const lessons = new Map([
 		[
 			touchScreen,
 			[
-				"Left side · Aim",
-				"Touch open ground on the left and slide to aim. Tap Y while aiming to select or inspect. Use the arrows to choose orders.",
+				"Tap an island · Select",
+				"Tap land or its label to select your island or inspect a rival. Drag on the left to aim and tap Y to select.",
 			],
 			[
 				"Right side · Camera",
-				"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap the ground to reset.",
+				"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap empty sky to reset.",
 			],
 			[
 				"A · Select     B · Back",
-				"X builds. Y opens the map. Put a thumb on each side, well apart, to use both sticks together.",
+				"Use the arrows for orders. X builds. Y opens the map. Space your thumbs apart to use both sticks.",
 			],
 		],
 	],

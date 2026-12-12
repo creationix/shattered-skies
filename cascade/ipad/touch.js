@@ -1,5 +1,5 @@
 // Touch and physical controllers share all gameplay, including the handoff lock.
-export function installTouch({ context, gesture, send, move }) {
+export function installTouch({ context, gesture, send, move, tap }) {
 	const style = document.createElement("style");
 	style.textContent = `
 		html{overscroll-behavior:none}
@@ -65,6 +65,8 @@ export function installTouch({ context, gesture, send, move }) {
 			b.dataset.action = action;
 			// A second thumb on Y while aiming will not generate an iOS click.
 			b.onpointerdown = (e) => {
+				for (const f of fingers.values()) f.multi = true;
+				lastTap = null;
 				e.preventDefault();
 				b.setPointerCapture(e.pointerId);
 			};
@@ -214,6 +216,7 @@ export function installTouch({ context, gesture, send, move }) {
 			e.type === "pointerup" &&
 			!f.multi &&
 			f.travel < 9 &&
+			Math.hypot(e.clientX - f.ox, e.clientY - f.oy) < 9 &&
 			e.timeStamp - f.start < 280 &&
 			startContext === context()
 		) {
@@ -224,7 +227,11 @@ export function installTouch({ context, gesture, send, move }) {
 			) {
 				send("recenter");
 				lastTap = null;
-			} else lastTap = { x: f.x, y: f.y, t: e.timeStamp };
+			} else {
+				// Only a completed single tap can change the selected island.
+				tap(f.ox, f.oy);
+				lastTap = { x: f.ox, y: f.oy, t: e.timeStamp };
+			}
 		} else lastTap = null;
 		sticks[f.side].hidden = true;
 		// A remaining finger never becomes a new stick after a pinch.
