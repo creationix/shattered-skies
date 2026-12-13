@@ -8,7 +8,7 @@
 
 ## First game
 
-In Chrome, focus the game and tap a button to wake a standard gamepad. Alternatively, use the arrow keys, Enter and Escape. On Android TV, pass a remote or gamepad between turns. Choose **Back → New match** for two to ten players. Select any seat to set its color, human or computer control and CPU strategy. Choose the combat rule before starting. Try two people, a Raider and a Builder in free-for-all.
+In Chrome, focus the game and tap a button to wake a standard gamepad. Alternatively, use the arrow keys, Enter and Escape. On Android TV, pass a remote or gamepad between turns. Choose **New match** on the title screen for two to ten players. P1 starts human and the other players start as computer captains. Choose **Continue** to pick up a saved game. Select any seat to set its color, human or computer control and CPU strategy. Choose the combat rule before starting. Try two people, a Raider and a Builder in free-for-all.
 
 Each player starts with two orders. Choose **Extra order** to donate 4 ore to the lowest-scoring active rival. A second extra order costs 6 ore. Both expire at the end of your turn. Set **Rounds** in New match to choose 5–50 turns per player. The highest score after the last round wins. In High Chance combat even a small garrison can hold out. Check the odds before you commit.
 

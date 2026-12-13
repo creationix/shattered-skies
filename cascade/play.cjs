@@ -220,9 +220,32 @@ const assert = require("node:assert/strict");
 		assert.ok(state.g.edges.find((e) => e.a === 3 && e.b === 4).lift);
 		await press("tour", "back", "down", "down", "tour");
 		await snap("rules");
-		await press("back", "down", "tour", "left", "left", "up", "tour");
+		await press(
+			"back",
+			"down",
+			"tour",
+			"left",
+			"left",
+			"down",
+			"down",
+			"down",
+			"tour",
+			"down",
+			"left",
+			"tour",
+			"down",
+			"down",
+			"tour",
+		);
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
-		await press("back", "up", "tour");
+		await press(
+			"back",
+			"down",
+			"down",
+			"tour",
+			...Array(5).fill("right"),
+			"capture",
+		);
 		assert.match(await p.locator("#keys").innerText(), /Construction demo/);
 		await press("back");
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
@@ -244,21 +267,20 @@ const assert = require("node:assert/strict");
 		assert.match(await p.locator("#order").innerText(), /Ember wins/);
 		console.log("Two-player gamepad match passed through final scoring");
 		// Start from the results menu and play through the CPU turns with the pad.
-		await pad("back", "down", "down", "down", "down", "tour");
-		assert.match(
-			await p.locator("#modal .selected").innerText(),
-			/Free-for-all .*2 players .*2 CPUs/,
-		);
-		await pad("right", "right", "down", "right", "right", "right");
+		await pad("back", "down", "down", "tour", "right", "right");
+		// P2 is a guest. Pick Raider for P3 and Warden for P4.
+		await pad("down", "down", "down", "tour", "down", "left", "tour");
+		await pad("down", "tour", "down", "down", "right", "tour");
+		await pad("down", "tour", "down", "down", "right", "right", "right");
 		await snap("captains");
-		await pad("tour", "tour");
+		await pad("tour", "down", "down", "down", "tour");
 		assert.deepEqual((await stateOf()).g.captains, [
 			null,
 			null,
 			"raider",
 			"warden",
 		]);
-		assert.equal((await stateOf()).g.preset, "rivals");
+		assert.equal((await stateOf()).g.preset, undefined);
 		for (let turns = 0; turns < 90; turns++) {
 			const s = await stateOf();
 			if (s.mode === "done") break;
@@ -290,20 +312,19 @@ const assert = require("node:assert/strict");
 			"back",
 			"down",
 			"down",
-			"down",
-			"down",
 			"tour",
+			"up",
+			"up",
+			"up",
 			"right",
 			"down",
 			"down",
-			"right",
-			"tour",
 			"tour",
 		);
 		assert.equal((await stateOf()).g.chance, true);
-		await pad("back", "up", "up", "up", "up", "up", "tour");
+		await pad("back", "up", "up", "tour", "right");
 		assert.equal((await stateOf()).g.chance, false);
-		await pad("tour", "back");
+		await pad("tour", "back", "back");
 		await p.evaluate(() => {
 			inspectMatch().g.rollState = 0;
 		});
@@ -338,6 +359,7 @@ const assert = require("node:assert/strict");
 		const playUrl = "file://" + __dirname + "/Kingdoms.html?tv";
 		await p.goto(playUrl + "&pad");
 		await p.waitForFunction(() => window.tvAction);
+		await pad("down", "tour");
 		for (let chapter = 0; chapter <= 7; chapter++) {
 			await snap("guide-" + chapter);
 			assert.equal(await p.locator(".guide").count(), 1);
@@ -353,30 +375,32 @@ const assert = require("node:assert/strict");
 			await pad("tour");
 		}
 		assert.equal(await p.locator(".guide:visible").count(), 0);
-		await pad("back");
+		await pad("up", "tour", "up", "tour", "back");
 		await p.waitForFunction(
 			() => levels().length === 2 && levels().every((n) => n > 0.0001),
 			null,
 			{ timeout: 2200 },
 		);
 		await snap("pad-options");
-		await pad("up", "up", "up", "up", "tour");
+		await pad("up", "up", "tour", "down", "down", "tour");
 		assert.match(
 			await p.locator("#modal .selected").innerText(),
-			/Music .*Off/,
+			/Music\s+.*Off/,
 		);
 		await pad("down", "tour");
 		assert.match(
 			await p.locator("#modal .selected").innerText(),
-			/Sound effects .*Off/,
+			/Sound effects\s+.*Off/,
 		);
 		await p.waitForTimeout(800);
 		assert.ok(await p.evaluate(() => levels().every((n) => n < 0.0001)));
-		await pad("tour", "up", "tour", "back");
+		await pad("tour", "up", "tour", "back", "back");
 		console.log(
 			"Illustrated guide, music, effects, and separate mute controls passed",
 		);
 		await p.keyboard.press("b");
+		// The balanced four-player start is Duskcrest. The armory fits here.
+		await p.keyboard.press("ArrowRight");
 		await p.keyboard.press("ArrowRight");
 		await p.keyboard.press("Enter");
 		await p.keyboard.press("r");
@@ -388,23 +412,41 @@ const assert = require("node:assert/strict");
 			p.evaluate(() => JSON.parse(localStorage.getItem("cascades-match-v1")));
 		const match = await saved();
 		assert.equal(match.g.orders, 1);
-		assert.equal(match.g.ore[0], 0);
-		assert.equal(match.g.nodes[3].built[0].kind, "Factory");
+		assert.equal(match.g.ore[0], 1);
+		assert.equal(match.g.nodes[match.id].built[0].kind, "Armory");
 		await p.reload();
 		await p.waitForFunction(() => window.tvAction);
-		assert.match(await p.locator("#stock").innerText(), /0 ore .* 1 order/);
-		await press("build", "right");
+		await press("tour");
+		assert.match(await p.locator("#stock").innerText(), /1 ore .* 1 order/);
+		await press("build");
+		for (
+			let n = 0;
+			n < 6 && !(await p.locator("#order").innerText()).includes("Factory");
+			n++
+		)
+			await press("right");
+		assert.match(await p.locator("#order").innerText(), /Factory/);
 		assert.match(
 			await p.locator("#order").innerText(),
-			/Need more ore|No room/,
+			/No fit · Try Watchtower/,
 		);
-		await press("back", "back", "down", "down", "down", "down", "tour");
+		await press(
+			"back",
+			"back",
+			"down",
+			"down",
+			"down",
+			"down",
+			"tour",
+			"down",
+			"tour",
+		);
 		const restored = await saved();
-		assert.deepEqual(restored.g.nodes[3], match.g.nodes[3]);
+		assert.deepEqual(restored.g.nodes[match.id], match.g.nodes[match.id]);
 		await p.goto(playUrl + "&demo&construction");
 		await p.waitForFunction(() => window.tvAction);
 		await press("tour");
-		assert.match(await p.locator("#stock").innerText(), /0 ore .* 1 order/);
+		assert.match(await p.locator("#stock").innerText(), /1 ore .* 1 order/);
 		assert.deepEqual(errors, []);
 		console.log(
 			"Construction, cancellation, demo exit, match reload, controls and routes passed",

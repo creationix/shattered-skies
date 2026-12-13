@@ -57,6 +57,7 @@ const { pathToFileURL } = require("node:url");
 		const saved = () =>
 			page.evaluate(() => localStorage.getItem("cascades-match-v1"));
 		const before = await saved();
+		await pad("tour");
 		const result = await page.locator("#order").innerText();
 		console.log(result);
 		assert.match(await page.locator("#keys").innerText(), /Fly the isles/);

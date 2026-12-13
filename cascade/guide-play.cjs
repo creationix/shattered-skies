@@ -52,6 +52,7 @@ const assert = require("node:assert/strict");
 				});
 			}, tablet);
 			await page.goto(url + query);
+			await page.locator('nav [data-action="help"]').click();
 			const guide = page.locator(".guide");
 			await guide.waitFor({ timeout: 10000 });
 			const press = (k) =>
@@ -131,6 +132,8 @@ const assert = require("node:assert/strict");
 			if (kind === "Gamepad") assert.match(pages[4], /LB or RB/);
 			if (tablet) await page.locator('#touch [data-action="back"]').tap();
 			else await press("back");
+			await page.locator('nav [data-action="new"]').click();
+			await page.locator("[data-seat]").last().click();
 			const hints = () => page.locator("#keys").innerText();
 			assert.match(
 				await hints(),

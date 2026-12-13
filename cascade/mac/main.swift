@@ -77,14 +77,14 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             if (!canvas || !canvas.getContext('webgl2') || !document.getElementById('loading').hidden
                 || typeof window.tvAction !== 'function' || typeof window.tvAxes !== 'function') return false;
             if (\(checking ? "true" : "false")) {
-                window.tvAction('right');
+                for (const key of ['down', 'tour', 'right']) window.tvAction(key);
                 const guide = () => document.querySelector('.guide').textContent;
                 if (!guide().includes('Enter') || guide().includes('Hold OK')) throw Error('Keyboard guide');
                 window.skiesPadConnection(true);
                 if (!guide().includes('Right stick')) throw Error('Gamepad guide');
                 window.skiesPadConnection(false);
                 if (!guide().includes('KEYBOARD')) throw Error('Keyboard fallback');
-                for (const key of ['back', 'build', 'right', 'right']) window.tvAction(key);
+                for (const key of ['back', 'up', 'tour', 'up', 'tour', 'build', 'right', 'right']) window.tvAction(key);
                 const panel = document.getElementById('order').textContent;
                 if (!panel.includes('Armory') || !panel.includes('+4 defense')) throw Error(panel);
                 window.tvAction('right');
@@ -96,6 +96,8 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 const result = () => document.getElementById('order').textContent;
                 const orderPicker = document.getElementById('orders');
                 if (orderPicker.children.length !== 3 || orderPicker.getBoundingClientRect().top < innerHeight * .72) throw Error('Compact order picker');
+                // Make P2 human for the handoff test.
+                pad('back', 'down', 'tour', 'down', 'left', 'tour');
                 // Build → Recruit → Send troops → End turn → Extra order
                 pad('up', 'up', 'up', 'up');
                 if (!orderPicker.querySelector('.chosen').textContent.includes('Extra order')) throw Error('Extra order');

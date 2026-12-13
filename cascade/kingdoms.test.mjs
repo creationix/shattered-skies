@@ -56,6 +56,17 @@ for (const [i, book] of books.entries()) {
 	}
 }
 assert.equal(titles.size, 40);
+for (let count = 2; count <= 10; count++) {
+	const game = newMatch(724, count);
+	const before = structuredClone(game);
+	const choices = lobby(game);
+	assert.deepEqual(settings(choices).captains, [
+		null,
+		...Array(count - 1).fill("adaptive"),
+	]);
+	assert.equal(settings(choices).preset, null);
+	assert.deepEqual(game, before);
+}
 const room = lobby(newMatch(724, 4));
 for (const k of [
 	"right",
@@ -77,7 +88,26 @@ for (const k of [
 	setupKey(room, k);
 const seats = settings(room);
 assert.deepEqual(seats.palette, [4, 1, 2, 3, 0, 5]);
-assert.equal(seats.captains[1], "adaptive");
+assert.deepEqual(seats.captains, [
+	null,
+	null,
+	"adaptive",
+	"adaptive",
+	"adaptive",
+	"adaptive",
+]);
+// Toggle the second seat back to CPU for the simulation.
+for (const k of ["tour", "down", "right", "tour"]) setupKey(room, k);
+for (const count of [3, 4]) {
+	const teamRoom = lobby(newMatch(724, count));
+	for (const k of ["up", "up", "right"]) setupKey(teamRoom, k);
+	const teamGame = settings(teamRoom);
+	assert.equal(teamGame.preset, count === 3 ? "practice" : "alliance");
+	assert.deepEqual(teamGame.computers, [false, ...Array(count - 1).fill(true)]);
+	for (const k of ["down", "down", "right", "right"]) setupKey(teamRoom, k);
+	assert.equal(settings(teamRoom).preset, null);
+}
+
 for (const kind of ["pass", "falls"]) {
 	const g = newMatch(724, 6);
 	g.secondChances = true;
@@ -105,6 +135,28 @@ room.row = 0;
 for (let i = 0; i < 5; i++) setupKey(room, "right");
 const full = settings(room);
 assert.equal(full.players, 10);
+assert.deepEqual(full.captains, [null, ...Array(9).fill("adaptive")]);
+// Configuring a guest, hiding that seat and restoring it keeps their choice.
+const guests = lobby(newMatch(724, 5));
+for (const k of [
+	"up",
+	"up",
+	"up",
+	"tour",
+	"down",
+	"right",
+	"tour",
+	"down",
+	"down",
+	"down",
+	"left",
+	"right",
+])
+	setupKey(guests, k);
+assert.equal(settings(guests).captains[4], null);
+console.log(
+	"Default CPU seats, guest edits, team layouts and new-match limits passed",
+);
 assert.equal(full.roundLimit, 20);
 for (const key of ["down", "tour", "left", "up", "left", "right"])
 	setupKey(room, key);

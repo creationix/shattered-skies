@@ -606,6 +606,22 @@ export function landscape(tv) {
 		shiftX = x;
 		shiftY = y + aim.y * Math.cos(atlasPitch);
 	}
+	// Keep the top island and its waterfall on the open side of the title.
+	function showcase() {
+		cameraMode("title");
+		const island =
+			g.nodes.find((n) => n.home && n.tier === 0 && n.river) ?? g.nodes[0];
+		goal = distance = Math.max(9.7, (13.8 * innerHeight) / innerWidth);
+		pitch = slant = 0.48;
+		angle = pan = 0.76 - island.angle;
+		aim.copy(point(island));
+		aim.y -= goal * 0.36;
+		aim.addScaledVector(
+			V(Math.cos(pan), 0, -Math.sin(pan)),
+			(-0.36 * goal * innerWidth) / innerHeight,
+		);
+		center.copy(aim);
+	}
 	const target = V();
 	function render(t, labels, instant = false, indicator, rate = 1) {
 		if (flight) {
@@ -629,7 +645,11 @@ export function landscape(tv) {
 			-shiftX * Math.sin(pan) + (shiftY * Math.cos(pan)) / Math.sin(slant);
 		center.lerp(target, k);
 		distance += (goal * zoom - distance) * k;
-		const turn = pan + yaw - angle;
+		const turn =
+			pan +
+			yaw +
+			(context === "title" ? 0.115 * Math.sin(t * 0.00018) : 0) -
+			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
 		pitch += (slant + tilt - pitch) * k;
 		camera.top = distance;
@@ -704,6 +724,7 @@ export function landscape(tv) {
 	return {
 		fly,
 		landCamera,
+		showcase,
 		load,
 		cast,
 		sync,

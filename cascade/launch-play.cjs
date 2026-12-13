@@ -1,0 +1,148 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+(async () => {
+	const browser = await chromium.launch({
+		channel: "chrome",
+		args: ["--mute-audio", "--enable-unsafe-swiftshader"],
+	});
+	try {
+		for (const touch of [false, true]) {
+			const page = await browser.newPage({
+				viewport: touch
+					? { width: 1133, height: 744 }
+					: { width: 1280, height: 720 },
+				hasTouch: touch,
+				isMobile: touch,
+			});
+			const errors = [];
+			page.on("pageerror", (e) => {
+				console.error(e.message);
+				errors.push(e.message);
+			});
+			const open = () =>
+				page.waitForSelector("#modal.front nav", { timeout: 9000 });
+			const saved = () =>
+				page.evaluate(() =>
+					JSON.parse(localStorage.getItem("cascades-match-v1")),
+				);
+			const snap = async (name) => {
+				if (process.env.SHOTS)
+					await page.screenshot({
+						path:
+							process.env.SHOTS +
+							"/" +
+							name +
+							(touch ? "-tablet" : "-tv") +
+							".png",
+					});
+			};
+			const keys = (...list) =>
+				page.evaluate(
+					(list) => list.forEach((key) => tvAction(key, true)),
+					list,
+				);
+			const choose = async (action) => {
+				if (touch)
+					await page.locator('#modal [data-action="' + action + '"]').tap();
+				else {
+					const index = +(await page
+						.locator('#modal [data-action="' + action + '"]')
+						.getAttribute("data-row"));
+					const row = +(await page
+						.locator("#modal .selected[data-row]")
+						.getAttribute("data-row"));
+					await keys(
+						...Array(Math.abs(index - row)).fill(row > index ? "up" : "down"),
+						"tour",
+					);
+				}
+			};
+			await page.goto(
+				(process.env.PLAY_URL ||
+					pathToFileURL(__dirname + "/../site/index.html").href) +
+					(touch ? "" : "?tv&native&pad"),
+			);
+			await open();
+			assert.equal(await page.locator("nav button").count(), 3);
+			assert.equal(await page.locator("header").isVisible(), false);
+			assert.equal(await saved(), null);
+			await snap("launch");
+			await choose("settings");
+			await choose("light");
+			await choose("return");
+			assert.equal(await saved(), null);
+			await choose("new");
+			await snap("new");
+			assert.equal(
+				await page.locator("[data-seat]").filter({ hasText: "Human" }).count(),
+				1,
+			);
+			assert.equal(
+				await page
+					.locator("[data-seat]")
+					.filter({ hasText: "CPU · Adaptive" })
+					.count(),
+				3,
+			);
+			await keys("right", "right", "right", "right", "right", "right");
+			assert.equal(
+				await page
+					.locator("[data-seat]")
+					.filter({ hasText: "CPU · Adaptive" })
+					.count(),
+				9,
+			);
+			await keys("back");
+			assert.equal(await saved(), null);
+			await choose("new");
+			await keys("up");
+			assert.doesNotMatch(
+				await page.locator("#modal").innerText(),
+				/replaces the current match/,
+			);
+			await keys("tour");
+			const g = (await saved()).g;
+			assert.deepEqual(g.captains, [null, "adaptive", "adaptive", "adaptive"]);
+			assert.equal(g.orders, 2);
+			await keys("back");
+			await snap("pause");
+			assert.equal(await page.locator("[data-row]").count(), 6);
+			await choose("restart");
+			await keys("tour", "back");
+			assert.deepEqual((await saved()).g, g);
+			await page.reload();
+			await open();
+			await snap("continue");
+			assert.match(
+				await page.locator("nav .selected").innerText(),
+				/Continue.*Round.*P1/s,
+			);
+			await choose("new");
+			await keys("left", "back");
+			await choose("settings");
+			await choose("light");
+			await choose("return");
+			assert.deepEqual((await saved()).g, g);
+			await choose("continue");
+			assert.ok(await page.locator("#orders").isVisible());
+			await keys("back");
+			await choose("new");
+			await keys("up", "up", "right", "down", "tour");
+			assert.equal((await saved()).g.preset, "alliance");
+			assert.deepEqual((await saved()).g.computers, [false, true, true, true]);
+			await keys("back");
+			await choose("settings");
+			await choose("split");
+			assert.equal((await saved()).g.preset, "rivals");
+			assert.deepEqual(errors, []);
+			console.log(
+				(touch ? "Tablet" : "TV") +
+					" title, settings, defaults, restart cancellation, continue and teams passed",
+			);
+			await page.close();
+		}
+	} finally {
+		await browser.close();
+	}
+})();

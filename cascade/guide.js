@@ -395,7 +395,7 @@ const lessons = new Map([
 		],
 	],
 ]);
-export function guide(page, input, intro, limit) {
+export function guide(page, input, atTitle, limit) {
 	const { confirm, cancel, pad } = input;
 	const touch = input === touchscreen;
 	const keys = input === keyboard;
@@ -408,7 +408,9 @@ export function guide(page, input, intro, limit) {
 				"When the earth broke apart, the great engines lifted whole cities into the sky. The rivers kept flowing. Now the engines are running low on ore.",
 			],
 			[
-				limit + " rounds until the last bell",
+				limit
+					? limit + " rounds until the last bell"
+					: "The race to the last bell",
 				"Each of you rules a sky kingdom. Take the mines, raise keeps and race for the foundries. When the last bell rings, the kingdom with the most points takes the crown.",
 			],
 		],
@@ -463,7 +465,7 @@ export function guide(page, input, intro, limit) {
 			],
 			[
 				"High Chance",
-				"Switch Combat in the menu. Either side can win. Check your odds, then press " +
+				"Choose Settings → Combat. Either side can win. Check your odds, then press " +
 					confirm +
 					" to roll or " +
 					cancel +
@@ -527,9 +529,10 @@ export function guide(page, input, intro, limit) {
 			],
 			[
 				"Count the flags",
-				"The highest score after round " +
-					limit +
-					" wins. Tied leaders share victory. Capture the last rival island to win early.",
+				(limit
+					? "The highest score after round " + limit + " wins."
+					: "Set the round limit in New match. The highest score at the end wins.") +
+					" Tied leaders share victory. Capture the last rival island to win early.",
 			],
 		],
 		[
@@ -587,18 +590,13 @@ export function guide(page, input, intro, limit) {
 			.join("") +
 		'</div></div><div class="guideNav">' +
 		(page ? button("left", "◀　Previous") : "") +
-		button("back", cancel + (intro ? "　Play now" : "　Menu")) +
+		(!atTitle && (page === 4 || page === 5)
+			? button("seed", (input.build || "Hold OK") + "　Watch demo")
+			: "") +
+		button("back", cancel + "　Menu") +
 		button(
 			"tour",
-			confirm +
-				"　" +
-				(last
-					? intro
-						? "Play now"
-						: "Menu"
-					: page
-						? "Next　▶"
-						: "How to play　▶"),
+			confirm + "　" + (last ? "Menu" : page ? "Next　▶" : "How to play　▶"),
 		) +
 		"</div></section>"
 	);

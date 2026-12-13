@@ -139,7 +139,7 @@ const { pathToFileURL } = require("node:url");
 			"right",
 		);
 		await snap("palette");
-		await pad("tour", "down", "tour", "down", "right", "down", "right", "tour");
+		await pad("tour", "down", "tour", "down", "down", "right", "tour");
 		await snap("kingdoms");
 		const bounds = await page.locator("#modal").boundingBox();
 		assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 720);
@@ -170,10 +170,6 @@ const { pathToFileURL } = require("node:url");
 			"up",
 			"up",
 			"up",
-			"tour",
-			"down",
-			"right",
-			"tour",
 		);
 		await snap("ten-lobby");
 		const large = await page.locator("#modal").boundingBox();
@@ -294,6 +290,7 @@ const { pathToFileURL } = require("node:url");
 			await page.goto(pathToFileURL(__dirname + "/Kingdoms.html").href + "?tv");
 			await page.reload();
 			await page.waitForFunction(() => !!window.tvAction);
+			await page.locator('nav [data-action="continue"]').click();
 		};
 		await saves({ version: 3, g: s.g, id: s.id, index: 0, mood: 0 });
 		assert.equal(await page.locator("#scores span").count(), 10);
@@ -305,13 +302,22 @@ const { pathToFileURL } = require("node:url");
 		assert.match(await page.locator("#title").innerText(), /11 \/ 24/);
 		assert.ok((await page.locator(".tune").innerText()).length > 3);
 		await snap("round-eleven");
-		await pad("back", "up", "up", "up", "up", "up", "up", "tour");
+		await pad("back", "up", "tour", "down", "tour");
 		assert.match(await page.locator("#title").innerText(), /1 \/ 24/);
 		await saves({ version: 2, g: oldSix.g, id: oldSix.id, index: 0, mood: 0 });
 		assert.equal(await page.locator("#scores span").count(), 6);
 		const migrated = async () =>
 			page.evaluate(() => {
-				for (const k of ["back", "down", "down", "down", "down", "tour"])
+				for (const k of [
+					"back",
+					"down",
+					"down",
+					"down",
+					"down",
+					"tour",
+					"down",
+					"tour",
+				])
 					tvAction(k, false);
 				return JSON.parse(localStorage.getItem("cascades-match-v1"));
 			});
@@ -342,6 +348,7 @@ const { pathToFileURL } = require("node:url");
 		const reload = async () => {
 			await page.reload();
 			await page.waitForFunction(() => !!window.tvAction);
+			await page.locator('nav [data-action="continue"]').click();
 		};
 		await reload();
 		assert.match(await page.locator("#order").innerText(), /8 → 11 troops/i);
@@ -418,6 +425,7 @@ const { pathToFileURL } = require("node:url");
 		);
 		await page.reload();
 		await page.waitForFunction(() => !!window.tvAction);
+		await page.locator('nav [data-action="continue"]').click();
 		assert.match(await page.locator("#order").innerText(), /Attack repelled/i);
 		await snap("battle-reload");
 		await pad("tour");

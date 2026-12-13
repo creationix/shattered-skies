@@ -97,7 +97,8 @@ for (const preset of Object.keys(versus)) {
 	for (let i = 0; i < match.players; i++) {
 		assert.equal(cpu(match, i), !cpu(prev, i));
 		assert.equal(teamPoints(match, i), teamPoints(prev, i));
-		assert.equal(!!settings(lobby(match)).captains[i], cpu(match, i));
+		assert.equal(roster(match).computers[i], cpu(match, i));
+		assert.equal(!!settings(lobby(match)).captains[i], i > 0);
 		for (let j = 0; j < match.players; j++)
 			assert.equal(allied(match, i, j), allied(prev, i, j));
 	}

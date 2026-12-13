@@ -18,7 +18,7 @@ export function lobby(g) {
 	for (let c = 0; c < maxPlayers; c++) if (!colors.includes(c)) colors.push(c);
 	const seats = Array.from({ length: maxPlayers }, (_, i) => ({
 		color: colors[i],
-		cpu: i < g.players ? cpu(g, i) : false,
+		cpu: i > 0,
 		style: g.captains?.[i] || "adaptive",
 	}));
 	return {
@@ -27,11 +27,16 @@ export function lobby(g) {
 		roundLimit: roundLimit(g),
 		manualLength: roundLimit(g) !== suggested(g.players),
 		chance: !!g.chance,
+		teams: false,
 		row: 0,
 		edit: null,
 		field: 0,
 	};
 }
+// These are the two fixed-team layouts supported by the map generator.
+const teamPreset = (count) =>
+	count === 3 ? "practice" : count === 4 ? "alliance" : null;
+const lastRow = (l) => l.count + 3 + Number(!!teamPreset(l.count));
 export function setupKey(l, key) {
 	const step = key === "left" || key === "up" ? -1 : 1,
 		vertical = key === "up" || key === "down",
@@ -59,7 +64,7 @@ export function setupKey(l, key) {
 	}
 	if (back) return "back";
 	if (vertical) {
-		l.row = wrap(l.row + step, l.count + 4);
+		l.row = wrap(l.row + step, lastRow(l) + 1);
 		return;
 	}
 	if (!horizontal && !ok) return;
@@ -70,6 +75,7 @@ export function setupKey(l, key) {
 		}
 		l.count = Math.max(2, Math.min(maxPlayers, l.count + step));
 		if (!l.manualLength) l.roundLimit = suggested(l.count);
+		if (!teamPreset(l.count)) l.teams = false;
 	} else if (l.row === 1) {
 		l.manualLength = true;
 		if (ok)
@@ -83,16 +89,21 @@ export function setupKey(l, key) {
 				Math.min(maxRounds, l.roundLimit + step),
 			);
 	} else if (l.row === l.count + 2) l.chance = !l.chance;
-	else if (l.row === l.count + 3) {
+	else if (l.row === lastRow(l)) {
 		if (ok) return "start";
-	} else {
+	} else if (l.row === l.count + 3) l.teams = !l.teams;
+	else {
 		l.edit = { ...l.seats[l.row - 2] };
 		l.field = 0;
 	}
 }
 export function settings(l) {
 	const seats = l.seats.slice(0, l.count);
+	const preset = l.teams ? teamPreset(l.count) : null;
 	return {
+		preset,
+		// Fixed teams decide allies by seat, independently of who drives each seat.
+		...(preset ? { computers: seats.map((s) => s.cpu) } : {}),
 		players: l.count,
 		roundLimit: l.roundLimit,
 		palette: seats.map((s) => s.color),
@@ -100,7 +111,7 @@ export function settings(l) {
 		chance: l.chance,
 	};
 }
-export function setupPanel(l, seed, input) {
+export function setupPanel(l, seed, input, replacing) {
 	const active =
 		l.edit || (l.row <= l.count + 1 && l.seats[l.row - 2]) || l.seats[0];
 	const [name, hue] = cultures[active.color];
@@ -177,20 +188,32 @@ export function setupPanel(l, seed, input) {
 					? captains[active.style][1]
 					: "This player takes their turn on this device."
 				: l.row === 0
-					? "Choose two to ten players. Select a row to edit its color and controls."
+					? "P1 starts human. Other seats start as CPUs. Select any player to change controls, color or strategy."
 					: l.row <= l.count + 1
 						? "Choose a color, a human or CPU, and a captain’s strategy."
 						: l.row === l.count + 2
 							? l.chance
 								? "Even a smaller force can win. Review the odds before committing."
 								: "Each defender stops one attacker. Ties stay with the defender."
-							: "Starting this world replaces the current match.";
+							: l.row === lastRow(l)
+								? replacing
+									? "Starting this world replaces the current match."
+									: "Start round one with " +
+										l.count +
+										" kingdoms. Your game saves after each order."
+								: l.teams
+									? "P1 and P2 share points against " +
+										(l.count === 3 ? "P3." : "P3 and P4.") +
+										" Each seat can be human or CPU."
+									: "Each kingdom scores separately. Make and break alliances during play.";
 	return (
 		'<div class="lobby ' +
 		(l.count > 6 ? "large" : "") +
 		'" style="--accent:' +
 		paint(active.color) +
-		'"><section><small>Free-for-all　 /　 World ' +
+		'"><section><small>' +
+		(l.teams ? "Fixed teams" : "Free-for-all") +
+		"　 /　 World " +
 		seed +
 		"　/　" +
 		islandCount(l.count) +
@@ -204,7 +227,16 @@ export function setupPanel(l, seed, input) {
 			"Combat",
 			"◀　" + (l.chance ? "High Chance" : "Predictable") + "　▶",
 		) +
-		row(l.count + 3, "Start match", "▶") +
+		(teamPreset(l.count)
+			? row(
+					l.count + 3,
+					"Alliances",
+					"◀　" +
+						(l.teams ? (l.count === 3 ? "2 vs 1" : "2 vs 2") : "Free-for-all") +
+						"　▶",
+				)
+			: "") +
+		row(lastRow(l), "Start match", "▶") +
 		'</section><section class="banner"><small>' +
 		(l.row === 1
 			? "Match length</small><h1>" +

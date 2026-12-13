@@ -60,7 +60,6 @@ import {
 	choices,
 	preview,
 	bonus,
-	names,
 	issue,
 	finishOrder,
 	winners,
@@ -71,6 +70,7 @@ const $ = (id) => document.getElementById(id),
 	tv = params.has("tv"),
 	device = deviceControls(params),
 	keysInput = tv ? remote : keyboard;
+// The launch scene is scenery until a player starts or resumes a match.
 let g = generateMap(724),
 	id = 3,
 	index = 0,
@@ -80,6 +80,8 @@ let g = generateMap(724),
 const saveKey = "cascades-match-v1";
 const persist = !params.has("test");
 let demo = params.has("demo"),
+	atTitle = persist && !demo,
+	hasSave = false,
 	returnMatch = null,
 	previous = null,
 	handoff = null,
@@ -112,12 +114,13 @@ function restore() {
 			for (const n of g.nodes) n.angle ??= 0;
 			id = data.id;
 			index = data.index;
-			mood = data.mood;
+			mood = data.mood ?? 0;
+			hasSave = true;
 		}
 	} catch {}
 }
 function save() {
-	if (persist && !demo)
+	if (persist && !demo && !atTitle)
 		try {
 			localStorage.setItem(
 				saveKey,
@@ -142,6 +145,10 @@ function save() {
 		} catch {}
 }
 if (!demo) restore();
+try {
+	const light = localStorage.getItem("sky-lighting");
+	if (light !== null && ["0", "1", "2"].includes(light)) mood = Number(light);
+} catch {}
 g.secondChances = !demo;
 const view = landscape(tv);
 view.load(g);
@@ -168,39 +175,15 @@ function token(n, cls, text) {
 		"</div>"
 	);
 }
-let mode = g.lastOrder
-		? "result"
-		: g.done
-			? "done"
-			: handoff
-				? "pass"
-				: "select",
+function savedMode() {
+	return g.lastOrder ? "result" : g.done ? "done" : handoff ? "pass" : "select";
+}
+let mode = atTitle ? "menu" : savedMode(),
 	count = 0,
 	report = handoff?.report ?? "",
 	row = 0,
-	playerCount = g.players;
-wide = g.done;
-let page = 0,
-	intro = false;
-const welcomeKey = "cascades-guide-v1";
-try {
-	intro =
-		persist &&
-		!demo &&
-		!g.lastOrder &&
-		!handoff &&
-		!localStorage.getItem(welcomeKey);
-} catch {}
-if (intro) mode = "help";
-function closeGuide() {
-	if (intro) {
-		try {
-			localStorage.setItem(welcomeKey, "seen");
-		} catch {}
-		intro = false;
-		mode = g.done ? "done" : "select";
-	} else mode = "menu";
-}
+	page = 0;
+wide = !atTitle && g.done;
 const wrap = (n, len) => (n + len) % len;
 const touchHints = {
 	"LS  Aim": "Left · Aim",
@@ -253,25 +236,205 @@ const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
 const kind = (n) => bands[n.tier] + " · " + n.kind;
-const menu = () => [
-	["resume", "Resume"],
-	...(!g.done ? [["players", "Player controls · Human / CPU"]] : []),
-	["help", "How to play"],
-	["new", "New match · 2–" + maxPlayers + " players"],
-	["light", "Light · " + ["Sunrise", "Lagoon", "Dusk"][mood]],
-	["quick", "Quick matches & teams"],
-	["next", "Next world · " + (g.seed + 1)],
-	["restart", "Restart map"],
-	[
-		"combat",
-		"Combat · " + (g.chance ? "High Chance" : "Predictable") + "　◀ ▶",
-	],
-	["music", "Music · " + setting("music")],
-	["effects", "Sound effects · " + setting("effects")],
-	["demo", "Watch river demo"],
-	["construction", "Watch building demo"],
-];
+let menuPage = "main";
+function menu() {
+	if (menuPage === "settings")
+		return [
+			...(atTitle
+				? []
+				: [["combat", "Combat", g.chance ? "High Chance" : "Predictable"]]),
+			["light", "Lighting", ["Sunrise", "Lagoon", "Dusk"][mood]],
+			["music", "Music", setting("music")],
+			["effects", "Sound effects", setting("effects")],
+			...(!atTitle && fixed(g) && !g.done
+				? [["split", "Switch to free-for-all"]]
+				: []),
+			["return", "Back"],
+		];
+	if (atTitle)
+		return [
+			...(hasSave ? [["continue", g.done ? "Final score" : "Continue"]] : []),
+			["new", "New match"],
+			["help", "Story &amp; how to play"],
+			["settings", "Settings"],
+		];
+	if (menuPage === "restart")
+		return [
+			["return", "Cancel"],
+			["reset", "Restart this map"],
+		];
+	return [
+		["resume", g.done ? "Final score" : "Resume"],
+		...(!g.done ? [["players", "Player controls"]] : []),
+		["help", "How to play"],
+		["new", "New match", "2–" + maxPlayers + " players"],
+		["settings", "Settings"],
+		["restart", "Restart map"],
+	];
+}
+function titlePanel() {
+	const details = g.done
+		? "World " + g.seed
+		: "Round " +
+			g.round +
+			" / " +
+			roundLimit(g) +
+			"　·　P" +
+			(g.player + 1) +
+			" " +
+			kingdom(g, g.player);
+	const actions = menu()
+		.map(
+			([action, name], i) =>
+				'<button data-row="' +
+				i +
+				'" data-action="' +
+				action +
+				'" class="' +
+				(i === row ? "selected" : "") +
+				'">' +
+				"<span>" +
+				name +
+				(action === "continue" ? "<em>" + details + "</em>" : "") +
+				'</span><i aria-hidden="true"></i></button>',
+		)
+		.join("");
+	return (
+		'<div class="titleBlock"><div class="crest"><i></i>The Cascades<i></i></div>' +
+		'<h1>Shattered<br><span>Skies</span></h1><nav aria-label="Main menu">' +
+		actions +
+		"</nav>" +
+		(input === touchscreen
+			? ""
+			: '<div class="startKeys">▲ ▼　Choose　　 <b>' +
+				input.confirm +
+				"</b>　Select</div>") +
+		"</div>"
+	);
+}
+function menuPanel() {
+	if (atTitle && menuPage === "main") return titlePanel();
+	const title =
+		menuPage === "restart"
+			? "Restart this map?"
+			: menuPage === "settings"
+				? "Settings"
+				: "World " + g.seed;
+	const detail =
+		menuPage === "restart"
+			? "Replace this match and return to round one with the same players and map."
+			: "";
+	return (
+		"<small>" +
+		(menuPage === "main"
+			? "Round " + g.round + " of " + roundLimit(g)
+			: "World " + g.seed) +
+		"</small><h1>" +
+		title +
+		"</h1>" +
+		(detail ? "<p>" + detail + "</p>" : "") +
+		menu()
+			.map(
+				([action, label, value], i) =>
+					'<button class="menuItem ' +
+					(i === row ? "selected" : "") +
+					'" data-action="' +
+					action +
+					'" data-row="' +
+					i +
+					'">' +
+					label +
+					(value
+						? "<span>" +
+							(menuPage === "settings" ? "◀　" + value + "　▶" : value) +
+							"</span>"
+						: "") +
+					"</button>",
+			)
+			.join("")
+	);
+}
+function menuKey(k, step, arrow) {
+	const options = menu(),
+		action = options[row][0];
+	const adjust = k === "left" || k === "right";
+	if (k === "back" || (k === "tour" && action === "return")) {
+		if (menuPage === "main" && atTitle) {
+			row = 0;
+			return;
+		}
+		if (menuPage === "main") resumeMatch();
+		else {
+			const parent = menuPage;
+			menuPage = "main";
+			row = menu().findIndex(([id]) => id === parent);
+		}
+		return;
+	}
+	if (arrow && !(adjust && menuPage === "settings" && options[row][2])) {
+		row = wrap(row + step, options.length);
+		return;
+	}
+	if (k !== "tour" && !adjust) return;
+	switch (action) {
+		case "continue":
+			mode = savedMode();
+			wide = g.done;
+			leaveTitle();
+			if (device !== touchscreen && (resultPad || handoff?.pad))
+				input = gamepad;
+			resetAxes();
+			drawUI(true);
+			return true;
+		case "resume":
+			resumeMatch();
+			break;
+		case "players":
+			draftRoster = roster(g);
+			mode = "roster";
+			break;
+		case "help":
+			page = 0;
+			mode = "help";
+			break;
+		case "new":
+			draftLobby = lobby(g);
+			mode = "lobby";
+			break;
+		case "settings":
+		case "restart":
+			menuPage = action;
+			row = 0;
+			break;
+		case "combat":
+			g.chance = !g.chance;
+			g.rollState ??= randomBattleSeed();
+			save();
+			break;
+		case "light":
+			mood = wrap(mood + step, 3);
+			view.lighting(mood);
+			try {
+				localStorage.setItem("sky-lighting", String(mood));
+			} catch {}
+			save();
+			break;
+		case "music":
+		case "effects":
+			toggle(action);
+			break;
+		case "split":
+			dissolve(g);
+			resumeMatch();
+			save();
+			break;
+		case "reset":
+			start(g.seed);
+			return true;
+	}
+}
 function openMenu() {
+	menuPage = "main";
 	pausedHandoff = mode === "pass" ? input : null;
 	// Invalidate every pending preview, including a move already in flight.
 	if (cpu(g)) {
@@ -304,58 +467,8 @@ function applyRoster() {
 	resumeMatch();
 	save();
 }
-let setup = 0,
-	captainRow = 0,
-	draft = [],
-	draftChance = false;
-const styles = Object.keys(captains);
-const combatName = (chance) => (chance ? "High Chance" : "Predictable");
-const captainNames = (preset) =>
-	Array.from(
-		{ length: versus[preset].players - versus[preset].humans },
-		(_, i) => names[i + versus[preset].humans],
-	);
 function randomBattleSeed() {
 	return Math.floor(Math.random() * 4294967296);
-}
-function chooseCaptains() {
-	const roster = captainNames(presets()[setup]);
-	const options = roster.map((name, i) => [
-		name,
-		captains[draft[i]][0],
-		captains[draft[i]][1],
-	]);
-	options.push([
-		"Combat",
-		combatName(draftChance),
-		draftChance
-			? "Either side can win. Check the odds before you send troops."
-			: "Each defender cancels one attacker. Ties stay with the defender.",
-	]);
-	return (
-		"<small>New match · " +
-		versus[presets()[setup]].title +
-		"</small><h1>Choose your rivals</h1>" +
-		options
-			.map(
-				([name, style], i) =>
-					'<button data-captain="' +
-					i +
-					'" class="' +
-					(captainRow === i ? "selected" : "") +
-					'">' +
-					name +
-					"<strong>◀　" +
-					style +
-					"　▶</strong></button>",
-			)
-			.join("") +
-		"<p>" +
-		options[captainRow][2] +
-		"</p><small>▲ ▼ Select　 ◀ ▶ Change　 " +
-		input.confirm +
-		" Done</small>"
-	);
 }
 let surprise, noticeTimer;
 function dismiss(event) {
@@ -417,11 +530,10 @@ function announce(r, a, b) {
 	}
 }
 
-const presets = () =>
-	fixed(g) && !g.done ? ["split", ...Object.keys(versus)] : Object.keys(versus);
 let aid = false;
 let input =
-	params.has("pad") || (device !== touchscreen && (resultPad || handoff?.pad))
+	params.has("pad") ||
+	(!atTitle && device !== touchscreen && (resultPad || handoff?.pad))
 		? gamepad
 		: device;
 let cursor = null,
@@ -836,8 +948,7 @@ function stormKey(k) {
 		if (weatherStage === "review") weatherStage = "target";
 		else if (weatherStage === "target") weatherStage = "choose";
 		else {
-			mode = "menu";
-			row = 0;
+			openMenu();
 		}
 	} else if (k === "tour") {
 		if (weatherStage === "review" || current.kind === "skip")
@@ -1031,9 +1142,57 @@ function routeTitle(leg) {
 		b.name +
 		"</h1>";
 }
+function newSeed() {
+	return atTitle && !hasSave ? g.seed : g.seed + 1;
+}
+function leaveTitle() {
+	atTitle = false;
+	document.body.classList.remove("launch", "front");
+	$("modal").classList.remove("front", "manual", "players");
+	$("modal").hidden = true;
+}
+function drawModal() {
+	const modal = $("modal");
+	modal.classList.remove("forecast");
+	modal.classList.toggle("manual", mode === "help");
+	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
+	document.body.classList.toggle("reading", mode === "help");
+	modal.hidden = !["menu", "help", "lobby", "roster"].includes(mode);
+	$("order").hidden = !modal.hidden;
+	if (mode === "lobby") {
+		modal.innerHTML = setupPanel(
+			draftLobby,
+			newSeed(),
+			input,
+			!atTitle || hasSave,
+		);
+		$("keys").hidden = true;
+	}
+	if (mode === "roster") {
+		modal.innerHTML = rosterPanel(g, draftRoster, input);
+		$("keys").hidden = true;
+	}
+	if (mode === "menu") modal.innerHTML = menuPanel();
+	if (mode === "help")
+		modal.innerHTML = guide(
+			page,
+			input,
+			atTitle,
+			atTitle && !hasSave ? null : roundLimit(g),
+		);
+}
 function drawUI(snap = false) {
 	if (mode === "flight") return;
 	if (mode === "casting") return;
+	if (atTitle) {
+		const front = mode === "menu" && menuPage === "main";
+		document.body.classList.add("launch");
+		document.body.classList.toggle("front", front);
+		$("modal").classList.toggle("front", front);
+		if (snap) view.showcase();
+		drawModal();
+		return;
+	}
 	const song = theme(identity(g, g.player), g.musicSeed ?? g.seed, g.round);
 	if (surprise) {
 		$("keys").hidden = $("orders").hidden = $("order").hidden = true;
@@ -1293,7 +1452,7 @@ function drawUI(snap = false) {
 			cell(type, b?.name || "Recruit") +
 			cell("Unavailable", res.error);
 	if ((input.pad || board) && !demo) {
-		if (["menu", "help", "setup", "captains", "lobby", "roster"].includes(mode))
+		if (["menu", "help", "lobby", "roster"].includes(mode))
 			buttons = [
 				["tour", input.confirm + "  Select"],
 				["back", input.cancel + "  Back"],
@@ -1574,98 +1733,7 @@ function drawUI(snap = false) {
 			" demo　 ·　 Press any key to play"
 		: keys(buttons);
 	$("keys").hidden = !demo && !buttons.length;
-	const modal = $("modal");
-	modal.classList.remove("forecast");
-	modal.classList.toggle("manual", mode === "help");
-	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
-	document.body.classList.toggle("reading", mode === "help");
-	modal.hidden = ![
-		"menu",
-		"help",
-		"setup",
-		"captains",
-		"lobby",
-		"roster",
-	].includes(mode);
-	$("order").hidden = !modal.hidden;
-	if (mode === "lobby") {
-		modal.innerHTML = setupPanel(draftLobby, g.seed + 1, input);
-		$("keys").hidden = true;
-	}
-	if (mode === "roster") {
-		modal.innerHTML = rosterPanel(g, draftRoster, input);
-		$("keys").hidden = true;
-	}
-	if (mode === "captains") modal.innerHTML = chooseCaptains();
-	if (mode === "menu")
-		modal.innerHTML =
-			"<small>World " +
-			g.seed +
-			" · New games replace this match</small>" +
-			menu()
-				.map(
-					([action, s], i) =>
-						'<button class="' +
-						(row === i ? "selected" : "") +
-						'" data-action="' +
-						action +
-						'" data-row="' +
-						i +
-						'">' +
-						s +
-						"</button>",
-				)
-				.join("");
-	if (mode === "setup") {
-		const selected = presets()[setup];
-		const split = selected === "split";
-		const description = split
-			? "Everyone keeps their islands, troops and ore. Scores separate now."
-			: versus[selected].free
-				? "Fallen players cast weather. Revive one by giving an island. To send troops, " +
-					(input.pad ? "press X" : tv ? "hold OK" : "press B") +
-					" during review."
-				: "Allies share victory points and reinforce each other. You each control your own islands, ore and orders.";
-		modal.innerHTML =
-			"<small>" +
-			(split ? "Keep this match" : "New match · World " + (g.seed + 1)) +
-			"</small><h1>Play with CPUs</h1><p>" +
-			description +
-			(selected === "alliance" || selected === "duel"
-				? " First side starts with one extra ore."
-				: "") +
-			"</p>" +
-			presets()
-				.map(
-					(preset, i) =>
-						'<button data-setup="' +
-						i +
-						'" class="' +
-						(i === setup ? "selected" : "") +
-						'">' +
-						(preset === "split"
-							? "Switch this match to free-for-all"
-							: versus[preset].title) +
-						"</button>",
-				)
-				.join("") +
-			(split
-				? ""
-				: '<button data-key="right" class="custom">▶ Customize　' +
-					captainNames(selected)
-						.map((n, i) => captains[draft[i]][0])
-						.join(" · ") +
-					"　/　" +
-					combatName(draftChance) +
-					"</button>") +
-			"<p>" +
-			(split
-				? "Your turn continues. No orders spent."
-				: "Starting a game replaces the current match.") +
-			"</p>";
-	}
-	if (mode === "help")
-		modal.innerHTML = guide(page, input, intro, roundLimit(g));
+	drawModal();
 	if (mode === "travel") return;
 	if (mode === "pass") view.recenter();
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
@@ -1681,13 +1749,9 @@ function drawUI(snap = false) {
 		);
 }
 function start(seed, preset = g.preset, options = g) {
+	if (atTitle) leaveTitle();
 	nextWorld = false;
-	g = newMatch(
-		seed,
-		options.players ?? playerCount,
-		preset,
-		options.roundLimit,
-	);
+	g = newMatch(seed, options.players, preset, options.roundLimit);
 	g.secondChances = true;
 	g.chance = !!options.chance;
 	g.rollState = randomBattleSeed();
@@ -1697,7 +1761,6 @@ function start(seed, preset = g.preset, options = g) {
 	pausedHandoff = null;
 	if (options.palette) g.palette = options.palette;
 	$("battle").hidden = true;
-	playerCount = g.players;
 	fast = false;
 	decision = null;
 	band = -1;
@@ -1834,7 +1897,6 @@ function key(k, auto = false, fromPad = false) {
 			restore();
 		}
 		g.secondChances = true;
-		playerCount = g.players;
 		resumeMatch();
 		wide = g.done;
 		count = 0;
@@ -1946,90 +2008,24 @@ function key(k, auto = false, fromPad = false) {
 		const result = setupKey(draftLobby, k);
 		if (result === "back") mode = "menu";
 		if (result === "start") {
-			start(g.seed + 1, null, settings(draftLobby));
+			const options = settings(draftLobby);
+			start(newSeed(), options.preset, options);
 			return true;
 		}
-	} else if (mode === "captains") {
-		const rows = captainNames(presets()[setup]).length;
-		if (k === "up" || k === "down")
-			captainRow = wrap(captainRow + step, rows + 1);
-		else if (arrow) {
-			if (captainRow === rows) draftChance = !draftChance;
-			else
-				draft[captainRow] =
-					styles[wrap(styles.indexOf(draft[captainRow]) + step, styles.length)];
-		} else if (ok || k === "back") mode = "setup";
-	} else if (mode === "setup") {
-		if (
-			["right", "seed", "capture", "build"].includes(k) &&
-			presets()[setup] !== "split"
-		) {
-			captainRow = 0;
-			mode = "captains";
-		} else if (arrow) setup = wrap(setup + step, presets().length);
-		else if (ok) {
-			const selected = presets()[setup];
-			if (selected === "split") {
-				dissolve(g);
-				resumeMatch();
-				save();
-			} else {
-				const lineup = Array(versus[selected].humans)
-					.fill(null)
-					.concat(draft.slice(0, captainNames(selected).length));
-				start(g.seed + 1, selected, { captains: lineup, chance: draftChance });
-				return true;
-			}
-		} else if (k === "back") mode = "menu";
 	} else if (mode === "menu") {
-		const options = menu(),
-			action = options[row][0];
-		if (action === "combat" && (k === "left" || k === "right" || ok)) {
-			g.chance = !g.chance;
-			g.rollState ??= randomBattleSeed();
-			save();
-		} else if (arrow) row = wrap(row + step, options.length);
-		else if (k === "back" || (ok && action === "resume")) resumeMatch();
-		else if (ok)
-			switch (action) {
-				case "players":
-					draftRoster = roster(g);
-					mode = "roster";
-					break;
-				case "help":
-					page = 0;
-					mode = "help";
-					break;
-				case "new":
-					draftLobby = lobby(g);
-					mode = "lobby";
-					break;
-				case "quick":
-					setup = 0;
-					draft = ["adaptive", "adaptive", "adaptive"];
-					draftChance = !!g.chance;
-					mode = "setup";
-					break;
-				case "light":
-					mood = (mood + 1) % 3;
-					view.lighting(mood);
-					save();
-					break;
-				case "music":
-				case "effects":
-					toggle(action);
-					break;
-				case "demo":
-				case "construction":
-					runDemo(action === "construction");
-					return true;
-				case "next":
-				case "restart":
-					start(action === "next" ? g.seed + 1 : g.seed);
-					return true;
-			}
+		if (atTitle && menuPage === "main" && k === "back" && tv && !input.pad)
+			return false;
+		if (menuKey(k, step, arrow)) return true;
 	} else if (mode === "help") {
-		if (k === "back" || (ok && page === chapters.length - 1)) closeGuide();
+		if (
+			!atTitle &&
+			(page === 4 || page === 5) &&
+			["build", "capture", "seed"].includes(k)
+		) {
+			runDemo(page === 5);
+			return true;
+		}
+		if (k === "back" || (ok && page === chapters.length - 1)) mode = "menu";
 		else if (arrow || ok)
 			page = Math.min(chapters.length - 1, Math.max(0, page + step));
 	} else if (mode === "done") {
@@ -2040,8 +2036,7 @@ function key(k, auto = false, fromPad = false) {
 		}
 		if (k === "left" || k === "right") nextWorld = !nextWorld;
 		else if (k === "back") {
-			mode = "menu";
-			row = 0;
+			openMenu();
 		}
 	} else if (mode === "pass") {
 		if (ok) mode = "select";
@@ -2215,15 +2210,9 @@ document.onclick = (e) => {
 		);
 		return;
 	}
-	const item = e.target.closest("[data-captain]");
+	const item = e.target.closest("[data-row]");
 	if (item) {
-		captainRow = +item.dataset.captain;
-		key("right");
-	} else if (e.target.dataset.setup != null) {
-		setup = +e.target.dataset.setup;
-		key("tour");
-	} else if (e.target.dataset.row != null) {
-		row = +e.target.dataset.row;
+		row = +item.dataset.row;
 		key("tour");
 	} else if (e.target.dataset.key) key(e.target.dataset.key);
 };
