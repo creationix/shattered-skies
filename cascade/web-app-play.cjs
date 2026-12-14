@@ -3,51 +3,60 @@ const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 
 (async () => {
-	const browser = await chromium.launch({
+	const context = await chromium.launchPersistentContext("", {
 		channel: "chrome",
 		args: ["--mute-audio", "--enable-unsafe-swiftshader"],
+		viewport: { width: 1133, height: 744 },
+		isMobile: true,
+		hasTouch: true,
 	});
 	try {
-		const context = await browser.newContext({
-			viewport: { width: 1133, height: 744 },
-			isMobile: true,
-			hasTouch: true,
-		});
 		const page = await context.newPage();
 		const errors = [];
 		page.on("pageerror", (e) => errors.push(e.message));
 		const url = process.env.PLAY_URL;
-		if (!url) await page.addInitScript(() => {
-			window.appUpdate = Object.assign(new EventTarget(), {
-				waiting: null,
-				reload() {
-					sessionStorage.reloaded = "yes";
-					location.reload();
-				},
+		if (!url)
+			await page.addInitScript(() => {
+				window.appUpdate = Object.assign(new EventTarget(), {
+					waiting: null,
+					reload() {
+						sessionStorage.reloaded = "yes";
+						location.reload();
+					},
+				});
 			});
-		});
 		const ready = () => page.waitForSelector("#modal.front nav");
-		const choose = (action) => page.locator('#modal [data-action="' + action + '"]').tap();
-		const keys = (...list) => page.evaluate(
-			(list) => list.forEach((key) => tvAction(key, true)), list,
-		);
-		const saved = () => page.evaluate(() => JSON.parse(localStorage["cascades-match-v1"]));
-		const offer = () => page.evaluate(() => {
-			appUpdate.waiting = "next";
-			appUpdate.dispatchEvent(new Event("updatefound", { cancelable: true }));
-		});
+		const choose = (action) =>
+			page.locator('#modal [data-action="' + action + '"]').tap();
+		const keys = (...list) =>
+			page.evaluate((list) => list.forEach((key) => tvAction(key, true)), list);
+		const saved = () =>
+			page.evaluate(() => JSON.parse(localStorage["cascades-match-v1"]));
+		const offer = () =>
+			page.evaluate(() => {
+				appUpdate.waiting = "next";
+				appUpdate.dispatchEvent(new Event("updatefound", { cancelable: true }));
+			});
 		await page.goto(url || pathToFileURL(__dirname + "/../site/index.html").href);
 		await ready();
-		assert.equal(await page.locator('meta[name="app-update"]').getAttribute("content"), "manual");
-		assert.equal(await page.evaluate(() => {
-			const target = document.querySelector("nav button");
-			const opts = { bubbles: true, cancelable: true };
-			return [
-				new Event("gesturechange", opts),
-				new WheelEvent("wheel", { ...opts, ctrlKey: true }),
-				new KeyboardEvent("keydown", { ...opts, metaKey: true, key: "=" }),
-			].every((e) => !target.dispatchEvent(e)) && visualViewport.scale === 1;
-		}), true);
+		assert.equal(
+			await page.locator('meta[name="app-update"]').getAttribute("content"),
+			"manual",
+		);
+		assert.equal(
+			await page.evaluate(() => {
+				const target = document.querySelector("nav button");
+				const opts = { bubbles: true, cancelable: true };
+				return (
+					[
+						new Event("gesturechange", opts),
+						new WheelEvent("wheel", { ...opts, ctrlKey: true }),
+						new KeyboardEvent("keydown", { ...opts, metaKey: true, key: "=" }),
+					].every((e) => !target.dispatchEvent(e)) && visualViewport.scale === 1
+				);
+			}),
+			true,
+		);
 
 		if (url) {
 			const client = await page.context().newCDPSession(page);
@@ -56,10 +65,13 @@ const { pathToFileURL } = require("node:url");
 			assert.equal(JSON.parse(manifest.data).name, "Shattered Skies");
 			assert.deepEqual(manifest.errors, []);
 			await choose("settings");
-			await page.getByText("Ready to play offline").waitFor({timeout: 90000});
-			assert.deepEqual((await client.send("Page.getInstallabilityErrors")).installabilityErrors, []);
+			await page.getByText("Ready to play offline").waitFor({ timeout: 90000 });
+			assert.deepEqual(
+				(await client.send("Page.getInstallabilityErrors")).installabilityErrors,
+				[],
+			);
 			await page.context().setOffline(true);
-			await page.reload({waitUntil:"domcontentloaded"});
+			await page.reload({ waitUntil: "domcontentloaded" });
 			await ready();
 		}
 		await choose("new");
@@ -73,20 +85,29 @@ const { pathToFileURL } = require("node:url");
 		if (url) {
 			await page.close();
 			const offline = await context.newPage();
-			await offline.goto(url, {waitUntil:"domcontentloaded"});
+			await offline.goto(url, { waitUntil: "domcontentloaded" });
 			await offline.locator('[data-action="continue"]').click();
-			assert.deepEqual(await offline.evaluate(() => JSON.parse(localStorage["cascades-match-v1"])), before);
+			assert.deepEqual(
+				await offline.evaluate(() => JSON.parse(localStorage["cascades-match-v1"])),
+				before,
+			);
 			assert.equal(await offline.locator("body.launch").count(), 0);
-			console.log("Installability, offline launch, new game and offline resume passed.");
+			console.log(
+				"Installability, offline launch, new game and offline resume passed.",
+			);
 		} else {
 			await page.evaluate(() => {
 				window.setItem = Storage.prototype.setItem;
-				Storage.prototype.setItem = () => { throw new Error("storage full"); };
+				Storage.prototype.setItem = () => {
+					throw new Error("storage full");
+				};
 			});
 			await choose("update");
 			assert.match(await page.locator("#modal").innerText(), /Couldn’t save/);
 			assert.equal(await page.evaluate(() => sessionStorage.reloaded), undefined);
-			await page.evaluate(() => { Storage.prototype.setItem = window.setItem; });
+			await page.evaluate(() => {
+				Storage.prototype.setItem = window.setItem;
+			});
 			await Promise.all([page.waitForEvent("domcontentloaded"), choose("update")]);
 			await page.waitForSelector('[data-action="resume"]');
 			assert.equal(await page.evaluate(() => sessionStorage.reloaded), "yes");
@@ -99,10 +120,15 @@ const { pathToFileURL } = require("node:url");
 			await offer();
 			await Promise.all([page.waitForEvent("domcontentloaded"), keys("back")]);
 			await ready();
-			console.log("Page zoom, deferred reload, storage failure, resume and title update passed.");
+			console.log(
+				"Page zoom, deferred reload, storage failure, resume and title update passed.",
+			);
 		}
 		assert.deepEqual(errors, []);
 	} finally {
-		await browser.close();
+		await context.close();
 	}
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+})().catch((e) => {
+	console.error(e);
+	process.exitCode = 1;
+});
