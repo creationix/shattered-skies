@@ -155,6 +155,14 @@ The scene uses the vendored Three.js module and its [MIT license](vendor/LICENSE
 
 ## Device previews
 
+On Android, reopening Shattered Skies from Home should return to the same screen, including a running flight. To check this, open New match, change the player count, then go Home and reopen the game three times. The selected count should survive. Run the following command with `TV` set to the device address. There should be one matching activity with the same ID after each launch.
+
+~~~sh
+adb -s "$TV" shell dumpsys activity activities | grep 'Hist .*studio.roama.cascades'
+~~~
+
+Back out of setup and choose **Fly the Isles**. Watch the actual picture as well as the callback rate. A lost WebGL context can leave callbacks running even while the screen is blank. If graphics cannot recover within four seconds, Android offers a native button to reopen the game. Choose **Continue** on the title screen to return to the last confirmed order. The flight itself never updates a save.
+
 Run `node mac-check.cjs` with the development dependencies installed to measure animation callbacks during a full tour in a temporary Chrome window. The test uses a 1197 × 768 viewport at 2× device scale, with the canvas scale capped at 1.6. Callback rates are a measure of animation scheduling, not a count of frames presented by the display.
 
 Run `npm run build` followed by `bash tv/build.sh` to package the offline WebView viewer with the local Android SDK. The same APK uses touch controls on phones and remote or gamepad controls on TVs. Its Android application ID is `studio.roama.cascades`. On TV the scene uses a 1080p drawing buffer, Lambert lighting with per-face normals, a sky palette converted to display colors before drawing and a smaller shadow map. The APK opens Shattered Skies by default. To run the old editor, add `--ez editor true` to the launch command. In that editor, left and right orbit, Up cycles light, Down cycles zoom, OK toggles the tour, and Back returns home before exiting. The TV controls support viewing and a central island capture preview. The full construction controls above are available in River Kingdoms on both desktop and TV.

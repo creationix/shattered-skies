@@ -77,7 +77,6 @@ export function sky(renderer, tv) {
 		depthBuffer: false,
 	});
 	const probe = new T.CubeCamera(0.1, 4, target);
-	probe.update(renderer, m);
 	const backdrop = new T.Mesh(
 		new T.PlaneGeometry(2, 2),
 		new T.ShaderMaterial({
@@ -108,6 +107,8 @@ export function sky(renderer, tv) {
  }`,
 		}),
 	);
+	backdrop.bake = () => probe.update(renderer, m);
+	backdrop.bake();
 	backdrop.frustumCulled = false;
 	// Draw the far plane after opaque geometry to skip covered sky pixels.
 	backdrop.renderOrder = tv ? 500 : -500;

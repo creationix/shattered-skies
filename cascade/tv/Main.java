@@ -2,6 +2,10 @@ package studio.roama.cascades;
 import android.app.Activity;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -10,6 +14,9 @@ import android.webkit.*;
 import android.util.Log;
 public class Main extends Activity {
  WebView view;
+ private final Handler ui = new Handler(Looper.getMainLooper());
+ private final Runnable failed = this::showRecovery;
+ private boolean graphicsLost;
  boolean held;
  // Only the initial down edge of the physical A key confirms an order.
  private final android.util.SparseBooleanArray heldA = new android.util.SparseBooleanArray();
@@ -36,8 +43,26 @@ public class Main extends Activity {
   String gameUrl = "file:///android_asset/kingdoms.html?native" +
       (tv ? "&tv" : "&touch") + (paired ? "&pad" : "");
   boolean benchmark = getIntent().getBooleanExtra("benchmark",false);
+  view.setWebViewClient(new WebViewClient(){
+   @Override public boolean onRenderProcessGone(WebView dead, RenderProcessGoneDetail detail) {
+    Log.e("Cascades", "Renderer exited, crashed=" + detail.didCrash());
+    if (dead == view) showRecovery();
+    return true;
+   }
+  });
   view.setWebChromeClient(new WebChromeClient(){
    public boolean onConsoleMessage(ConsoleMessage msg){
+    if (view == null) return true;
+    if ("Skies graphics lost".equals(msg.message())) {
+     graphicsLost = true;
+     ui.removeCallbacks(failed);
+     ui.postDelayed(failed, 4000);
+    } else if ("Skies graphics restored".equals(msg.message())) {
+     ui.removeCallbacks(failed);
+     graphicsLost = false;
+    } else if ("Skies graphics unavailable".equals(msg.message())) {
+     ui.post(failed);
+    }
     if (benchmark && "MapBench finished".equals(msg.message())) {
      view.post(() -> view.loadUrl(gameUrl));
     }
@@ -48,6 +73,34 @@ public class Main extends Activity {
   if(benchmark)view.loadUrl(gameUrl+"&test&benchmark");
   else if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl(gameUrl+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
   else view.loadUrl("file:///android_asset/index.html?tv"+(getIntent().getBooleanExtra("profile",false)?"&profile":"")+(getIntent().getBooleanExtra("compare",false)?"&compare":""));
+ }
+ private void releaseView() {
+  ui.removeCallbacks(failed);
+  if (view == null) return;
+  WebView old = view;
+  view = null;
+  old.removeCallbacks(publish);
+  if (old.getParent() instanceof ViewGroup) ((ViewGroup)old.getParent()).removeView(old);
+  old.destroy();
+ }
+ // A GPU reset can leave JavaScript running behind a blank compositor.
+ // Keep a native way back to the saved match even if WebView cannot draw.
+ private void showRecovery() {
+  if (view == null || isFinishing() || isDestroyed()) return;
+  releaseView();
+  Button retry = new Button(this);
+  retry.setBackgroundColor(0xff102336);
+  retry.setTextColor(0xffffda8b);
+  retry.setAllCaps(false);
+  retry.setTextSize(20);
+  retry.setText("Shattered Skies\n\nGraphics interrupted.\nSelect to reopen the game from the main menu.\nUnconfirmed moves will be lost.");
+  retry.setOnClickListener(v -> recreate());
+  setContentView(retry);
+  retry.requestFocus();
+ }
+ @Override protected void onDestroy() {
+  releaseView();
+  super.onDestroy();
  }
  private void send(String action, boolean pad) {
 
@@ -69,6 +122,8 @@ public class Main extends Activity {
  }
 
  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+  if (view == null) return super.dispatchKeyEvent(e);
+  if (graphicsLost) return true;
   String action;
   int code = e.getKeyCode();
   boolean pad = code >= KEYCODE_BUTTON_A && code <= KEYCODE_BUTTON_MODE;
@@ -145,6 +200,7 @@ public class Main extends Activity {
  };
  private void stopStick() {
   pending = active = false;
+  if (view == null) return;
   view.removeCallbacks(publish);
   view.evaluateJavascript("window.tvAxes?.([])", null);
  }
@@ -152,6 +208,7 @@ public class Main extends Activity {
   return Math.round(100 * e.getAxisValue(axis));
  }
  @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+  if (view == null || graphicsLost) return super.dispatchGenericMotionEvent(e);
   if (e.getAction() != MotionEvent.ACTION_MOVE ||
       !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || !controller(e.getDevice()))
    return super.dispatchGenericMotionEvent(e);
@@ -190,6 +247,6 @@ public class Main extends Activity {
   super.onWindowFocusChanged(focused);
   if (!focused && view != null) { heldA.clear(); stopStick(); }
  }
- @Override public void onPause(){stopStick();view.onPause();super.onPause();}
- @Override public void onResume(){super.onResume();view.onResume();}
+ @Override public void onPause(){stopStick();if(view != null)view.onPause();super.onPause();}
+ @Override public void onResume(){super.onResume();if(view != null)view.onResume();}
 }

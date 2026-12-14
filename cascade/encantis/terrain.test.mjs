@@ -2,6 +2,25 @@ import assert from "node:assert/strict";
 import { field } from "./terrain.js";
 import { newMatch } from "../routes.mjs";
 import { terrain } from "../world.js";
+import { Batch, V, C, tvMaterial, standardMaterial } from "../mesh.js";
+
+// TV and desktop should agree on the flight surface and flat-face lighting.
+{
+	const b = new Batch();
+	b.tri(V(1, 2, 3), V(2, 7, -2), V(5, -3, 0), C(0x3267ab));
+	const ref = b.mesh(standardMaterial).geometry.attributes;
+	const tv = b.mesh(tvMaterial).geometry.attributes;
+	assert.deepEqual(tv.position.array, ref.position.array);
+	assert.equal(tv.normal.array.BYTES_PER_ELEMENT, 1);
+	assert.equal(tv.color.array.BYTES_PER_ELEMENT, 2);
+	for (const key of ["normal", "color"]) {
+		const tolerance = key === "normal" ? 0.5 / 127 : 0.5 / 65535;
+		for (const get of ["getX", "getY", "getZ"])
+			assert.ok(Math.abs(tv[key][get](0) - ref[key][get](0)) <= tolerance);
+	}
+	b.colors[0] = 1.2;
+	assert.ok(b.mesh(tvMaterial).geometry.attributes.color.getX(0) > 1);
+}
 
 // Include the tile-local woods and the deferred bridge fringe too, before
 // towns prune them. Both budgets were measured before the Encantis port.

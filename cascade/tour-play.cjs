@@ -74,6 +74,33 @@ const { pathToFileURL } = require("node:url");
 		await page.locator('[data-action="fly"]').click();
 		await page.waitForSelector("#flightRoute h1");
 		await page.waitForTimeout(600);
+		// Reproduce a transient GPU reset during a title tour. Verify that
+		// rendering actually resumes, rather than just counting animation ticks.
+		if (!process.env.PLAY_URL) {
+			const restored = page.waitForEvent("console", {
+				predicate: (msg) => msg.text() === "Skies graphics restored",
+				timeout: 15000,
+			});
+			await page.evaluate(() => {
+				const canvas = document.querySelector("canvas");
+				const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+				const reset = gl.getExtension("WEBGL_lose_context");
+				canvas.addEventListener("webglcontextlost", () => {
+					setTimeout(() => reset.restoreContext(), 100);
+				}, { once: true });
+				reset.loseContext();
+			});
+			await restored;
+			await page.waitForFunction(() => {
+				const canvas = document.querySelector("canvas");
+				const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+				const pixel = new Uint8Array(4);
+				gl.readPixels(canvas.width >> 1, canvas.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+				return pixel[0] + pixel[1] + pixel[2] > 0;
+			}, null, { timeout: 15000 });
+			assert.equal(await saved(), before);
+			console.log("Title flight resumed drawing after WebGL context loss");
+		}
 		await pad("back");
 		assert.equal(await page.evaluate(() => performances), 0);
 		assert.equal(await saved(), before);

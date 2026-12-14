@@ -116,6 +116,23 @@ export class Batch {
 			g.userData.mapCount =
 				(this.positions.length + (surface?.positions[0].length ?? 0)) / 3;
 		g.computeVertexNormals();
+		if (mat === tvMaterial) {
+			// Keep positions precise for flight clearance. The GPU decodes these
+			// normalized attributes directly, saving 15 bytes per vertex on each
+			// side of the WebView upload for ordinary, non-HDR batches.
+			const { normal, color } = g.attributes;
+			const normals = new Int8Array(normal.array.length);
+			const colors = new Uint16Array(color.array.length);
+			let hdr = false;
+			for (let i = 0; i < normals.length; i++) {
+				normals[i] = Math.round(normal.array[i] * 127);
+				const c = color.array[i];
+				if (c < 0 || c > 1) hdr = true;
+				colors[i] = Math.round(c * 65535);
+			}
+			g.setAttribute("normal", new T.BufferAttribute(normals, 3, true));
+			if (!hdr) g.setAttribute("color", new T.BufferAttribute(colors, 3, true));
+		}
 		const m = new T.Mesh(g, mat);
 		m.castShadow = m.receiveShadow = true;
 		return m;

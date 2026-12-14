@@ -127,7 +127,13 @@ function town(w, n, preview) {
 	w.group.add(w.decor);
 }
 export function landscape(tv) {
-	const renderer = new T.WebGLRenderer({ antialias: !tv });
+	let renderer;
+	try {
+		renderer = new T.WebGLRenderer({ antialias: !tv });
+	} catch (error) {
+		console.error("Skies graphics unavailable");
+		throw error;
+	}
 	document.body.prepend(renderer.domElement);
 	const glints = selectionGlints(time);
 	const glow = new URLSearchParams(location.search).get("bloom");
@@ -170,6 +176,16 @@ export function landscape(tv) {
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = T.VSMShadowMap;
 	renderer.shadowMap.autoUpdate = false;
+	// Three restores the context, but our static render targets need new pixels.
+	// Android uses these signals to offer native recovery if the GPU stays down.
+	renderer.domElement.addEventListener("webglcontextlost", () => {
+		console.warn("Skies graphics lost");
+	});
+	renderer.domElement.addEventListener("webglcontextrestored", () => {
+		bg.bake();
+		renderer.shadowMap.needsUpdate = true;
+		console.info("Skies graphics restored");
+	});
 	// Each seat advances the clock once, even on a weather turn. Orders and
 	// time spent thinking have no effect. A new board restores its own sky.
 	let daylight;
