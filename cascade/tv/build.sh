@@ -10,7 +10,8 @@ mkdir -p "$tmp/assets" "$tmp/classes"
 cp ../Kingdoms.html "$tmp/assets/kingdoms.html"
 cp ../Cascades.html "$tmp/assets/index.html"
 cd "$tmp"
-"$bt/aapt2" link -o raw.apk -I "$platform" --manifest "$root/AndroidManifest.xml" -A assets
+"$bt/aapt2" compile --dir "$root/res" -o res.zip
+"$bt/aapt2" link -o raw.apk -I "$platform" --manifest "$root/AndroidManifest.xml" -A assets res.zip
 javac --release 11 -classpath "$platform" -d classes "$root/Main.java"
 "$bt/d8" --lib "$platform" --min-api 26 --output . classes/studio/roama/cascades/*.class
 zip -q raw.apk classes.dex

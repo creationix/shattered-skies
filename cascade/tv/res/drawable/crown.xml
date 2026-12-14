@@ -1,0 +1,14 @@
+<!-- Match the facets in mac/icon.swift. Keep the points inside the adaptive icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.76" android:scaleY="0.76">
+        <path android:fillColor="#43E4E0" android:pathData="M184,526 L494,663 460,815 250,704 Z"/>
+        <path android:fillColor="#428ABC" android:pathData="M250,704 L494,663 460,815 Z"/>
+        <path android:fillColor="#8680ED" android:pathData="M530,663 L840,526 772,707 554,813 Z"/>
+        <path android:fillColor="#5C51B8" android:pathData="M530,663 L772,707 554,813 Z"/>
+        <path android:fillColor="#FFB53C" android:pathData="M184,303 L377,436 512,211 647,436 840,303 749,499 512,604 275,499 Z"/>
+        <path android:fillColor="#FFDF83" android:pathData="M377,436 L512,211 647,436 512,604 Z"/>
+        <path android:fillColor="#FF9437" android:pathData="M512,604 L647,436 840,303 749,499 Z"/>
+    </group>
+</vector>

@@ -1,5 +1,6 @@
 package studio.roama.cascades;
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.InputDevice;
@@ -29,7 +30,11 @@ public class Main extends Activity {
    InputDevice device = InputDevice.getDevice(id);
    if (device != null && device.supportsSource(InputDevice.SOURCE_JOYSTICK) && controller(device)) paired = true;
   }
-  String gameUrl = "file:///android_asset/kingdoms.html?tv&native" + (paired ? "&pad" : "");
+  int uiMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+  boolean tv = uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
+      getPackageManager().hasSystemFeature("android.software.leanback");
+  String gameUrl = "file:///android_asset/kingdoms.html?native" +
+      (tv ? "&tv" : "&touch") + (paired ? "&pad" : "");
   boolean benchmark = getIntent().getBooleanExtra("benchmark",false);
   view.setWebChromeClient(new WebChromeClient(){
    public boolean onConsoleMessage(ConsoleMessage msg){

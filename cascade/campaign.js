@@ -397,7 +397,10 @@ function titlePanel() {
 			: '<div class="startKeys">▲ ▼　Choose　　 <b>' +
 				input.confirm +
 				"</b>　Select</div>") +
-		"</div>"
+		"</div>" +
+		(!website && (params.has("native") || window.skiesTouch || window.skiesNative)
+			? '<span class="gameVersion">' + SKIES_VERSION + "</span>"
+			: "")
 	);
 }
 function menuPanel() {

@@ -31,6 +31,7 @@ export function deviceControls(params) {
 	// iPadOS can advertise a Mac and a fine pointer with a trackpad attached.
 	if (
 		window.skiesTouch ||
+		params.has("touch") ||
 		matchMedia("(pointer: coarse)").matches ||
 		(navigator.maxTouchPoints > 1 && navigator.platform === "MacIntel") ||
 		/iPad|iPhone|iPod/.test(navigator.userAgent)

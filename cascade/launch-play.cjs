@@ -76,6 +76,8 @@ const { pathToFileURL } = require("node:url");
 					);
 				}
 			};
+			if (touch && !process.env.PLAY_URL)
+				await page.addInitScript(() => { window.skiesTouch = true; });
 			await page.goto(
 				(process.env.PLAY_URL ||
 					pathToFileURL(__dirname + "/../site/play/index.html").href) +
@@ -83,12 +85,22 @@ const { pathToFileURL } = require("node:url");
 			);
 			await open();
 			const web = !!process.env.PLAY_URL;
+			const version = page.locator(".gameVersion");
+			assert.equal(await version.isVisible(), !web);
+			if (!web) {
+				assert.match(await version.innerText(), /^v[\d.]+ · Build \d+$/);
+				const box = await version.boundingBox();
+				const { width, height } = page.viewportSize();
+				assert.ok(box.x > width * .65 && box.x + box.width < width);
+				assert.ok(box.y > height * .85 && box.y + box.height < height);
+			}
 			assert.equal(await page.locator("nav button").count(), web ? 5 : 4);
 			assert.equal(await page.locator("header").isVisible(), false);
 			assert.equal(await saved(), null);
 			await snap("launch");
 			await fly();
 			await choose("settings");
+			assert.equal(await version.isVisible(), false);
 			assert.equal(await page.locator('[data-action="light"]').count(), 0);
 			await choose("return");
 			assert.equal(await saved(), null);

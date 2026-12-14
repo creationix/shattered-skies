@@ -14,6 +14,7 @@ const assert = require("node:assert/strict");
 		for (const [kind, query, tablet] of [
 			["Keyboard", "", false],
 			["Touch", "", true],
+			["Touch", "?native&touch", true],
 			["TV remote", "?tv&native", false],
 			["Gamepad", "?tv&native&pad", false],
 		]) {
