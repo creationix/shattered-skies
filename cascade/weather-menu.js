@@ -4,25 +4,25 @@ const cards = {
 		"Skyfire",
 		"#ff9b68",
 		"M27 4L12 19a8 8 0 1 0 11 1L30 9M19 4L4 19M8 8L3 13M16 21a3 3 0 1 0 .1 0",
-		"Strike a garrison from above. Up to two troops are lost. One always stays.",
+		"Strike a garrison from above. Up to four troops are lost. One always stays.",
 	],
 	quake: [
 		"Quake",
 		"#ffd170",
 		"M2 12L10 5L15 11M18 8L23 5L30 12M2 18H11L15 14L18 23L22 17H30M3 26H12M21 27H29",
-		"Shake an island and scatter up to two troops. The crossing repairs itself.",
+		"Break one bridge until rebuilt. Scatter up to two troops on the chosen bank.",
 	],
 	rain: [
 		"Spring rain",
 		"#8af4c8",
 		"M6 18a5 5 0 0 1 0-10a8 8 0 0 1 15-1a6 6 0 1 1 4 11H6M11 21L8 28M18 21L15 28M25 21L22 28",
-		"Bring three new troops to your last island. Keep both orders.",
+		"Bring four new troops to your last island. Keep all your orders.",
 	],
 	tailwind: [
 		"Tailwind",
 		"#8edfff",
 		"M2 12H21a4 4 0 1 0-4-4M1 17H26a3 3 0 1 0-3-3M5 22H17a3 3 0 1 1-3 3",
-		"Send two troops to another kingdom. Choose who gets the advantage.",
+		"Send three troops to another kingdom. Choose who gets the advantage.",
 	],
 	updraft: [
 		"Updraft",
@@ -43,8 +43,8 @@ export function forecast(kinds, pick, input, ghost) {
 		"<small>" +
 		(ghost
 			? "Fallen kingdom　/　One event this turn"
-			: "Last island　/　Before your two orders") +
-		"</small><h1>Choose the weather</h1>" +
+			: "Last island　/　Before your orders") +
+		"</small><h1>Choose once, then aim</h1>" +
 		kinds
 			.map((k) => {
 				const [name, tint, path, info] = cards[k];
@@ -67,7 +67,7 @@ export function forecast(kinds, pick, input, ghost) {
 			.join("") +
 		'<div class="forecastKeys">▲ ▼　Weather　　　 ' +
 		input.confirm +
-		(pick === "skip" ? "　Pass" : "　Choose target") +
+		(pick === "skip" ? "　Pass" : "　Lock in weather") +
 		"　　　 " +
 		input.cancel +
 		"　Menu</div>"

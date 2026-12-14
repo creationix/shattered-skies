@@ -1,14 +1,17 @@
+import { span } from "./encantis/town.js";
 import { eventScene, currentPath, updraft } from "./weather-fx.js";
 import { cultures, identity } from "./cultures.mjs";
-import { neutral } from "./routes.mjs";
+import { neutral, roundLimit } from "./routes.mjs";
 import { conflict } from "./plots.mjs";
 import { survey, develop, overlay } from "./town.js";
 import * as T from "./vendor/three.module.js";
 import { V, Batch } from "./mesh.js";
 import { terrain } from "./world.js";
 import { claim, colors } from "./territory.js";
-import { water, time, waterLighting } from "./water.js";
-import { sky, moods } from "./sky.js";
+import { water, time } from "./water.js";
+import { selectionGlints } from "./particles.js";
+import { bloom } from "./bloom.js";
+import { sky } from "./sky.js";
 import { flyover, skyline } from "./flyover.js";
 const atlasPitch = 1.42;
 // The overhead camera looks down the X axis. Match label positions even
@@ -63,6 +66,27 @@ export function surveyIsland(g, n, w = islandTerrain(g, n, true)) {
 			e.kind === "bridge" ? 0 : 1.7,
 		);
 		const spot = pair[e.a === n.id ? 0 : 1];
+		if (e.kind === "bridge" && w.mesh) {
+			// In island coordinates, clear only the strip from the landing
+			// out to the cliff. Keep the approach open even during repairs.
+			const axis = spot
+				.clone()
+				.sub(point(n))
+				.applyAxisAngle(V(0, 1, 0), n.angle);
+			axis.y = 0;
+			const reach = axis.length();
+			axis.normalize();
+			const clear = (p, r) => {
+				const x = p.x - n.x,
+					z = p.z - n.z;
+				return (
+					x * axis.x + z * axis.z > reach - r &&
+					Math.abs(z * axis.x - x * axis.z) < r
+				);
+			};
+			w.fringe = w.fringe.filter(({ p }) => !clear(p, 0.73));
+			for (const t of w.tiles) if (t.woods && clear(t, 0.95)) delete t.woods;
+		}
 		landings.push(
 			spot
 				.sub(point(n))
@@ -72,66 +96,25 @@ export function surveyIsland(g, n, w = islandTerrain(g, n, true)) {
 	}
 	survey(n, w, landings);
 }
-function bridge(batch, a, b) {
-	const [p, q, normal] = endpoints(a, b);
-	const len = p.distanceTo(q);
-	function at(t, y, z) {
-		return p
-			.clone()
-			.lerp(q, t)
-			.addScaledVector(normal, z)
-			.add(V(0, y - 0.32 * Math.sin(Math.PI * t), 0));
-	}
-	const steps = Math.ceil(len * 3);
-	for (let j = 0; j <= steps; j++) {
-		const t = j / steps;
-		batch.beam(
-			at(t, 0, -0.36),
-			at(t, 0, 0.36),
-			0.287,
-			j % 3 ? 0xbd844a : 0x966340,
-		);
-	}
-	const posts = Math.ceil(len / 1.3);
-	for (const s of [-0.32, 0.32])
-		for (let i = 0; i <= posts; i++) {
-			const t = i / posts;
-			batch.beam(at(t, -0.25, s), at(t, 0.51, s), 0.087, 0x57312b);
-			if (i)
-				batch.beam(
-					at((i - 1) / posts, 0.41, s),
-					at(t, 0.41, s),
-					0.054,
-					0xffc974,
-				);
+// Retain the surveyed plot and sample the bank under both posts. The
+// foundation sinks into the island instead of hanging above a low shore.
+export function banks(a, b, world) {
+	const pair = endpoints(a, b);
+	for (const [i, n] of [a, b].entries()) {
+		const p = pair[i];
+		const w = world[n.id];
+		let high = n.y + 0.05;
+		for (const side of [-0.35, 0, 0.35]) {
+			const v = p
+				.clone()
+				.addScaledVector(pair[2], side)
+				.sub(point(n))
+				.applyAxisAngle(V(0, 1, 0), n.angle);
+			high = Math.max(high, w.h(v.x, v.z));
 		}
-}
-function lift(batch, a, b) {
-	const [p, q, normal] = endpoints(a, b, 1.7);
-	for (const station of [p, q]) {
-		for (const side of [-0.45, 0.45]) {
-			const base = station.clone().addScaledVector(normal, side);
-			batch.beam(
-				base.clone().add(V(0, -1, 0)),
-				base.clone().add(V(0, 2.2, 0)),
-				0.19,
-				0x4a3a39,
-			);
-		}
-		batch.box(station.clone().add(V(0, 1.98, 0)), 1.3, 0.25, 1.35, 0xf4b94f);
-		batch.box(station, 0.95, 0.28, 1.26, 0x545c68);
+		p.y = high + 0.201;
 	}
-	for (const side of [-0.35, 0.35]) {
-		const delta = normal
-			.clone()
-			.multiplyScalar(side)
-			.add(V(0, 1.87, 0));
-		batch.beam(p.clone().add(delta), q.clone().add(delta), 0.092, 0x262032);
-	}
-	const mid = p.clone().lerp(q, 0.5);
-	batch.box(mid.clone().add(V(0, 1.15, 0)), 0.94, 1.14, 0.99, 0xffad32);
-	batch.box(mid.clone().add(V(0, 1.35, 0)), 0.98, 0.41, 1.03, 0x193849);
-	batch.box(mid.clone().add(V(0, 1.8, 0)), 1.08, 0.13, 1.13, 0xffe5af);
+	return pair;
 }
 function town(w, n, preview) {
 	if (w.decor) dispose(w.decor);
@@ -139,23 +122,30 @@ function town(w, n, preview) {
 	const b = new Batch();
 	develop(b, w, n, preview);
 	w.count = n.built.length;
-	for (const { out } of w.fringe) {
-		b.positions.push(...out.positions);
-		b.colors.push(...out.colors);
-	}
+	for (const { out } of w.fringe) b.append(out);
 	w.decor = b.mesh();
 	w.group.add(w.decor);
 }
 export function landscape(tv) {
 	const renderer = new T.WebGLRenderer({ antialias: !tv });
 	document.body.prepend(renderer.domElement);
+	const glints = selectionGlints(time);
+	const glow = new URLSearchParams(location.search).get("bloom");
+	const finish = tv || glow === "0" ? null : bloom(renderer, glow === "1");
 	const scene = new T.Scene(),
 		camera = new T.OrthographicCamera(-30, 30, 18, -18, 0.1, 200);
 	const drone = new T.PerspectiveCamera(54, 1, 0.08, 280);
 	const mist = new T.FogExp2(0xffce93, 0.025);
 	let flight = null;
 	function fly(seed) {
-		flight = flyover(g, world, endpoints, skyline(land), seed);
+		mapDetail(false);
+		flight = flyover(
+			g,
+			world,
+			(a, b, side) => (side ? endpoints(a, b, side) : banks(a, b, world)),
+			skyline(land),
+			seed,
+		);
 		scene.fog = mist;
 	}
 	function landCamera() {
@@ -168,31 +158,34 @@ export function landscape(tv) {
 	scene.add(bg, sun, fill);
 	sun.position.set(-30, 48, 22);
 	sun.castShadow = true;
-	Object.assign(sun.shadow.camera, {
-		left: -42,
-		right: 42,
-		top: 42,
-		bottom: -42,
-		near: 1,
-		far: 120,
+	// The sun changes color but never moves. Blur its depth distribution
+	// once after a geometry change, then sample it once per shaded pixel.
+	// The intermediate blur pass draws a screen quad and needs no depth.
+	const size = tv ? 1024 : 2048;
+	sun.shadow.mapSize.setScalar(size);
+	sun.shadow.camera.near = 1;
+	sun.shadow.mapPass = new T.WebGLRenderTarget(size, size, {
+		depthBuffer: false,
 	});
-	sun.shadow.mapSize.setScalar(tv ? 1024 : 2048);
-	sun.shadow.bias = -0.00035;
-	sun.shadow.normalBias = 0.036;
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = tv ? T.BasicShadowMap : T.PCFSoftShadowMap;
+	renderer.shadowMap.type = T.VSMShadowMap;
 	renderer.shadowMap.autoUpdate = false;
-	function lighting(m) {
-		const c = moods[m];
-		mist.color.set(c[2]);
-		bg.setMood(c);
-		waterLighting(m === 2);
-		sun.color.set(c[4]);
-		sun.intensity = m === 2 ? 2.15 : 2.52;
-		fill.color.set(c[5]);
-		fill.intensity = m === 2 ? 1.62 : 2.16;
+	// Each seat advances the clock once, even on a weather turn. Orders and
+	// time spent thinking have no effect. A new board restores its own sky.
+	let daylight;
+	function turnTime() {
+		if (g.done) return 1;
+		const turn = (g.round - 1) * g.players + g.player;
+		return turn / (roundLimit(g) * g.players - 1);
 	}
-	lighting(0);
+	function updateSky(elapsed) {
+		const target = turnTime();
+		if (target === daylight) return;
+		// Follow quick CPU handoffs without restarting a fade for each one.
+		daylight = target + (daylight - target) * Math.exp(-elapsed / 1600);
+		if (Math.abs(target - daylight) < 0.0001) daylight = target;
+		bg.setDaylight(daylight, sun, fill, mist);
+	}
 	let land,
 		world = [],
 		g,
@@ -221,32 +214,38 @@ export function landscape(tv) {
 	trail.renderOrder = 5;
 	scene.add(trail);
 	const matrix = new T.Matrix4();
-	let effect = null,
-		broken = null;
+	let effect = null;
 	function cast(choice) {
+		effect?.end();
 		const a = g.nodes[choice.id];
-		if (choice.kind === "quake") {
-			broken = g.edges.find(
-				(e) => e.kind === "bridge" && (e.a === a.id || e.b === a.id),
-			);
-			if (broken) roads();
-		}
+		const broken =
+			choice.kind === "quake" || choice.kind === "cut"
+				? g.edges[choice.edge]
+				: null;
 		effect = eventScene(
 			scene,
 			choice.kind,
 			a,
 			world[a.id].group,
-			broken ? endpoints(g.nodes[broken.a], g.nodes[broken.b]) : null,
+			broken ? banks(g.nodes[broken.a], g.nodes[broken.b], world) : null,
 		);
 	}
+	let linkState;
 	function roads() {
+		// Edge endpoints stay fixed for a world. Recoloring an island or
+		// placing a building leaves the bridge batches untouched.
+		const state = g.edges
+			.map((e) => (e.broken ? "x" : e.updraft ? "^" : "-"))
+			.join("");
+		if (links && state === linkState) return;
+		linkState = state;
 		if (links) dispose(links);
-		const batches = [new Batch(), new Batch(), new Batch(), new Batch()];
+		const batches = [new Batch(), new Batch(), new Batch()];
 		for (const e of g.edges) {
-			const b = batches[e.lift ? 3 : g.nodes[e.a].tier];
-			if (e.kind === "bridge" && e !== broken)
-				bridge(b, g.nodes[e.a], g.nodes[e.b]);
-			if (e.lift) lift(b, g.nodes[e.a], g.nodes[e.b]);
+			if (e.kind !== "bridge") continue;
+			const a = g.nodes[e.a];
+			const [p, q] = banks(a, g.nodes[e.b], world);
+			span(batches[a.tier], p, q, e.broken);
 		}
 		links = new T.Group();
 		for (const batch of batches) {
@@ -255,18 +254,39 @@ export function landscape(tv) {
 			links.add(m);
 		}
 		for (const e of g.edges)
-			if (e.updraft && !e.lift) {
+			if (e.updraft) {
 				const [top, base] = endpoints(g.nodes[e.a], g.nodes[e.b], 1.7);
 				links.add(updraft(base, top));
 			}
 		land.add(links);
 		renderer.shadowMap.needsUpdate = true;
 	}
+	let compact = false,
+		allowCompact = true;
+	function mapDetail(enabled) {
+		if (!tv || compact === enabled) return;
+		compact = enabled;
+		for (const w of world) {
+			for (const { geometry } of [w.mesh, w.decor]) {
+				const count = geometry.userData.mapCount;
+				if (count != null) geometry.setDrawRange(0, compact ? count : Infinity);
+			}
+		}
+		// A map layer change can have cached a reduced shadow caster set.
+		if (!compact) renderer.shadowMap.needsUpdate = true;
+	}
 	function load(state) {
+		compact = false;
 		effect?.end();
-		effect = broken = null;
+		effect = null;
+		glints(null);
 		if (land) dispose(land);
+		// Release the previous island batches before constructing a larger map.
+		world = [];
+		links = null;
 		g = state;
+		daylight = turnTime();
+		bg.setDaylight(daylight, sun, fill, mist);
 		const extent = Math.max(
 			42,
 			...g.nodes.map((n) => Math.hypot(n.x, n.z) + Math.max(n.rx, n.rz) + 2),
@@ -279,6 +299,15 @@ export function landscape(tv) {
 			far: extent + 95,
 		});
 		sun.shadow.camera.updateProjectionMatrix();
+		// Thin railings can fall between texels. Soften their shadows over at
+		// least five samples per axis so they fade instead of breaking into
+		// squares on the deck. Whole texel steps preserve packed depth.
+		const texel = (2 * extent) / size;
+		sun.shadow.radius = Math.max(2, Math.round(0.166 / texel));
+		sun.shadow.blurSamples = 2 * sun.shadow.radius + 1;
+		sun.shadow.normalBias = 0.2 * texel;
+		sun.shadow.bias =
+			(-0.52 * texel) / (sun.shadow.camera.far - sun.shadow.camera.near);
 		for (let i = 0; i < neutral; i++) colors[i] = cultures[identity(g, i)][2];
 		colors[neutral] = 0xb1b5a6;
 		land = new T.Group();
@@ -312,14 +341,15 @@ export function landscape(tv) {
 							},
 				);
 			}
-		links = null;
 		lastBand = -2;
 		roads();
 	}
 	function sync() {
+		mapDetail(false);
 		g.nodes.forEach((n) => {
-			if (n.owner !== world[n.id].owner || n.built.length !== world[n.id].count)
-				town(world[n.id], n);
+			const changed = n.built.length !== world[n.id].count;
+			if (changed || n.owner !== world[n.id].owner) town(world[n.id], n);
+			if (changed) renderer.shadowMap.needsUpdate = true;
 		});
 		roads();
 	}
@@ -449,10 +479,6 @@ export function landscape(tv) {
 				local(a, a.rx + 0.89, b.y - a.y + 0.9, waterZ),
 				q,
 			];
-		} else if (kind === "lift") {
-			const [top, base] = endpoints(a.y > b.y ? a : b, a.y > b.y ? b : a, 1.7);
-			path = [top.add(V(0, 2.55, 0)), base.add(V(0, 2.55, 0))];
-			if (a.y < b.y) path.reverse();
 		} else
 			path = [
 				p,
@@ -564,6 +590,11 @@ export function landscape(tv) {
 		);
 		zoom = next;
 	}
+	// The map and construction grid keep their axes aligned with the screen.
+	function drag(from, to, pan = false) {
+		if (pan || context !== "board") gesture(from, to);
+		else adjust(from.x - to.x, to.y - from.y, 0, 2 / innerHeight);
+	}
 	function adjust(u, v, z, dt) {
 		if (context === "board") {
 			yaw += u * dt * 2.45;
@@ -623,7 +654,9 @@ export function landscape(tv) {
 		center.copy(aim);
 	}
 	const target = V();
-	function render(t, labels, instant = false, indicator, rate = 1) {
+	function render(t, labels, instant = false, indicator, rate = 1, selected) {
+		glints(world[selected]);
+		updateSky(Math.max(0, t - last));
 		if (flight) {
 			const shot = flight.frame(t, rate);
 			drone.position.copy(shot.position);
@@ -631,8 +664,7 @@ export function landscape(tv) {
 			drone.updateMatrixWorld();
 			bg.follow(drone);
 			time.value = t * 0.001;
-			for (const w of world) w.animate?.(time.value);
-			renderer.render(scene, drone);
+			if (!finish?.(t, scene, drone)) renderer.render(scene, drone);
 			last = t;
 			return shot.leg;
 		}
@@ -652,6 +684,7 @@ export function landscape(tv) {
 			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
 		pitch += (slant + tilt - pitch) * k;
+		mapDetail(allowCompact && overview && pitch > 1.33 && distance > 29);
 		camera.top = distance;
 		camera.bottom = -distance;
 		camera.right = (distance * innerWidth) / innerHeight;
@@ -671,14 +704,7 @@ export function landscape(tv) {
 		camera.updateMatrixWorld();
 		bg.orient(angle, pitch, innerWidth / innerHeight);
 		time.value = t * 0.001;
-		if (effect && !effect.update(t)) {
-			effect = null;
-			if (broken) {
-				broken = null;
-				roads();
-			}
-		}
-		for (const w of world) w.animate?.(time.value);
+		if (effect && !effect.update(t)) effect = null;
 		if (caravan) {
 			caravan.units.children.forEach((chip, i) => {
 				const f = Math.min(1, Math.max(0, (t - caravan.t - i * 53) / 790));
@@ -720,8 +746,12 @@ export function landscape(tv) {
 			}
 		}
 		renderer.render(scene, camera);
+		finish?.(t);
 	}
 	return {
+		allowMapDetail: (enabled) => {
+			allowCompact = enabled;
+		},
 		fly,
 		landCamera,
 		showcase,
@@ -734,8 +764,8 @@ export function landscape(tv) {
 		travel,
 		render,
 		resize,
-		lighting,
 		adjust,
+		drag,
 		gesture,
 		islandAt,
 		centerOnIsland,

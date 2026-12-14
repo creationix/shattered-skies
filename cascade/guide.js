@@ -5,7 +5,7 @@ import {
 	remote as tvRemote,
 } from "./control-guide.js";
 import { donationCosts } from "./routes.mjs";
-import { plans } from "./plots.mjs";
+import { cells, plans } from "./plots.mjs";
 import { commands, orderList } from "./orders.js";
 const gold = "#ffda89",
 	ice = "#9be8ed",
@@ -55,7 +55,25 @@ const arrow = (x, y, w, c = gold) =>
 		line("0,0 " + w + ",0", c, 4) +
 			line(w - 12 + ",-9 " + w + ",0 " + (w - 12) + ",9", c, 4),
 	);
-function island(x, y, s, color) {
+function landmarkArt(kind, color) {
+	if (kind === "Foundry")
+		return `<path fill="#283950" d="M-48 6v-19h96V6Z"/>
+	<path fill="#ba6336" d="M-54 -64h71L4 -13h-42Z"/>
+	<path stroke="#3f2d39" stroke-width="7" fill="#ffb13b" d="M-55 -65h72q-34 -23 -72 0Z"/>
+	<ellipse cx="-19" cy="-62" rx="32" ry="7" fill="#fff397"/>
+	<circle cx="32" cy="-28" r="22" fill="#35475b" stroke="#ffbb46" stroke-width="13" stroke-dasharray="10 6"/>
+	<circle cx="32" cy="-28" r="15" fill="none" stroke="#ffbb46" stroke-width="9"/>`;
+	if (kind === "Farm")
+		return `<path fill="#f7d9a1" d="M-26 6l10 -73h32L26 6Z"/>
+	<path fill="${color}" d="M-25 -65L0 -97L25 -65Z"/>
+	<path fill="#593338" d="M-6 6v-16q6 -10 12 0V6Z"/>
+	<g transform="translate(0 -53) rotate(38)">${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a})" stroke="#6b3934" stroke-width="3" fill="#fff0ae" d="M0 0v-45h14l-6 33h-8"/>`).join("")}</g>`;
+	return `<path fill="#e1bd8a" d="M-34 6v-40h13v-33h38v35h17V6Z"/>
+ <path fill="#ad805e" d="M17 -32h17V6H17Z"/>
+ <path fill="${color}" d="M-30 -65l28 -33l27 33ZM-43 -33l17 -23l18 23ZM7 -31l20 -22l17 22ZM-1 -95v-27l31 7l-29 8v12Z"/>
+ <path fill="#342c42" d="M-8 6v-13q8 -15 16 0V6ZM-12 -48v-11h6v11ZM3 -48v-11h6v11Z"/>`;
+}
+function island(x, y, s, color, kind) {
 	return at(
 		x,
 		y,
@@ -65,10 +83,7 @@ function island(x, y, s, color) {
  <path fill="#746775" d="M-74 44L-53 15L-44 51ZM0 21L23 80L33 17Z"/>
  <path fill="#8ab965" stroke="${color}" stroke-width="6" d="M-94 0L-68 -18L-8 -27L56 -18L96 0L46 21L-38 22Z"/>
  <path fill="#23685c" d="M-68 0l13 -38l14 38ZM43 0l12 -32l12 32Z"/>
- <path fill="#e1bd8a" d="M-34 6v-40h13v-33h38v35h17V6Z"/>
- <path fill="#ad805e" d="M17 -32h17V6H17Z"/>
- <path fill="${color}" d="M-30 -65l28 -33l27 33ZM-43 -33l17 -23l18 23ZM7 -31l20 -22l17 22ZM-1 -95v-27l31 7l-29 8v12Z"/>
- <path fill="#342c42" d="M-8 6v-13q8 -15 16 0V6ZM-12 -48v-11h6v11ZM3 -48v-11h6v11Z"/>`,
+ ${landmarkArt(kind, color)}`,
 	);
 }
 function art() {
@@ -254,40 +269,42 @@ function crossing() {
 			line("317,164 322,238", ice, 4) +
 			line("310,227 322,238 332,225", ice, 4) +
 			text(265, 165, "Falls", ice) +
-			line("90,120 397,258", "#e1b587", 4) +
-			at(
-				220,
-				178,
-				1,
-				'<rect x="-23" y="0" width="46" height="39" rx="8" fill="#ffb94f"/><rect x="-18" y="7" width="36" height="15" rx="3" fill="#335076"/>',
-			) +
-			text(175, 262, "Lift · 3 ore") +
-			text(175, 289, "Both ways", ice),
+			'<g fill="none" stroke="#72efeb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M375 275 C270 276 257 205 162 200 S128 158 95 148 M111 144 L95 148 L101 164"/><path d="M350 282 Q298 282 265 246 M213 202 Q185 187 144 189" stroke-width="2.5"/></g>' +
+			text(145, 258, "Updraft", ice) +
+			text(145, 288, "Uphill only", ice),
 	);
 }
 function shapes() {
 	return svg(
 		Object.entries(plans)
 			.map(([name, p], i) => {
-				const x0 = Math.min(...p.tiles.map((c) => c[0])),
-					y0 = Math.min(...p.tiles.map((c) => c[1]));
+				// Turn the rig sideways. The Clock needs all three rows.
+				const tiles = cells({
+					kind: name,
+					x: 0,
+					z: 0,
+					turn: name === "Factory" ? 1 : 0,
+				});
+				const x0 = Math.min(...tiles.map((c) => c[0])),
+					y0 = Math.min(...tiles.map((c) => c[1]));
 				return at(
 					10,
-					1 + 56 * i,
+					1 + 48 * i,
 					1,
-					p.tiles
+					tiles
 						.map(
 							([x, y]) =>
 								'<rect x="' +
-								(x - x0) * 19 +
+								(x - x0) * 15 +
 								'" y="' +
-								(y - y0) * 19 +
-								'" width="17" height="17" rx="3" fill="#7be2bb"/>',
+								(y - y0) * 15 +
+								(name === "Clock" ? 0 : 8) +
+								'" width="13" height="13" rx="2" fill="#7be2bb"/>',
 						)
 						.join("") +
-						text(128, 32, name, "#fff2db", 19) +
-						text(235, 32, p.cost + " ore", gold, 20) +
-						text(391, 32, p.benefit, ice, 20),
+						text(119, 30, p.name, "#fff2db", 18) +
+						text(235, 30, p.cost + " ore", gold, 20) +
+						text(391, 30, p.benefit, ice, 20),
 				);
 			})
 			.join(""),
@@ -297,15 +314,15 @@ function points() {
 	return svg(
 		[
 			["Foundry", 3],
-			["Keep", 2],
+			["Capital", 2],
 			["Farm", 1],
 		]
 			.map(([name, value], i) => {
 				const x = 92 + i * 168;
 				return (
-					island(x, 152, 0.78, red) +
+					island(x, 152, 0.78, red, name) +
 					text(x, 267, name, "#fff2db") +
-					badge(x, 149, value, gold, 23)
+					badge(x, 202, value, gold, 21)
 				);
 			})
 			.join("") + text(260, 319, "3 + 2 + 1 = 6 points"),
@@ -327,16 +344,16 @@ const lessons = new Map([
 		[
 			keyboardDiagram,
 			[
-				"Arrow keys · Orders and routes",
-				"Use ↑ and ↓ to choose an order. Use ← and → to pick a route or change the troop count.",
+				"Mouse or trackpad",
+				"Drag to orbit. Scroll or pinch to zoom. Shift-drag to pan. Press 0 to reset. Click an island to select or inspect it.",
 			],
 			[
 				"Enter · Select     Esc · Back",
-				"Press Enter to review and again to confirm. Esc cancels or opens the menu. You can also click the buttons.",
+				"Use ↑ ↓ for orders and ← → for routes or troop counts. Press Enter to review and again to confirm. Esc cancels.",
 			],
 			[
 				"M · Map     B · Build     R · Rotate",
-				"Press M to open the map. Use the arrows to choose an island and Enter to go there. Press B for plans and R to rotate a building.",
+				"Press M for the map, B for plans and R to rotate a building. Drag to pan the map or building grid.",
 			],
 		],
 	],
@@ -405,13 +422,13 @@ export function guide(page, input, atTitle, limit) {
 			art,
 			[
 				"The old engines still turn",
-				"When the earth broke apart, the great engines lifted whole cities into the sky. The rivers kept flowing. Now the engines are running low on ore.",
+				"When the earth shattered, great engines lifted whole cities into the sky. Now their gears are wearing out. Only the old foundries can cast replacements.",
 			],
 			[
 				limit
 					? limit + " rounds until the last bell"
 					: "The race to the last bell",
-				"Each of you rules a sky kingdom. Take the mines, raise keeps and race for the foundries. When the last bell rings, the kingdom with the most points takes the crown.",
+				"You rule a sky kingdom. Drill for ore, feed your garrisons and win the backing of the guilds. When the last bell rings, the kingdom with the most points takes the crown.",
 			],
 		],
 		lessons.get(input),
@@ -424,7 +441,7 @@ export function guide(page, input, atTitle, limit) {
 				orderList(
 					"recruit",
 					commands
-						.filter(([type]) => type !== "revive")
+						.filter(([type]) => !["revive", "cut"].includes(type))
 						.map(([type]) => ({ type })),
 					3,
 					8,
@@ -476,16 +493,15 @@ export function guide(page, input, atTitle, limit) {
 			crossing,
 			[
 				"Bridges go both ways",
-				"Cross to attack or reinforce. Starting keeps are safe for the first two rounds.",
+				"Break a bridge for 2 ore or rebuild from either bank for 1. Each costs one order. Rival capitals start disconnected and safe for two rounds.",
 			],
 			[
 				"Waterfalls go down only",
 				"You can ride a waterfall to a lower island. Leave enough troops above to hold the high ground.",
 			],
 			[
-				"A lift opens both directions",
-				"Spend three ore for a two-way lift. Weather creates updrafts that only carry you uphill. " +
-					"Select Build lift and use left and right to pick the route.",
+				"Ride the wind back up",
+				"Watch for a rising spiral at a pass or waterfall. Weather opens a permanent uphill route. Anyone can use it with Send troops.",
 			],
 		],
 		[
@@ -513,19 +529,19 @@ export function guide(page, input, atTitle, limit) {
 					" to build for one order.",
 			],
 			[
-				"Invest or score",
-				"Armories add four defense. A watchtower adds one on a single square. Keeps and depots score immediately.",
+				"The Grand Clock",
+				"Hold a Clock at the start of your turn to get three orders. Capture one to take the bonus. Multiple Clocks still give just one extra order.",
 			],
 		],
 		[
 			points,
 			[
 				"Hold valuable land",
-				"Foundries score three points and produce no ore. Starting keeps score two points and other islands one.",
+				"Foundries cast engine parts and score 3 points. Capitals score 2. All other islands score 1. Capture a building to claim its benefits.",
 			],
 			[
 				"Grow your supply",
-				"From round two, gain one ore plus one per Mine and built Factory. Open the island map for the breakdown. Farms and keeps grow troops.",
+				"From round two, collect 1 ore plus 1 per Mine or Ore Rig. Each Farm and Capital adds 1 local troop. A built Keep only scores points.",
 			],
 			[
 				"Count the flags",
@@ -548,17 +564,17 @@ export function guide(page, input, atTitle, limit) {
 				),
 			[
 				"Lost your last island?",
-				"In free-for-all with 3–10 players, pick weather first. Press " +
+				"In free-for-all with 3–10 players, press " +
 					confirm +
-					" to lock it in. Move to a marked island, review, then cast.",
+					" to lock in weather, then aim. If nobody gets a weather turn, a random event comes between rounds.",
 			],
 			[
 				"A way out",
-				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before both orders.",
+				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before your orders.",
 			],
 			[
 				"Bring someone back",
-				"Keep at least one island. Choose Revive on another. The recipient can decline or return on their next turn. Each player can return once.",
+				"Keep at least one island. Choose Revive on another. The island changes hands immediately. Each player can return once.",
 			],
 		],
 	];

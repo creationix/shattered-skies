@@ -49,7 +49,7 @@ const { pathToFileURL } = require("node:url");
 			const { g } = inspectMatch();
 			g.orders = 1;
 			g.chance = true;
-			g.rollState = 6;
+			g.rollState = 1816; // 99.98% roll defeats even the new 7-to-1 opening.
 			g.captains = ["raider", null, null, null];
 			g.ore[0] = 0;
 			tvAction("recenter", true);
@@ -191,7 +191,6 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(s.g.captains[9], "adaptive");
 		assert.equal(new Set(s.g.palette).size, 10);
 		assert.equal(await page.locator("#scores span").count(), 10);
-		const tune = await page.locator(".tune").innerText();
 		const picker = page.locator("#orders");
 		const rect = await picker.boundingBox();
 		assert.ok(
@@ -216,7 +215,7 @@ const { pathToFileURL } = require("node:url");
 		await pad("map");
 		assert.match(
 			await page.locator("#order").innerText(),
-			/1 base · 0 mines · 0 factories/i,
+			/1 base · 0 mines · 0 rigs/i,
 		);
 		await snap("ten-map");
 		await pad("back");
@@ -295,12 +294,10 @@ const { pathToFileURL } = require("node:url");
 		await saves({ version: 3, g: s.g, id: s.id, index: 0, mood: 0 });
 		assert.equal(await page.locator("#scores span").count(), 10);
 		assert.match(await page.locator("#stock").innerText(), /FORGE/i);
-		assert.equal(await page.locator(".tune").innerText(), tune);
 		const long = structuredClone(s);
 		long.g.round = 11;
 		await saves({ version: 3, g: long.g, id: long.id, index: 0, mood: 0 });
 		assert.match(await page.locator("#title").innerText(), /11 \/ 24/);
-		assert.ok((await page.locator(".tune").innerText()).length > 3);
 		await snap("round-eleven");
 		await pad("back", "up", "tour", "down", "tour");
 		assert.match(await page.locator("#title").innerText(), /1 \/ 24/);
@@ -308,16 +305,8 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(await page.locator("#scores span").count(), 6);
 		const migrated = async () =>
 			page.evaluate(() => {
-				for (const k of [
-					"back",
-					"down",
-					"down",
-					"down",
-					"down",
-					"tour",
-					"down",
-					"tour",
-				])
+				// Toggle combat to write the restored game in the current format.
+				for (const k of ["back", "up", "up", "tour", "tour"])
 					tvAction(k, false);
 				return JSON.parse(localStorage.getItem("cascades-match-v1"));
 			});

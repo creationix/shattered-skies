@@ -1,3 +1,4 @@
+import { mapBenchmark } from "./map-benchmark.js";
 import {
 	deviceControls,
 	keyboard,
@@ -6,6 +7,7 @@ import {
 	touchscreen,
 } from "./control-guide.js";
 import { browserPads } from "./browser-pad.js";
+import { installMouse } from "./mouse.js";
 import { installTouch } from "./ipad/touch.js";
 import { forecast, weatherName } from "./weather-menu.js";
 import {
@@ -17,13 +19,18 @@ import {
 	rosterPanel,
 	rosterKey,
 } from "./lobby.mjs";
-import { kingdom, identity } from "./cultures.mjs";
+import { kingdom } from "./cultures.mjs";
 import { neutral, maxPlayers, islandCount, roundLimit } from "./routes.mjs";
 let draftLobby,
 	draftRoster,
 	pausedHandoff = null;
-import { stormChoices, resolveStorm } from "./storms.mjs";
-import { value } from "./routes.mjs";
+import {
+	stormChoices,
+	resolveStorm,
+	commitWeather,
+	weatherDelta,
+} from "./storms.mjs";
+import { value, bridgeCosts } from "./routes.mjs";
 import { upset } from "./tales.mjs";
 import { percent } from "./routes.mjs";
 import { captains, decide } from "./captain.mjs";
@@ -37,7 +44,19 @@ import {
 	fixed,
 	dissolve,
 } from "./routes.mjs";
-import { setting, toggle, unlock, sound, theme } from "./music.js";
+import {
+	effectsSetting,
+	toggleEffects,
+	unlock,
+	sound,
+	ambienceSetting,
+	toggleAmbience,
+	anthemSetting,
+	toggleAnthem,
+	playAnthem,
+	stopAnthem,
+	soundscape,
+} from "./effects.js";
 import { chapters, guide } from "./guide.js";
 import { orderPicker, navigate } from "./orders.js";
 import { aimOrder, controls, stepper, spatial } from "./sticks.mjs";
@@ -46,9 +65,9 @@ import {
 	fit,
 	conflict,
 	structures,
+	holdsClock,
 	plans,
 	armorBonus,
-	total,
 	strength,
 } from "./plots.mjs";
 import {
@@ -59,7 +78,8 @@ import {
 	points,
 	choices,
 	preview,
-	bonus,
+	landmarkName,
+	islandYield,
 	issue,
 	finishOrder,
 	winners,
@@ -75,7 +95,6 @@ let g = generateMap(724),
 	id = 3,
 	index = 0,
 	wide = false,
-	mood = 0,
 	band = -1;
 const saveKey = "cascades-match-v1";
 const persist = !params.has("test");
@@ -113,8 +132,7 @@ function restore() {
 			}
 			for (const n of g.nodes) n.angle ??= 0;
 			id = data.id;
-			index = data.index;
-			mood = data.mood ?? 0;
+			index = data.index ?? 0;
 			hasSave = true;
 		}
 	} catch {}
@@ -129,7 +147,6 @@ function save() {
 					g,
 					id,
 					index,
-					mood,
 					resultPad: g.lastOrder ? input.pad : undefined,
 					handoff:
 						(mode === "pass" || pausedHandoff) && !cpu(g)
@@ -145,14 +162,9 @@ function save() {
 		} catch {}
 }
 if (!demo) restore();
-try {
-	const light = localStorage.getItem("sky-lighting");
-	if (light !== null && ["0", "1", "2"].includes(light)) mood = Number(light);
-} catch {}
 g.secondChances = !demo;
 const view = landscape(tv);
 view.load(g);
-view.lighting(mood);
 const source = () => g.nodes[id],
 	actions = () => {
 		const list = choices(g, id);
@@ -213,7 +225,7 @@ const cell = (title, text) =>
 	"<div><small>" + title + "</small><b>" + text + "</b></div>";
 function incomeCell(lands) {
 	if (!lands.length) return "";
-	const { base, mines, factories, income } = oreIncome(lands);
+	const { base, mines, rigs, income } = oreIncome(lands);
 	return cell(
 		"+" + income + " ore per turn",
 		base +
@@ -221,21 +233,14 @@ function incomeCell(lands) {
 			mines +
 			(mines === 1 ? " mine" : " mines") +
 			" · " +
-			factories +
-			(factories === 1 ? " factory" : " factories"),
-	);
-}
-function islandYield(n) {
-	const factories = total(n, "Factory");
-	return (
-		(factories && n.kind === "Foundry" ? "3 points" : bonus[n.kind]) +
-		(factories ? " · +" + factories + " factory ore" : "")
+			rigs +
+			(rigs === 1 ? " rig" : " rigs"),
 	);
 }
 const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
-const kind = (n) => bands[n.tier] + " · " + n.kind;
+const kind = (n) => bands[n.tier] + " · " + landmarkName(n);
 let menuPage = "main";
 function menu() {
 	if (menuPage === "settings")
@@ -243,9 +248,9 @@ function menu() {
 			...(atTitle
 				? []
 				: [["combat", "Combat", g.chance ? "High Chance" : "Predictable"]]),
-			["light", "Lighting", ["Sunrise", "Lagoon", "Dusk"][mood]],
-			["music", "Music", setting("music")],
-			["effects", "Sound effects", setting("effects")],
+			["effects", "Sound effects", effectsSetting()],
+			["ambience", "Island ambience", ambienceSetting()],
+			["anthem", "Victory music", anthemSetting()],
 			...(!atTitle && fixed(g) && !g.done
 				? [["split", "Switch to free-for-all"]]
 				: []),
@@ -256,6 +261,7 @@ function menu() {
 			...(hasSave ? [["continue", g.done ? "Final score" : "Continue"]] : []),
 			["new", "New match"],
 			["help", "Story &amp; how to play"],
+			["fly", "Fly the Isles"],
 			["settings", "Settings"],
 		];
 	if (menuPage === "restart")
@@ -377,6 +383,9 @@ function menuKey(k, step, arrow) {
 	}
 	if (k !== "tour" && !adjust) return;
 	switch (action) {
+		case "fly":
+			takeOff();
+			return true;
 		case "continue":
 			mode = savedMode();
 			wide = g.done;
@@ -411,17 +420,14 @@ function menuKey(k, step, arrow) {
 			g.rollState ??= randomBattleSeed();
 			save();
 			break;
-		case "light":
-			mood = wrap(mood + step, 3);
-			view.lighting(mood);
-			try {
-				localStorage.setItem("sky-lighting", String(mood));
-			} catch {}
-			save();
+		case "ambience":
+			toggleAmbience();
 			break;
-		case "music":
+		case "anthem":
+			toggleAnthem();
+			break;
 		case "effects":
-			toggle(action);
+			toggleEffects();
 			break;
 		case "split":
 			dissolve(g);
@@ -477,11 +483,11 @@ function dismiss(event) {
 	$("battle").hidden = true;
 	drawUI();
 }
-function announce(r, a, b) {
+function announce(r, a, b, route) {
 	if (r.chance === undefined) return;
 	const attacker = kingdom(g, a.owner),
 		defender = kingdom(g, b.owner) || "the island guard";
-	const story = upset(g, r, attacker, defender, b.name);
+	const story = upset(g, r, attacker, defender, b.name, route);
 	if (g.lastOrder && !story) return;
 	// Fast-forward applies only to CPUs. Do not suppress a human's last attack.
 	surprise = fast && cpu(g, a.owner) ? null : story;
@@ -588,14 +594,18 @@ function footprint(p) {
 		"</span>"
 	);
 }
+function duplicateClock(p) {
+	return p.kind === "Clock" && holdsClock(owned(g));
+}
 function buildPanel(a) {
 	const p = placement,
 		spec = plans[p.kind],
 		issue = conflict(a, p),
 		price = g.ore[g.player] < spec.cost,
 		select = mode === "catalog";
-	const status =
-		select && issue
+	const status = duplicateClock(p)
+		? "Already hold a Clock"
+		: select && issue
 			? fit(a, "Watchtower")
 				? "No fit · Try Watchtower"
 				: "Island full"
@@ -608,7 +618,7 @@ function buildPanel(a) {
 				" · " +
 				spec.tiles.length +
 				(spec.tiles.length === 1 ? " tile" : " tiles"),
-			(select ? "◀ " : "") + p.kind + (select ? " ▶" : ""),
+			(select ? "◀ " : "") + spec.name + (select ? " ▶" : ""),
 		) +
 		cell(spec.cost + " ore · 1 order", spec.benefit) +
 		cell(
@@ -637,7 +647,9 @@ function buildPanel(a) {
 		? [
 				["left", "◀"],
 				["right", "Plan ▶"],
-				...(issue ? [] : [["tour", input.confirm + "  Position"]]),
+				...(issue || duplicateClock(p)
+					? []
+					: [["tour", input.confirm + "  Position"]]),
 				["back", input.cancel + "  Cancel"],
 			]
 		: [
@@ -736,7 +748,11 @@ function prepareCPU() {
 				move ? 1250 : fast ? 75 : 450,
 			);
 		},
-		fast ? 100 : g.orders === 2 && !g.donations ? 2100 : 900,
+		fast
+			? 100
+			: g.orders === (holdsClock(owned(g)) ? 3 : 2) && !g.donations
+				? 2100
+				: 900,
 	);
 }
 function cpuCaption(a, b) {
@@ -757,9 +773,17 @@ function cpuCaption(a, b) {
 		return (
 			"Give " + o.cost + " ore to " + kingdom(g, o.recipient) + " · +1 order"
 		);
-	if (o.type === "lift") return "Open lift to " + b.name;
+	if (o.type === "cut") return "Break bridge to " + b.name;
+	if (o.type === "repair") return "Build bridge to " + b.name;
+
 	if (o.type === "build")
-		return "Build " + o.plan.kind + " · " + plans[o.plan.kind].cost + " ore";
+		return (
+			"Build " +
+			plans[o.plan.kind].name +
+			" · " +
+			plans[o.plan.kind].cost +
+			" ore"
+		);
 	if (o.type === "recruit") return "Recruit 3 troops · 2 ore";
 	return "End turn";
 }
@@ -773,7 +797,7 @@ function prepareStorm() {
 	weatherList = stormChoices(g);
 	if (!weatherList.length) return false;
 	mode = "storm";
-	weatherStage = cpu(g) ? "review" : "choose";
+	weatherStage = cpu(g) ? "review" : g.weatherLock ? "target" : "choose";
 	weatherIndex = 0;
 	if (cpu(g)) {
 		const state = g,
@@ -791,8 +815,7 @@ function prepareStorm() {
 function castStorm() {
 	const p = g.player,
 		choice = weatherChoice(),
-		a = g.nodes[choice.id],
-		b = g.nodes[choice.to];
+		a = g.nodes[choice.id];
 	const quick = fast && cpu(g);
 	report =
 		kingdom(g, p) +
@@ -800,7 +823,7 @@ function castStorm() {
 		weatherName(choice.kind) +
 		(choice.kind === "skip" ? "" : " at " + a.name);
 	resolveStorm(g, choice, { pauseAfterOrder: true });
-	if (choice.kind === "updraft") view.sync();
+	if (choice.kind === "updraft" || choice.kind === "quake") view.sync();
 	if (g.lastOrder) {
 		g.lastOrder.report = report;
 		mode = "result";
@@ -819,13 +842,24 @@ function castStorm() {
 		drawUI();
 		return;
 	}
+	animateWeather(choice);
+}
+function animateWeather(choice, natural = false) {
+	const a = g.nodes[choice.id],
+		b = g.nodes[choice.to];
 	const next = mode;
 	mode = "casting";
 	$("keys").hidden = $("orders").hidden = true;
-	$("order").innerHTML = cell(
-		weatherName(choice.kind),
-		b ? a.name + " ↑ " + b.name : garrison(a),
-	);
+	const route = b
+		? a.name + (choice.kind === "quake" ? " × " : " ↑ ") + b.name
+		: a.name;
+	$("order").innerHTML = natural
+		? cell("Wild weather · Round " + choice.round, weatherName(choice.kind)) +
+			cell(kingdom(g, a.owner) || "Neutral", route) +
+			(choice.kind === "updraft"
+				? cell("New route", "Uphill only")
+				: cell("Troops at " + a.name, choice.before + " → " + choice.after))
+		: cell(weatherName(choice.kind), b ? route : garrison(a));
 	$("labels").innerHTML = "";
 	view.cast(choice);
 	sound(choice.kind);
@@ -868,17 +902,16 @@ function drawStorm() {
 		view.focus(n, null, null, true, false);
 		return;
 	}
-	const change = {
-		rain: 3,
-		squall: -Math.min(2, n.units - 1),
-		quake: -Math.min(2, n.units - 1),
-		tailwind: 2,
-	}[choice.kind];
-	const result = b
-		? "Wind ↑ " + b.name
-		: skip
-			? "No weather"
-			: n.units + " → " + (n.units + change) + " troops";
+	const change = weatherDelta(choice.kind, n);
+	const outcome = n.units + " → " + (n.units + change);
+	const result =
+		choice.kind === "quake"
+			? outcome + " · Cut to " + b.name
+			: b
+				? "Wind ↑ " + b.name
+				: skip
+					? "No weather"
+					: outcome + " troops";
 	const target = cell(
 		(kingdom(g, n.owner) || "Neutral") + " · " + n.name,
 		result,
@@ -894,6 +927,13 @@ function drawStorm() {
 		: keys(
 				review
 					? [
+							...(choice.kind === "quake" &&
+							targets.filter((c) => c.id === choice.id).length > 1
+								? [
+										["left", "◀"],
+										["right", "Bridge ▶"],
+									]
+								: []),
 							["tour", confirm + "  Cast " + weatherName(choice.kind)],
 							["back", back + "  Change target"],
 						]
@@ -906,14 +946,14 @@ function drawStorm() {
 									]
 								: [["capture", input.map + "  Next"]]),
 							["tour", confirm + "  Review"],
-							["back", back + "  Weather"],
+							["back", back + "  Menu"],
 						],
 			);
 	if (review) {
 		$("labels").innerHTML =
 			token(n, "dest", n.name) + (b ? token(b, "source", b.name) : "");
 		view.cameraMode("auto");
-		view.focus(n, b, b ? "updraft" : null, false, false);
+		view.focus(n, b, b ? choice.kind : null, false, false);
 	} else {
 		const allowed = new Set(targets.map((o) => o.id));
 		$("labels").innerHTML = skip
@@ -946,14 +986,19 @@ function stormKey(k) {
 		kinds = [...new Set(weatherList.map((o) => o.kind))];
 	if (k === "back" || k === "menu") {
 		if (weatherStage === "review") weatherStage = "target";
-		else if (weatherStage === "target") weatherStage = "choose";
 		else {
 			openMenu();
 		}
 	} else if (k === "tour") {
 		if (weatherStage === "review" || current.kind === "skip")
 			return castStorm();
-		weatherStage = weatherStage === "choose" ? "target" : "review";
+		if (weatherStage === "choose") {
+			commitWeather(g, current.kind);
+			weatherList = stormTargets();
+			weatherIndex = 0;
+			weatherStage = "target";
+			save();
+		} else weatherStage = "review";
 	} else if (
 		weatherStage === "choose" &&
 		["up", "down", "left", "right"].includes(k)
@@ -966,6 +1011,17 @@ function stormKey(k) {
 				)
 			];
 		weatherIndex = weatherList.findIndex((o) => o.kind === kind);
+	} else if (
+		weatherStage === "review" &&
+		current.kind === "quake" &&
+		["left", "right"].includes(k)
+	) {
+		const spans = stormTargets().filter((c) => c.id === current.id);
+		weatherIndex = weatherList.indexOf(
+			spans[
+				wrap(spans.indexOf(current) + (k === "left" ? -1 : 1), spans.length)
+			],
+		);
 	} else if (weatherStage === "target") {
 		return steerStorm(
 			k === "capture" || k === "map" ? "rb" : k,
@@ -1005,12 +1061,20 @@ function resultSummary(r, a, b) {
 			);
 		case "build":
 			return (
-				cell(r.kind + " built", a.name) + cell("Benefit", plans[r.kind].benefit)
+				cell(plans[r.kind].name + " built", a.name) +
+				cell("Benefit", plans[r.kind].benefit)
 			);
-		case "lift":
+		case "cut":
+		case "repair":
 			return (
-				cell("Lift opened", a.name + " ↔ " + b.name) +
-				cell("Two-way route", "Open to everyone")
+				cell(
+					r.type === "cut" ? "Bridge broken" : "Bridge built",
+					a.name + (r.type === "cut" ? " × " : " ↔ ") + b.name,
+				) +
+				cell(
+					"Crossing",
+					r.type === "cut" ? "Closed both ways" : "Open both ways",
+				)
 			);
 		case "revive":
 			return (
@@ -1020,7 +1084,11 @@ function resultSummary(r, a, b) {
 		case "weather":
 			return (
 				cell(weatherName(r.kind), a.name) +
-				(b ? cell("Uphill route", "To " + b.name) : cell("Garrison", change(a)))
+				(r.kind === "quake"
+					? cell("Bridge to " + b.name + " broken", change(a))
+					: b
+						? cell("Uphill route", "To " + b.name)
+						: cell("Garrison", change(a)))
 			);
 	}
 }
@@ -1028,7 +1096,8 @@ function showOrderResult(snap) {
 	const r = g.lastOrder,
 		a = g.nodes[r.from],
 		b = g.nodes[r.to];
-	const pair = r.type === "lift" || (r.type === "weather" && b);
+	const pair =
+		["cut", "repair"].includes(r.type) || (r.type === "weather" && b);
 	const target = pair ? a : (b ?? a);
 	$("orders").hidden = $("indicator").hidden = $("modal").hidden = true;
 	$("labels").innerHTML =
@@ -1076,13 +1145,20 @@ function flightHints() {
 		["left", "◀"],
 		["right", speeds[speed] + "× speed ▶"],
 		["tour", input.confirm + (showRoute ? "  Hide names" : "  Show names")],
-		["back", input.cancel + "  Final score"],
+		["back", input.cancel + (atTitle ? "  Main menu" : "  Final score")],
 	]);
 	$("flight").classList.add("hints");
 	clearTimeout(hintTimer);
 	hintTimer = setTimeout(() => $("flight").classList.remove("hints"), 5200);
 }
 function takeOff() {
+	// A tour from the title borrows the scene already on screen. Keeping
+	// atTitle set prevents the tour from writing or advancing a saved game.
+	if (atTitle) {
+		document.body.classList.remove("launch", "front");
+		$("modal").classList.remove("front");
+		$("modal").hidden = true;
+	}
 	resetAxes();
 	speed = 1;
 	lastLeg = null;
@@ -1093,6 +1169,7 @@ function takeOff() {
 			: randomBattleSeed(),
 	);
 	mode = "flight";
+	if (!atTitle && g.done) playAnthem();
 	document.body.classList.add("flying");
 	$("flight").className = "";
 	flightHints();
@@ -1101,8 +1178,10 @@ function flightKey(k) {
 	if (k === "back" || k === "menu") {
 		clearTimeout(hintTimer);
 		resetAxes();
+		stopAnthem();
+		soundscape(null);
 		view.landCamera();
-		mode = "done";
+		mode = atTitle ? "menu" : "done";
 		document.body.classList.remove("flying");
 		drawUI(true);
 		return true;
@@ -1122,15 +1201,10 @@ function flightKey(k) {
 function routeTitle(leg) {
 	if (lastLeg === leg) return;
 	lastLeg = leg;
+	soundscape(leg.e.kind);
 	const { a, b, e } = leg;
 	const crossing =
-		e.kind === "falls"
-			? "Waterfall"
-			: e.lift
-				? "Lift"
-				: e.updraft
-					? "Updraft"
-					: "Bridge";
+		e.kind === "falls" ? "Waterfall" : e.updraft ? "Updraft" : "Bridge";
 	$("flightRoute").innerHTML =
 		"<small>" +
 		bands[a.tier] +
@@ -1193,13 +1267,33 @@ function drawUI(snap = false) {
 		drawModal();
 		return;
 	}
-	const song = theme(identity(g, g.player), g.musicSeed ?? g.seed, g.round);
 	if (surprise) {
 		$("keys").hidden = $("orders").hidden = $("order").hidden = true;
 		$("scores").innerHTML = scoreboard();
 		return;
 	}
 	$("order").hidden = false;
+	// The engine has already applied the event. Consume the animation before
+	// playing it so a reload resumes the same handoff, without another draw.
+	if (!demo && g.wildWeather && (mode === "pass" || mode === "select")) {
+		const event = g.wildWeather;
+		delete g.wildWeather;
+		const a = g.nodes[event.id],
+			b = g.nodes[event.to];
+		if (b) view.sync();
+		save();
+		if (!fast) {
+			resetAxes();
+			$("modal").hidden = $("indicator").hidden = $("battle").hidden = true;
+			$("stock").hidden = $("title").hidden = true;
+			$("scores").innerHTML = scoreboard();
+			view.filter(-1);
+			view.cameraMode("auto");
+			view.focus(a, b, null, false, snap);
+			return animateWeather(event, true);
+		}
+	}
+	$("stock").hidden = $("title").hidden = false;
 	if (!demo && !g.done && (mode === "select" || (cpu(g) && mode === "pass"))) {
 		if (!prepareStorm() && cpu(g)) prepareCPU();
 	}
@@ -1223,10 +1317,7 @@ function drawUI(snap = false) {
 		g.round +
 		" / " +
 		roundLimit(g) +
-		"</h1>" +
-		(setting("music") === "On"
-			? '<span class="tune">♫　' + song + "</span>"
-			: "");
+		"</h1>";
 	$("scores").innerHTML = scoreboard();
 	$("stock").innerHTML =
 		'<small style="color:var(--player)">' +
@@ -1254,10 +1345,7 @@ function drawUI(snap = false) {
 		$("labels").innerHTML = token(b, "dest", b.name);
 		$("order").innerHTML =
 			cell(kingdom(g, b.owner) || "Neutral", garrison(b)) +
-			cell(
-				b.kind + " · " + value(b) + (value(b) === 1 ? " pt" : " pts"),
-				islandYield(b),
-			) +
+			cell(landmarkName(b), islandYield(b)) +
 			cell(
 				strength(b) + " defense",
 				armorBonus(b) ? "+" + armorBonus(b) + " armor" : "No armor",
@@ -1273,7 +1361,7 @@ function drawUI(snap = false) {
 							input.confirm +
 								"  " +
 								"Review " +
-								(o.type === "lift" ? "lift" : "move"),
+								({ cut: "break", repair: "bridge" }[o.type] || "move"),
 						],
 					]),
 			["back", input.cancel + "  Return"],
@@ -1301,7 +1389,9 @@ function drawUI(snap = false) {
 			? "map"
 			: grid
 				? "grid"
-				: input.pad && !demo && (passing || ["select", "review"].includes(mode))
+				: (input.pad || device === keyboard) &&
+						!demo &&
+						(passing || ["select", "review"].includes(mode))
 					? "board"
 					: "auto",
 	);
@@ -1324,7 +1414,7 @@ function drawUI(snap = false) {
 									: g.done
 										? ""
 										: "muted",
-							band < 0 ? "" : n.kind,
+							band < 0 ? "" : landmarkName(n),
 						),
 					)
 					.join("")
@@ -1340,19 +1430,15 @@ function drawUI(snap = false) {
 	const type =
 		o.type === "build"
 			? "Construct"
-			: o.type === "lift"
-				? "Build lift · 3 ore"
-				: o.type === "recruit"
-					? "Recruit · 2 ore"
-					: o.type === "end"
-						? "End turn"
-						: o.kind === "updraft"
-							? "Updraft · uphill"
-							: o.kind === "falls"
-								? "Waterfall · one way"
-								: o.kind === "lift"
-									? "Lift · two ways"
-									: "Bridge · two ways";
+			: o.type === "recruit"
+				? "Recruit · 2 ore"
+				: o.type === "end"
+					? "End turn"
+					: o.kind === "updraft"
+						? "Updraft · uphill"
+						: o.kind === "falls"
+							? "Waterfall · one way"
+							: "Bridge · two ways";
 	const next = "Review";
 	let bar =
 		cell(kind(a), label(a)) +
@@ -1377,7 +1463,7 @@ function drawUI(snap = false) {
 	if (mode === "select" && b)
 		bar += cell(
 			b.owner === neutral ? "Neutral" : kingdom(g, b.owner),
-			o.type === "lift" ? "Public crossing" : bonus[b.kind],
+			islandYield(b),
 		);
 
 	if (o.type === "build" && mode === "select")
@@ -1411,6 +1497,7 @@ function drawUI(snap = false) {
 				(g.orders === 0 ? " · Weather" : ""),
 		);
 		if (g.orders) bar += incomeCell(owned(g));
+		if (g.orders === 3) bar += cell("Grand Clock", "3 starting orders");
 		buttons = [
 			["tour", input.confirm + "  Start turn"],
 			["back", input.cancel + "  Menu"],
@@ -1508,10 +1595,6 @@ function drawUI(snap = false) {
 									: defense + 1 + " to capture",
 					);
 				verb = "Choose troops";
-			} else if (o.type === "lift") {
-				bar =
-					cell("Lift from " + a.name, "To " + b.name) +
-					cell("3 ore · 1 order", blocked || "Both sides can travel");
 			} else if (o.type === "recruit") {
 				bar =
 					cell(
@@ -1525,7 +1608,7 @@ function drawUI(snap = false) {
 			} else {
 				bar =
 					cell("Build on " + a.name, "Choose a building") +
-					cell("Cost", "1–3 ore · 1 order");
+					cell("Cost", "1–" + plans.Clock.cost + " ore · 1 order");
 				verb = "Plans";
 			}
 			buttons = [
@@ -1542,11 +1625,9 @@ function drawUI(snap = false) {
 			const title =
 				o.type === "move"
 					? "Send " + count
-					: o.type === "lift"
-						? "Spend 3 ore"
-						: o.type === "recruit"
-							? "Spend 2 ore"
-							: "End turn";
+					: o.type === "recruit"
+						? "Spend 2 ore"
+						: "End turn";
 			if (o.type === "end")
 				bar =
 					cell("End turn", "Pass to the next player") +
@@ -1563,6 +1644,7 @@ function drawUI(snap = false) {
 	}
 	if (board && !input.pad) {
 		buttons = [
+			...(input === keyboard ? [["", "Drag to orbit · Scroll to zoom"]] : []),
 			...(b
 				? [
 						["left", "◀"],
@@ -1593,7 +1675,7 @@ function drawUI(snap = false) {
 				cursor ? garrison(cursor) : "No holdings here",
 			) +
 			cell(
-				cursor ? cursor.kind : "Your islands",
+				cursor ? landmarkName(cursor) : "Your islands",
 				cursor ? islandYield(cursor) : "Change height",
 			) +
 			incomeCell(lands);
@@ -1665,31 +1747,37 @@ function drawUI(snap = false) {
 		];
 	}
 	if (
-		o.type === "revive" &&
+		(o.type === "cut" || o.type === "repair") &&
 		!wide &&
-		["select", "review", "offer"].includes(mode)
+		["select", "review"].includes(mode)
 	) {
+		const cut = o.type === "cut",
+			review = mode === "review",
+			title = cut ? "Break bridge" : "Build bridge";
+		bar =
+			cell(
+				title + " · " + bridgeCosts[o.type] + " ore",
+				a.name + (cut ? " × " : " ↔ ") + b.name,
+			) + cell("1 order", res.error || res.text);
+		if (review)
+			buttons = [
+				["tour", input.confirm + "  " + title],
+				["back", input.cancel + "  Cancel"],
+			];
+	}
+	if (o.type === "revive" && !wide && ["select", "review"].includes(mode)) {
 		const dest =
 			(cpu(g, o.recipient) ? "CPU" : "P" + (o.recipient + 1)) +
 			" · " +
 			kingdom(g, o.recipient);
-		const accepting = mode === "offer",
-			selecting = mode === "select";
-		const confirm = input.confirm,
-			cancel = input.cancel;
+		const selecting = mode === "select";
 		bar =
-			cell(
-				accepting ? "Pass to " + dest : "Revive " + dest,
-				accepting ? "Accept this island?" : "Give " + a.name,
-			) +
+			cell("Revive " + dest, "Give " + a.name) +
 			cell(
 				a.name + " · " + value(a) + " pts",
 				a.units + " troops + buildings",
 			) +
-			cell(
-				accepting ? "Return next turn" : "Costs 1 order",
-				accepting ? "Or keep weather" : "No alliance",
-			);
+			cell("1 order · Immediate", "No alliance");
 		buttons = selecting
 			? [
 					...(input.pad
@@ -1701,20 +1789,12 @@ function drawUI(snap = false) {
 								["left", "◀"],
 								["right", "Player ▶"],
 							]),
-					["tour", confirm + "  Review"],
-					["back", cancel + "  Menu"],
+					["tour", input.confirm + "  Review"],
+					["back", input.cancel + "  Menu"],
 				]
 			: [
-					[
-						"tour",
-						confirm +
-							(accepting
-								? "  Accept"
-								: cpu(g, o.recipient)
-									? "  Give island"
-									: "  Offer island"),
-					],
-					["back", cancel + (accepting ? "  Decline" : "  Cancel")],
+					["tour", input.confirm + "  Give island"],
+					["back", input.cancel + "  Cancel"],
 				];
 	}
 	if (mode === "cpu") {
@@ -1737,16 +1817,7 @@ function drawUI(snap = false) {
 	if (mode === "travel") return;
 	if (mode === "pass") view.recenter();
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
-	else
-		view.focus(
-			a,
-			b,
-			o.type === "lift" ? "lift" : o.kind,
-			wide,
-			snap,
-			false,
-			neighbors,
-		);
+	else view.focus(a, b, o.kind, wide, snap, false, neighbors);
 }
 function start(seed, preset = g.preset, options = g) {
 	if (atTitle) leaveTitle();
@@ -1755,7 +1826,7 @@ function start(seed, preset = g.preset, options = g) {
 	g.secondChances = true;
 	g.chance = !!options.chance;
 	g.rollState = randomBattleSeed();
-	g.musicSeed = randomBattleSeed();
+	g.weatherState = randomBattleSeed();
 	g.captains = options.captains || [];
 	if (options.computers) g.computers = options.computers.slice();
 	pausedHandoff = null;
@@ -1783,32 +1854,54 @@ function commit(build = null) {
 	const r = issue(g, id, o, count || undefined, { pauseAfterOrder: !demo });
 	if (r.error) return;
 	if (g.lastOrder) clearTimeout(noticeTimer);
-	if (!demo && r.chance !== undefined) announce(r, a, { name: b.name, owner });
+	if (!demo && r.chance !== undefined)
+		announce(r, a, { name: b.name, owner }, o.kind);
 	aid = false;
-	if (!demo) sound(g.done || r.wins ? "win" : r.passed ? "pass" : o.type);
+	const quick = fast && cpu(g, p);
+	if (!demo && (!quick || g.done))
+		sound(
+			g.done
+				? "win"
+				: o.type === "move" && !r.friendly
+					? r.wins
+						? "capture"
+						: "repelled"
+					: o.type === "end"
+						? "pass"
+						: o.plan?.kind === "Clock"
+							? "clock"
+							: o.type,
+		);
 	report =
 		kingdom(g, p) +
 		" · " +
 		(r.wins
 			? "Took " + b.name
-			: o.type === "lift"
-				? "Lift opened"
-				: o.type === "move"
-					? (r.friendly ? "Reinforced " : "Repelled at ") + b.name
-					: o.type === "recruit"
-						? "Recruited at " + a.name
-						: "Passed");
+			: o.type === "move"
+				? (r.friendly ? "Reinforced " : "Repelled at ") + b.name
+				: o.type === "recruit"
+					? "Recruited at " + a.name
+					: "Passed");
 	if (o.type === "donate")
 		report =
 			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);
-	if (o.type === "build") report = kingdom(g, p) + " · Built " + o.plan.kind;
+	if (o.type === "build")
+		report = kingdom(g, p) + " · Built " + plans[o.plan.kind].name;
 	if (o.type === "revive") {
 		report =
 			kingdom(g, p) + " revived " + kingdom(g, o.recipient) + " at " + a.name;
 		id = owned(g)[0]?.id ?? a.id;
 	}
-	if (r.wins || o.type === "lift" || o.type === "build" || o.type === "revive")
+	if (o.type === "cut" || o.type === "repair")
+		report =
+			kingdom(g, p) +
+			(o.type === "cut" ? " broke" : " built") +
+			" the bridge to " +
+			b.name;
+	if (r.wins || ["build", "revive", "cut", "repair"].includes(o.type))
 		view.sync();
+	if (o.type === "cut" && !quick)
+		view.cast({ kind: "cut", id: a.id, edge: o.edge });
 	count = 0;
 	index = 0;
 	if (g.lastOrder) {
@@ -1830,16 +1923,13 @@ function commit(build = null) {
 	mode = "select";
 	if (o.type === "move" && b.owner === p) {
 		id = b.id;
-		if (o.kind === "falls")
-			index = Math.max(
-				0,
-				actions().findIndex((x) => x.type === "lift" && x.to === a.id),
-			);
-	} else if (o.type === "lift")
+	} else if (["repair", "cut"].includes(o.type)) {
+		const next = o.type === "cut" ? "repair" : "move";
 		index = Math.max(
 			0,
-			actions().findIndex((x) => x.type === "move" && x.to === b.id),
+			actions().findIndex((x) => x.type === next && x.to === b.id),
 		);
+	}
 }
 function moveBuilding(dx, dy) {
 	const n = source();
@@ -1887,13 +1977,12 @@ function key(k, auto = false, fromPad = false) {
 		demo = false;
 		band = -1;
 		if (returnMatch) {
-			({ g, id, index, mood, previous, report } = returnMatch);
+			({ g, id, index, previous, report } = returnMatch);
 			returnMatch = null;
 		} else {
 			g = generateMap(724);
 			id = 3;
 			index = 0;
-			mood = 0;
 			restore();
 		}
 		g.secondChances = true;
@@ -1901,7 +1990,6 @@ function key(k, auto = false, fromPad = false) {
 		wide = g.done;
 		count = 0;
 		view.load(g);
-		view.lighting(mood);
 		drawUI(true);
 		return true;
 	}
@@ -1983,7 +2071,8 @@ function key(k, auto = false, fromPad = false) {
 	if (mode === "catalog") {
 		if (k === "back") mode = "select";
 		else if (arrow) choosePlan(piece + step);
-		else if (ok && !conflict(source(), placement)) mode = "place";
+		else if (ok && !duplicateClock(placement) && !conflict(source(), placement))
+			mode = "place";
 	} else if (mode === "place") {
 		if (k === "back") choosePlan(piece);
 		else if (k === "capture" || k === "counter")
@@ -2061,14 +2150,6 @@ function key(k, auto = false, fromPad = false) {
 			wide = false;
 			band = -1;
 		}
-	} else if (mode === "offer") {
-		if (k === "back") {
-			mode = "select";
-			index = 0;
-		} else if (ok) {
-			commit();
-			save();
-		}
 	} else if (mode === "review") {
 		if (
 			(k === "seed" || k === "build" || k === "capture") &&
@@ -2081,9 +2162,7 @@ function key(k, auto = false, fromPad = false) {
 		} else if (arrow && count)
 			count = Math.max(1, Math.min(source().units - 1, count + step));
 		else if (ok) {
-			if (current().type === "revive" && !cpu(g, current().recipient))
-				mode = "offer";
-			else if (current().type === "move") {
+			if (current().type === "move") {
 				const move = aid ? { ...current(), aid: true } : current();
 				mode = "travel";
 				view.travel(count, g.player);
@@ -2141,6 +2220,16 @@ function key(k, auto = false, fromPad = false) {
 	return true;
 }
 window.onkeydown = (e) => {
+	if (
+		device === keyboard &&
+		e.key === "0" &&
+		!e.metaKey &&
+		!e.ctrlKey &&
+		pointerContext()
+	) {
+		view.recenter();
+		return;
+	}
 	const k = {
 		ArrowLeft: "left",
 		ArrowRight: "right",
@@ -2161,6 +2250,14 @@ window.onkeydown = (e) => {
 		if (!e.repeat || k !== "tour") window.tvAction(k);
 	}
 };
+document.addEventListener("pointerdown", (e) => {
+	if (
+		mode === "flight" &&
+		e.pointerType === "touch" &&
+		!e.target.closest("#flightHints")
+	)
+		flightHints();
+});
 document.onpointermove = () => {
 	if (mode === "flight" && !$("flight").classList.contains("hints"))
 		flightHints();
@@ -2235,7 +2332,7 @@ let runNumber = 0,
 function runDemo(construction = false) {
 	buildingDemo = construction;
 	if (!demo) {
-		returnMatch = { g, id, index, mood, previous, report };
+		returnMatch = { g, id, index, previous, report };
 		demo = true;
 		g = generateMap(724);
 		id = 3;
@@ -2265,24 +2362,7 @@ function runDemo(construction = false) {
 				"tour",
 				"tour",
 			]
-		: [
-				"capture",
-				"down",
-				"up",
-				"tour",
-				"left",
-				"tour",
-				"tour",
-				"tour",
-				"return",
-				"tour",
-				"tour",
-				"capture",
-				"down",
-				"down",
-				"down",
-				"down",
-			];
+		: ["capture", "down", "up", "tour", "left", "tour", "wind", "tour", "tour"];
 	let i = 0;
 	const tick = () => {
 		if (!demo || run !== runNumber) return;
@@ -2291,13 +2371,15 @@ function runDemo(construction = false) {
 			return;
 		}
 		const next = steps[i++];
-		if (next === "return") {
-			// Skip the other players' turns in the demo, using the same income rules.
-			while (g.player !== 0) issue(g, owned(g)[0].id, { type: "end" });
-			mode = "select";
+		if (next === "wind") {
+			// Stage an updraft on the demo board beside the falls we just descended.
+			const edge = g.edges.findIndex((e) => e.a === 3 && e.b === 4);
+			g.edges[edge].updraft = true;
+			view.sync();
 			id = 4;
 			index = actions().findIndex((o) => o.type === "move" && o.to === 3);
 			drawUI();
+			view.cast({ kind: "updraft", id: 4, to: 3, edge });
 		} else key(next, true);
 		setTimeout(tick, 2400);
 	};
@@ -2312,17 +2394,8 @@ let axes = controls([]),
 	aiming = false;
 const indicator = $("indicator");
 function aimedIndex(x, y) {
-	const candidates = actions();
-	// A lift may have the same destination as a one-way descent.
 	return aimOrder(
-		current()?.type === "lift"
-			? candidates.map((o) =>
-					o.type === "move" &&
-					candidates.some((l) => l.type === "lift" && l.to === o.to)
-						? {}
-						: o,
-				)
-			: candidates,
+		actions(),
 		(to) => view.direction(source(), g.nodes[to]),
 		x,
 		y,
@@ -2406,12 +2479,12 @@ function tapIsland(x, y) {
 				: stormTargets().find((o) => o.id === target.id);
 		if (!option) return;
 		weatherIndex = weatherList.indexOf(option);
-		sendAction("tour", touchscreen);
+		sendAction("tour", device);
 		return;
 	}
 	if (mode === "select" && !wide && target === source()) return;
 	if (mode === "inspect" && target === inspected) return;
-	input = touchscreen;
+	input = device;
 	resetAxes();
 	if (!wide && target.owner !== g.player) {
 		const options = actions();
@@ -2576,18 +2649,21 @@ function sendAction(action, source) {
 }
 window.tvAction = (action, fromPad = false) =>
 	sendAction(action, fromPad ? gamepad : keysInput);
+function pointerContext() {
+	if (demo || surprise || cpu(g)) return null;
+	if (mode === "storm") return weatherStage === "target" ? "weather" : null;
+	if (!["select", "inspect", "review", "catalog", "place"].includes(mode))
+		return null;
+	return wide && mode !== "inspect" ? "map" : mode + id;
+}
+if (device === keyboard)
+	installMouse({ context: pointerContext, view, tap: tapIsland });
 const pollTouch =
 	device === touchscreen &&
 	installTouch({
 		send: (action) => sendAction(action, touchscreen),
 		move: (values) => sendAxes(values, touchscreen),
-		context() {
-			if (demo || surprise || cpu(g)) return null;
-			if (mode === "storm") return weatherStage === "target" ? "weather" : null;
-			if (!["select", "inspect", "review", "catalog", "place"].includes(mode))
-				return null;
-			return wide ? "map" : mode + id;
-		},
+		context: pointerContext,
 		gesture: view.gesture,
 		tap: tapIsland,
 	});
@@ -2608,6 +2684,22 @@ function padConnection(connected) {
 }
 window.skiesPadConnection = padConnection;
 const pollPads = params.has("native") ? null : browserPads(padConnection);
+const benchmark =
+	tv && !persist && params.has("benchmark")
+		? mapBenchmark((seats, stage) => {
+				if (stage === "board") {
+					g = newMatch(733, seats);
+					g.round = roundLimit(g);
+					g.player = seats - 1;
+					id = owned(g)[0].id;
+					view.load(g);
+				}
+				wide = g.done = stage !== "board";
+				mode = wide ? "done" : "select";
+				view.allowMapDetail(stage !== "full");
+				drawUI(true);
+			})
+		: null;
 function frame(t) {
 	pollPads?.();
 	if (pollTouch) pollTouch();
@@ -2618,8 +2710,12 @@ function frame(t) {
 		false,
 		indicator,
 		speeds[speed],
+		!wide && !atTitle && !demo && (mode === "select" || mode === "review")
+			? id
+			: undefined,
 	);
 	if (leg) routeTitle(leg);
+	benchmark?.(t);
 	frames++;
 	if (tv && t - t0 > 4000) {
 		console.log(

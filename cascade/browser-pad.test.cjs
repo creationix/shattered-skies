@@ -17,7 +17,6 @@ const { pathToFileURL } = require("node:url");
 		});
 		await page.addInitScript(() => {
 			localStorage.setItem("cascades-guide-v1", "seen");
-			localStorage.setItem("sky-music", "off");
 			localStorage.setItem("sky-effects", "off");
 			const pad = {
 				mapping: "standard",

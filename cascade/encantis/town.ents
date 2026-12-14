@@ -1,0 +1,645 @@
+// Buildings share a local tile grid. Only the visible skin is emitted.
+// Rectangular walls have no buried caps, windows are flush quads and
+// roof peaks meet at one vertex. The host supplies the kingdom's enamel.
+import "math" (
+  "sin" func sin(x: f64) -> f64
+  "cos" func cos(x: f64) -> f64
+)
+export memory
+type V = (x: f64, y: f64, z: f64)
+def pi = 3.141592653589793:f64
+def enamel = 0
+def ink = 0x202636
+def slate = 0x344562
+def ash = 0x79839a
+def stone = 0xe2b883
+def cream = 0xffe6b5
+def oak = 0x713531
+def copper = 0xbd622e
+def gold = 0xffbc47
+def lamp = 0xffef8b
+def teal = 0x277b80
+def tile = 0x984537
+def capacity = 2048
+data vertices = mut [0.0:f32; capacity * 9]
+data paints = mut [0:u32; capacity]
+global count: u32 = 0
+export func positions() -> u32 => vertices as u32
+export func colors() -> u32 => paints as u32
+func vertex(i: u32, p: V) {
+  let v = vertices as [*]mut f32
+  v[i] = p.x as f32
+  v[i + 1] = p.y as f32
+  v[i + 2] = p.z as f32
+}
+func tri(a: V, b: V, c: V, paint: u32) {
+  assert count < capacity
+  let palette = paints as [*]mut u32
+  palette[count] = paint
+  vertex(count * 9, a)
+  vertex(count * 9 + 3, b)
+  vertex(count * 9 + 6, c)
+  count += 1
+}
+func quad(a: V, b: V, c: V, d: V, paint: u32) {
+  tri(a, b, c, paint)
+  tri(a, c, d, paint)
+}
+func ring(x: f64, z: f64, y: f64, w: f64, d: f64, paint: u32) {
+  quad(V(x - w, y, z - d), V(x - w, y, z + d), V(x + w, y, z + d), V(x + w, y, z - d), paint)
+}
+func wall(x: f64, z: f64, y: f64, top: f64, w: f64, d: f64, paint: u32) {
+  for i in 2 {
+    let u = if i == 0 { w } else { -w }
+    let v = if i == 0 { d } else { -d }
+    quad(V(x - u, y, z + v), V(x + u, y, z + v), V(x + u, top, z + v), V(x - u, top, z + v), paint)
+    quad(V(x + u, y, z + v), V(x + u, y, z - v), V(x + u, top, z - v), V(x + u, top, z + v), paint)
+  }
+}
+func block(x: f64, z: f64, y: f64, top: f64, w: f64, d: f64, paint: u32) {
+  wall(x, z, y, top, w, d, paint)
+  ring(x, z, top, w, d, paint)
+}
+func arch(x: f64, z: f64, y: f64, top: f64, r: f64, paint: u32) {
+  let h = top - r * 0.77
+  quad(V(x - r, y, z), V(x + r, y, z), V(x + r, h, z), V(x - r, h, z), paint)
+  tri(V(x - r, h, z), V(x + r, h, z), V(x, top, z), paint)
+}
+func tower(x: f64, z: f64, y: f64, top: f64, r: f64, t: f64, n: u32, paint: u32) {
+  let step = 2.0 * pi / (n as f64)
+  let a = V(x + cos(step * 0.5) * r, y, z - sin(step * 0.5) * r)
+  let b = V(x + cos(step * 0.5) * t, top, z - sin(step * 0.5) * t)
+  for j in n {
+    let theta = step * ((j as f64) + 0.5)
+    let v = V(x + cos(theta) * r, y, z + sin(theta) * r)
+    let u = V(x + cos(theta) * t, top, z + sin(theta) * t)
+    tri(a, b, v, paint)
+    if t > 0.0 { tri(v, b, u, paint) }
+    a = v
+    b = u
+  }
+}
+// Hipped roofs have a short ridge and bright metal end caps.
+func roof(x: f64, z: f64, y: f64, w: f64, d: f64, rise: f64, paint: u32) {
+  let h = y + rise
+  let l = w * 0.69
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    let end = V(x + l * s, h, z)
+    let a = V(x - w * s, y, z + d * s)
+    let b = V(x + w * s, y, z + d * s)
+    quad(a, b, end, V(x - l * s, h, z), paint)
+    tri(b, V(x + w * s, y, z - d * s), end, paint)
+    quad(V(a.x, y - 0.047, a.z), V(b.x, y - 0.047, b.z), b, a, ink)
+  }
+  block(x, z, h - 0.018, h + 0.039, l + 0.028, 0.027, gold)
+}
+func streamer(x: f64, z: f64, y: f64, w: f64, h: f64) {
+  tower(x, z, y, y + h, 0.025, 0.014, 4, gold)
+  let a = V(x, y + h * 0.94, z)
+  let b = V(x, y + h * 0.46, z)
+  let c = V(x + w * 0.53, y + h, z + 0.06)
+  let d = V(c.x, y + h * 0.53, c.z)
+  quad(a, b, d, c, enamel)
+  tri(c, d, V(x + w, y + h * 0.65, z - 0.02), enamel)
+}
+func crest(x: f64, z: f64, y: f64, r: f64, paint: u32) {
+  quad(V(x - r, y, z), V(x, y - r * 1.4, z), V(x + r, y, z), V(x, y + r * 1.4, z), paint)
+}
+
+// The crown flies only over a capital. A field keep has a plain central spire.
+func castle() {
+  block(0.5, 0.5, 0.0, 0.73, 0.81, 0.81, stone)
+  block(0.5, 0.5, 0.73, 0.82, 0.85, 0.85, slate)
+  for i in 4 {
+    let x = if i % 2 == 0 { -0.15 } else { 1.15 }
+    let z = if i < 2 { -0.15 } else { 1.15 }
+    let h = if i < 2 { 1.4 } else { 1.07 }
+    tower(x, z, 0.0, h, 0.32, 0.258, 8, cream)
+    tower(x, z, h - 0.11, h, 0.26, 0.32, 8, copper)
+    tower(x, z, h, h + 0.09, 0.32, 0.32, 8, slate)
+    tower(x, z, h + 0.09, h + 0.21, 0.35, 0.207, 8, enamel)
+    tower(x, z, h + 0.21, h + 0.7, 0.207, 0.0, 8, enamel)
+    tower(x, z, h + 0.59, h + 0.82, 0.054, 0.0, 6, gold)
+    arch(x, z + 0.269, h - 0.44, h - 0.195, 0.037, ink)
+    arch(x, z + 0.274, h - 0.405, h - 0.22, 0.016, lamp)
+  }
+  arch(0.5, 1.318, 0.0, 0.71, 0.31, copper)
+  arch(0.5, 1.324, 0.0, 0.65, 0.25, ink)
+  for i in 6 {
+    let bar = 0.29 + 0.084 * (i as f64)
+    arch(bar, 1.334, 0.0, 0.54, 0.012, oak)
+  }
+  for i in 3 {
+    let tooth = 0.22 + 0.28 * (i as f64)
+    block(tooth, 1.28, 0.82, 0.98, 0.072, 0.07, cream)
+  }
+  for k in 2 {
+    let sideX = if k == 0 { -0.319 } else { 1.319 }
+    for l in 3 {
+      let u = 0.185 + 0.274 * (l as f64)
+      quad(V(sideX, 0.29, u), V(sideX, 0.29, u + 0.081), V(sideX, 0.564, u + 0.081), V(sideX, 0.564, u), ink)
+    }
+    let back = 0.264 + 0.471 * (k as f64)
+    arch(back, -0.317, 0.23, 0.55, 0.081, ink)
+    arch(back, -0.018, 1.248, 1.591, 0.083, ink)
+  }
+  wall(0.5, 0.45, 0.82, 1.78, 0.46, 0.46, cream)
+  wall(0.5, 0.45, 1.04, 1.12, 0.48, 0.48, enamel)
+  wall(0.5, 0.45, 1.67, 1.75, 0.49, 0.49, gold)
+  for i in 3 {
+    let window = 0.22 + 0.28 * (i as f64)
+    arch(window, 0.917, 1.24, 1.595, 0.068, ink)
+    arch(window, 0.922, 1.29, 1.55, 0.034, lamp)
+    for j in 2 {
+      let side = if j == 0 { 0.035 } else { 0.965 }
+      quad(V(side, 1.24, window - 0.1), V(side, 1.24, window), V(side, 1.53, window), V(side, 1.53, window - 0.1), ink)
+    }
+  }
+  tower(0.5, 0.45, 1.73, 1.82, 0.76, 0.76, 4, slate)
+  tower(0.5, 0.45, 1.82, 2.01, 0.8, 0.47, 4, enamel)
+  tower(0.5, 0.45, 2.01, 2.48, 0.47, 0.0, 4, enamel)
+  tower(0.5, 0.45, 2.39, 2.68, 0.085, 0.0, 6, gold)
+}
+func lookout() {
+  tower(0.0, 0.0, 0.0, 0.95, 0.407, 0.25, 8, stone)
+  tower(0.0, 0.0, 0.0, 0.14, 0.442, 0.398, 8, slate)
+  tower(0.0, 0.0, 0.85, 1.05, 0.28, 0.459, 8, oak)
+  tower(0.0, 0.0, 1.05, 1.12, 0.459, 0.459, 8, gold)
+  arch(0.0, 0.357, 0.16, 0.55, 0.084, ink)
+  for i in 4 {
+    let x = if i < 2 { 0.24 } else { -0.24 }
+    let z = if i % 2 == 0 { 0.24 } else { -0.24 }
+    wall(x, z, 1.12, 1.57, 0.036, 0.036, ink)
+  }
+  ring(0.0, 0.0, 1.12, 0.3, 0.3, oak)
+  tower(0.0, 0.0, 1.12, 1.24, 0.12, 0.22, 6, copper)
+  tower(0.0, 0.0, 1.24, 1.57, 0.22, 0.12, 6, lamp)
+  tower(0.0, 0.0, 1.54, 1.62, 0.479, 0.479, 8, slate)
+  tower(0.0, 0.0, 1.62, 1.76, 0.48, 0.27, 8, enamel)
+  tower(0.0, 0.0, 1.76, 2.065, 0.27, 0.0, 8, enamel)
+  tower(0.0, 0.0, 1.99, 2.19, 0.074, 0.0, 6, gold)
+}
+func armory() {
+  block(0.0, 0.0, 0.0, 0.68, 1.38, 0.395, ash)
+  roof(0.0, 0.0, 0.71, 1.46, 0.46, 0.45, slate)
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    block(s * 1.19, 0.0, 0.0, 0.96, 0.226, 0.433, slate)
+    block(s * 1.19, 0.0, 0.94, 1.025, 0.258, 0.456, enamel)
+    for j in 2 {
+      block(s * 1.19, 0.335 - 0.67 * (j as f64), 1.025, 1.175, 0.232, 0.085, stone)
+      arch(s * (0.56 + 0.245 * (j as f64)), 0.404, 0.246, 0.564, 0.047, ink)
+    }
+    arch(s * 1.19, 0.443, 0.36, 0.755, 0.048, lamp)
+  }
+  block(0.0, 0.86, 0.0, 0.91, 0.392, 0.545, slate)
+  wall(0.0, 0.86, 0.83, 0.92, 0.433, 0.58, gold)
+  roof(0.0, 0.9, 0.94, 0.479, 0.566, 0.38, enamel)
+  arch(0.0, 1.412, 0.0, 0.664, 0.28, ink)
+  arch(0.0, 1.423, 0.0, 0.58, 0.213, oak)
+  crest(0.0, 1.45, 0.755, 0.139, gold)
+  crest(0.0, 1.46, 0.755, 0.092, enamel)
+}
+func hall() {
+  wall(0.5, 0.0, 0.0, 0.555, 0.872, 0.377, stone)
+  roof(0.5, 0.0, 0.581, 0.96, 0.459, 0.446, enamel)
+  arch(0.5, 0.385, 0.0, 0.512, 0.166, oak)
+  for i in 2 {
+    let x = 0.015 + 0.97 * (i as f64)
+    arch(x, 0.385, 0.123, 0.454, 0.118, ink)
+    arch(x, 0.392, 0.16, 0.417, 0.075, lamp)
+  }
+  crest(0.5, 0.47, 0.602, 0.114, gold)
+  streamer(0.5, 0.0, 1.05, 0.444, 0.388)
+}
+// The mill's linen sails sit in front of the stone tower, above the grain.
+func mill(x: f64, z: f64) {
+  tower(x, z, 0.0, 1.12, 0.374, 0.224, 8, cream)
+  tower(x, z, 0.759, 0.83, 0.295, 0.295, 8, oak)
+  tower(x, z, 1.12, 1.549, 0.378, 0.0, 8, enamel)
+  for i in 4 {
+    let a = 0.79 + pi * 0.5 * (i as f64)
+    let u = cos(a)
+    let v = sin(a)
+    let y = 1.034
+    let f = z + 0.393
+    let center = V(x, y, f)
+    let tip = V(x + u * 0.493, y + v * 0.493, f)
+    let end = V(tip.x - v * 0.192, tip.y + u * 0.192, f + 0.018)
+    quad(center, tip, V(tip.x + v * 0.035, tip.y - u * 0.035, f), V(x + v * 0.035, y - u * 0.035, f), oak)
+    quad(V(x + u * 0.15, y + v * 0.15, f), tip, end, V(x + u * 0.15 - v * 0.124, y + v * 0.15 + u * 0.124, f + 0.012), cream)
+    tri(end, tip, V(x + u * 0.369, y + v * 0.369, f + 0.007), enamel)
+  }
+  block(x, z + 0.32, 0.969, 1.101, 0.059, 0.114, copper)
+  arch(x, z + 0.345, 0.0, 0.373, 0.078, oak)
+}
+func farm() {
+  mill(1.0, 0.0)
+  for i in 6 {
+    let x = -0.375 + 0.15 * (i as f64)
+    let c: u32 = if i % 2 == 0 { 0xf7b737 } else { 0xb3bd37 }
+    let h = if i % 2 == 0 { 0.183 } else { 0.129 }
+    for j in 2 {
+      let z = if j == 0 { -0.39 } else { 1.39 }
+      let v = if j == 0 { 1.39 } else { -0.39 }
+      let w = if j == 0 { 0.069 } else { -0.069 }
+      quad(V(x + w, 0.0, z), V(x + w, 0.0, v), V(x, h, v), V(x, h, z), c)
+      tri(V(x - w, 0.0, z), V(x + w, 0.0, z), V(x, h, z), copper)
+    }
+  }
+  block(0.0, 0.57, 0.0, 0.45, 0.32, 0.31, oak)
+  roof(0.0, 0.57, 0.481, 0.422, 0.389, 0.306, enamel)
+  arch(0.0, 0.888, 0.15, 0.408, 0.081, lamp)
+}
+// Exposed veins use a timber pithead. Built rigs drive a deep shaft
+// beneath any island, with a brass flywheel and a cable to the winch.
+func pithead() {
+  block(0.0, 0.0, 0.0, 0.2, 0.415, 0.413, slate)
+  ring(0.0, 0.0, 0.208, 0.32, 0.309, ink)
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    let x = 0.32 * s
+    wall(x, 0.0, 0.2, 1.024, 0.064, 0.085, oak)
+    for j in 2 {
+      let z = if j == 0 { 0.36 } else { -0.36 }
+      quad(V(x, 0.2, z), V(x, 0.2, z * 0.72), V(x, 0.845, 0.0), V(x, 0.994, 0.0), copper)
+    }
+  }
+  block(0.0, 0.0, 0.971, 1.136, 0.432, 0.157, enamel)
+  crest(0.0, 0.164, 1.041, 0.107, gold)
+}
+func cart(x: f64, z: f64) {
+  block(x, z, 0.068, 0.394, 0.343, 0.26, oak)
+  wall(x, z, 0.31, 0.365, 0.35, 0.277, copper)
+  for j in 2 {
+    let wheelX = x - 0.21 + 0.42 * (j as f64)
+    for k in 6 {
+      let a = (k as f64) * pi / 3.0
+      let b = a + pi / 3.0
+      tri(V(wheelX, 0.135, z + 0.275), V(wheelX + 0.11 * cos(a), 0.135 + 0.11 * sin(a), z + 0.275), V(wheelX + 0.11 * cos(b), 0.135 + 0.11 * sin(b), z + 0.275), ink)
+    }
+  }
+  for i in 2 {
+    let offset = if i == 0 { -0.139 } else { 0.139 }
+    let h = if i == 0 { 0.666 } else { 0.568 }
+    tower(x + offset, z, 0.392, h, 0.192, 0.0, 5, gold)
+  }
+}
+func wheel() {
+  for i in 16 {
+    let a = pi * (i as f64) / 8.0
+    let b = a + pi / 8.0
+    let x = cos(a)
+    let y = sin(a)
+    let u = cos(b)
+    let v = sin(b)
+    let h = 1.47
+    let p = V(x * 0.44, h + y * 0.44, 0.189)
+    let q = V(u * 0.44, h + v * 0.44, 0.189)
+    quad(p, q, V(u * 0.318, h + v * 0.318, 0.189), V(x * 0.318, h + y * 0.318, 0.189), gold)
+    quad(p, q, V(q.x, q.y, 0.01), V(p.x, p.y, 0.01), copper)
+    if i % 2 == 0 {
+      quad(V(x * 0.35, h + y * 0.35, 0.142), V(x * 0.35 - y * 0.058, h + y * 0.35 + x * 0.058, 0.142),
+      V(-y * 0.032, h + x * 0.032, 0.142), V(0.0, h, 0.142), slate)
+    }
+  }
+  block(0.0, 0.1, 1.379, 1.561, 0.091, 0.147, copper)
+}
+func rig() {
+  pithead()
+  wheel()
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    let x = s * 0.337
+    wall(x, -0.107, 1.13, 2.02, 0.046, 0.06, slate)
+    quad(V(x, 0.04, -0.79), V(x, 0.04, -0.65), V(x, 1.86, -0.065), V(x, 2.02, -0.065), oak)
+    quad(V(x, 0.04, 0.82), V(x, 0.04, 0.69), V(x, 1.05, 0.067), V(x, 1.134, 0.067), oak)
+    quad(V(x - 0.017, 0.225, 0.108), V(x + 0.017, 0.225, 0.108), V(x + 0.017, 1.47, 0.108), V(x - 0.017, 1.47, 0.108), ink)
+  }
+  roof(0.0, -0.075, 2.02, 0.474, 0.36, 0.283, enamel)
+  block(0.0, -1.021, 0.0, 0.721, 0.392, 0.353, tile)
+  roof(0.0, -1.021, 0.758, 0.462, 0.445, 0.293, teal)
+  tower(-0.18, -1.14, 0.92, 1.496, 0.135, 0.101, 8, copper)
+  tower(-0.18, -1.14, 1.427, 1.53, 0.135, 0.135, 8, slate)
+  tower(-0.18, -1.14, 1.53, 1.538, 0.095, 0.0, 8, ink)
+  for j in 2 {
+    let lane = 0.211 - 0.422 * (j as f64)
+    block(lane, 0.858, 0.019, 0.067, 0.026, 0.543, slate)
+    block(0.929, 1.0 + lane, 0.019, 0.067, 0.495, 0.025, slate)
+  }
+  cart(0.0, 1.068)
+  cart(1.0, 1.0)
+}
+func foundry() {
+  tower(0.0, 0.0, 0.0, 0.422, 0.48, 0.379, 10, slate)
+  tower(0.0, 0.0, 0.406, 0.53, 0.425, 0.425, 10, enamel)
+  tower(0.0, 0.0, 0.53, 1.036, 0.35, 0.464, 10, copper)
+  tower(0.0, 0.0, 1.036, 1.131, 0.477, 0.477, 10, ink)
+  tower(0.0, 0.0, 1.131, 1.17, 0.471, 0.351, 10, gold)
+  tower(0.0, 0.0, 1.17, 1.187, 0.351, 0.27, 10, 0xff5a12)
+  tower(0.0, 0.0, 1.187, 1.218, 0.27, 0.0, 10, lamp)
+  for i in 6 {
+    let a = (i as f64) * pi / 3.0
+    let x = 0.331 * cos(a)
+    let z = 0.331 * sin(a)
+    tower(x, z, 0.458, 0.836, 0.146, 0.099, 4, slate)
+  }
+}
+// A finished gear stands on the casting bed beside the molten crucible.
+func cog(x: f64, z: f64) {
+  block(x, z, 0.0, 0.17, 0.415, 0.346, slate)
+  let y = 0.563
+  for j in 24 {
+    let a = (j as f64) * pi / 12.0
+    let b = a + pi / 12.0
+    let r = if j % 3 == 0 { 0.338 } else { 0.446 }
+    let t = if (j + 1) % 3 == 0 { 0.338 } else { 0.446 }
+    let v = V(x + r * cos(a), y + r * sin(a), z + 0.11)
+    let u = V(x + t * cos(b), y + t * sin(b), z + 0.11)
+    quad(v, u, V(u.x, u.y, z - 0.11), V(v.x, v.y, z - 0.11), copper)
+    quad(v, u, V(x + 0.139 * cos(b), y + 0.139 * sin(b), z + 0.11), V(x + 0.139 * cos(a), y + 0.139 * sin(a), z + 0.11), gold)
+  }
+}
+func casting(x: f64, z: f64) {
+  block(x, z, 0.0, 0.198, 0.401, 0.411, slate)
+  for i in 3 {
+    let bar = if i == 2 { 0.0 } else { -0.185 + 0.37 * (i as f64) }
+    let y = if i == 2 { 0.42 } else { 0.198 }
+    block(x + bar, z, y, y + 0.222, 0.162, 0.33, copper)
+    ring(x + bar, z, y + 0.227, 0.139, 0.295, gold)
+  }
+}
+// Wind pennants and a landing beacon mark the sky harbor.
+func harbor() {
+  tower(0.0, 0.0, 0.0, 0.98, 0.309, 0.16, 6, slate)
+  tower(0.0, 0.0, 0.98, 1.285, 0.16, 0.176, 6, lamp)
+  tower(0.0, 0.0, 1.285, 1.56, 0.282, 0.0, 6, teal)
+  streamer(0.0, 0.0, 1.49, 0.442, 0.452)
+}
+
+func smallCapital(wide: bool) {
+  let x = if wide { 0.5 } else { 0.0 }
+  let w = if wide { 0.855 } else { 0.39 }
+  block(x, 0.0, 0.0, 0.57, w, 0.39, slate)
+  arch(x, 0.397, 0.0, 0.513, 0.134, gold)
+  wall(x, 0.0, 0.57, 1.318, 0.285, 0.285, cream)
+  arch(x, 0.295, 0.84, 1.21, 0.068, ink)
+  tower(x, 0.0, 1.318, 1.485, 0.493, 0.299, 4, enamel)
+  tower(x, 0.0, 1.485, 1.89, 0.299, 0.0, 4, enamel)
+  streamer(x, 0.0, 1.78, 0.43, 0.484)
+  if wide {
+    for i in 2 {
+      tower(0.0 + (i as f64), 0.0, 0.57, 1.013, 0.315, 0.0, 4, enamel)
+    }
+  }
+}
+func smallFarm(wide: bool) {
+  tower(0.0, 0.0, 0.0, 1.12, 0.375, 0.212, 6, cream)
+  tower(0.0, 0.0, 1.12, 1.52, 0.37, 0.0, 6, enamel)
+  arch(0.0, 0.34, 0.0, 0.344, 0.063, oak)
+  for i in 4 {
+    let a = 0.79 + pi * 0.5 * (i as f64)
+    let x = 0.49 * cos(a)
+    let y = 0.49 * sin(a)
+    quad(V(0.0, 1.0, 0.39), V(x, y + 1.0, 0.39), V(x - y * 0.248, y + 1.0 + x * 0.248, 0.39), V(-y * 0.067, 1.0 + x * 0.067, 0.39), oak)
+    tri(V(x, y + 1.0, 0.397), V(x - y * 0.248, y + 1.0 + x * 0.248, 0.397), V(x * 0.27, 1.0 + y * 0.27, 0.397), gold)
+  }
+  block(0.0, 0.31, 0.94, 1.06, 0.065, 0.125, copper)
+  if wide {
+    for j in 3 {
+      let u = 0.68 + 0.32 * (j as f64)
+      for k in 2 {
+        let r = if k == 0 { -0.144 } else { 0.144 }
+        quad(V(u + r, 0.0, -0.4), V(u + r, 0.0, 0.4), V(u, 0.235, 0.4), V(u, 0.235, -0.4), gold)
+      }
+    }
+  }
+}
+// The crown is a domed assembly hall above a ceremonial stair. A smaller
+// hall uses the same silhouette on an older four-tile foundation.
+func palace(wide: bool) {
+  let x = if wide { 0.0 } else { 0.5 }
+  let width = if wide { 1.383 } else { 0.907 }
+  let wing = width - 0.243
+  block(x, 0.34, 0.0, 0.34, width, 0.733, slate)
+  block(x, 0.34, 0.34, 0.408, width + 0.028, 0.745, gold)
+  block(x, 0.237, 0.408, 1.08, width - 0.065, 0.574, stone)
+  block(x, 0.237, 1.08, 1.18, width, 0.641, enamel)
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    let end = x + s * wing
+    tower(end, 0.762, 0.414, 1.28, 0.249, 0.245, 6, cream)
+    tower(end, 0.762, 1.28, 1.355, 0.291, 0.291, 6, copper)
+    tower(end, 0.762, 1.355, 1.563, 0.29, 0.198, 6, enamel)
+    tower(end, 0.762, 1.563, 1.667, 0.198, 0.0, 6, gold)
+    arch(end, 0.984, 0.644, 1.137, 0.055, ink)
+    if wide {
+      for j in 2 {
+        let col = x + s * (0.638 + 0.236 * (j as f64))
+        arch(col, 0.819, 0.456, 1.036, 0.097, ink)
+        arch(col, 0.83, 0.541, 0.935, 0.059, lamp)
+      }
+    }
+    for j in 3 {
+      let z = 0.1 + 0.288 * (j as f64)
+      let wallX = x + s * (width - 0.06)
+      quad(V(wallX, 0.568, z - 0.06), V(wallX, 0.568, z + 0.06), V(wallX, 0.943, z + 0.06), V(wallX, 0.943, z - 0.06), ink)
+    }
+  }
+  for i in 4 {
+    let h = (i as f64) * 0.102
+    block(x, 1.385 - h, h, h + 0.102, 0.5 - h * 0.38, 0.067, cream)
+    let post = x - 0.431 + 0.287 * (i as f64)
+    tower(post, 1.011, 0.408, 1.18, 0.069, 0.059, 5, cream)
+  }
+  arch(x, 0.825, 0.408, 1.065, 0.231, oak)
+  block(x, 0.889, 1.154, 1.267, 0.587, 0.283, gold)
+  roof(x, 0.886, 1.273, 0.635, 0.317, 0.274, enamel)
+  crest(x, 1.21, 1.222, 0.126, copper)
+  tower(x, 0.301, 1.18, 1.693, 0.66, 0.667, 12, cream)
+  for j in 12 {
+    let a = (j as f64) * pi / 6.0
+    let u = cos(a) * 0.648
+    let v = sin(a) * 0.648
+    let p = V(x + u - v * 0.096, 1.283, 0.301 + v + u * 0.096)
+    let q = V(x + u + v * 0.096, 1.283, 0.301 + v - u * 0.096)
+    quad(p, q, V(q.x, 1.591, q.z), V(p.x, 1.591, p.z), ink)
+  }
+  tower(x, 0.301, 1.651, 1.748, 0.707, 0.734, 12, slate)
+  tower(x, 0.301, 1.748, 1.822, 0.748, 0.742, 12, gold)
+  tower(x, 0.301, 1.822, 2.093, 0.742, 0.677, 12, enamel)
+  tower(x, 0.301, 2.093, 2.316, 0.677, 0.504, 12, enamel)
+  tower(x, 0.301, 2.316, 2.474, 0.504, 0.263, 12, enamel)
+  tower(x, 0.301, 2.474, 2.599, 0.263, 0.111, 12, gold)
+  streamer(x, 0.301, 2.55, 0.812, 0.703)
+}
+// Quarter-turn coordinates keep the four clock faces legible from every shore.
+func dial(side: u32, u: f64, v: f64, z: f64) -> V {
+  return V(u, 2.135 + v, z) when side == 0
+  return V(z, 2.135 + v, -u) when side == 1
+  return V(-u, 2.135 + v, -z) when side == 2
+  return V(-z, 2.135 + v, u)
+}
+func grandClock() {
+  block(0.0, 0.0, 0.0, 0.264, 1.414, 0.45, slate)
+  for i in 2 {
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    block(s * 0.494, s * 0.957, 0.0, 0.613, 0.906, 0.415, stone)
+    roof(s * 0.494, s * 0.957, 0.646, 0.98, 0.476, 0.399, enamel)
+    for j in 3 {
+      arch(s * 0.494 - 0.502 + 0.502 * (j as f64), s * 0.957 + 0.424, 0.169, 0.537, 0.118, ink)
+    }
+    tower(s * 1.045, 0.0, 0.264, 1.14, 0.426, 0.331, 8, copper)
+    tower(s * 1.045, 0.0, 1.14, 1.274, 0.376, 0.376, 8, gold)
+    tower(s * 1.045, 0.0, 1.274, 1.568, 0.376, 0.0, 8, teal)
+    for j in 3 {
+      let z = 0.164 * (j as f64) - 0.164
+      tower(s * 0.704, z, 0.23, 1.257, 0.079, 0.063, 5, gold)
+    }
+  }
+  wall(0.0, 0.0, 0.264, 1.561, 0.457, 0.457, slate)
+  block(0.0, 0.0, 1.413, 1.559, 0.491, 0.491, gold)
+  wall(0.0, 0.0, 1.559, 2.684, 0.472, 0.472, ink)
+  for k in 4 {
+    for i in 12 {
+      let a = pi * (i as f64) / 6.0
+      let b = a + pi / 6.0
+      let l = dial(k, cos(a) * 0.412, sin(a) * 0.412, 0.48)
+      let r = dial(k, cos(b) * 0.412, sin(b) * 0.412, 0.48)
+      tri(dial(k, 0.0, 0.0, 0.48), l, r, lamp)
+      quad(l, r, dial(k, cos(b) * 0.468, sin(b) * 0.468, 0.486), dial(k, cos(a) * 0.468, sin(a) * 0.468, 0.486), copper)
+      tri(dial(k, cos(a) * 0.362, sin(a) * 0.362, 0.486), dial(k, cos(a - 0.055) * 0.415, sin(a - 0.055) * 0.415, 0.486), dial(k, cos(a + 0.055) * 0.415, sin(a + 0.055) * 0.415, 0.486), oak)
+    }
+    tri(dial(k, -0.058, 0.019, 0.495), dial(k, 0.042, -0.055, 0.495), dial(k, 0.205, 0.31, 0.495), ink)
+    tri(dial(k, -0.04, -0.063, 0.495), dial(k, 0.042, 0.057, 0.495), dial(k, -0.273, 0.128, 0.495), ink)
+  }
+  block(0.0, 0.0, 2.668, 2.782, 0.493, 0.493, gold)
+  tower(0.0, 0.0, 2.782, 3.053, 0.692, 0.432, 4, enamel)
+  tower(0.0, 0.0, 3.053, 3.424, 0.432, 0.273, 4, enamel)
+  tower(0.0, 0.0, 3.424, 3.521, 0.323, 0.323, 4, gold)
+  tower(0.0, 0.0, 3.521, 3.907, 0.323, 0.0, 4, teal)
+  tower(0.0, 0.0, 3.852, 4.113, 0.06, 0.0, 6, gold)
+}
+
+export func build(model: u32, lots: u32) -> u32 {
+  count = 0
+  if model == 0 { if lots >= 3 { farm() } else { smallFarm(lots == 2) } }
+  if model == 1 { rig() }
+  if model == 2 { armory() }
+  if model == 3 { castle() }
+  if model == 4 { lookout() }
+  if model == 5 { hall() }
+  if model == 6 {
+    pithead()
+    if lots == 2 {
+      block(1.0, 0.0, 0.0, 0.32, 0.32, 0.258, oak)
+      tower(1.0, 0.0, 0.32, 0.639, 0.368, 0.0, 6, gold)
+    }
+  }
+  if model == 7 {
+    foundry()
+    if lots >= 2 { cog(1.0, if lots == 2 { 0.0 } else { 1.0 }) }
+    if lots == 4 { casting(0.0, -1.0) casting(0.0, 1.0) }
+  }
+  if model == 8 {
+    harbor()
+    if lots == 2 {
+      wall(1.0, 0.0, 0.0, 0.415, 0.355, 0.36, stone)
+      tower(1.0, 0.0, 0.415, 0.815, 0.627, 0.0, 4, enamel)
+      arch(1.0, 0.37, 0.0, 0.36, 0.117, oak)
+    }
+  }
+  if model == 9 {
+    if lots >= 4 { palace(lots == 6) } else { smallCapital(lots == 2) }
+  }
+  if model == 10 { grandClock() }
+  return count
+}
+
+// Local X follows the span, Z runs across each board, and Y stays vertical.
+// No shortest-arc rotations: changing the compass bearing never rolls the deck.
+export func profile(rise: f64, sag: f64, t: f64) -> f64 {
+  let k = 4.0 * t * (1.0 - t)
+  return rise * t * t * (3.0 - 2.0 * t) - sag * k * k
+}
+func rope(x: f64, y: f64, x2: f64, y2: f64, z: f64) {
+  let a = V(x, y + 0.038, z)
+  let b = V(x, y - 0.027, z + 0.034)
+  let c = V(x, y - 0.027, z - 0.034)
+  let u = V(x2, y2 + 0.038, z)
+  let v = V(x2, y2 - 0.027, z + 0.034)
+  let w = V(x2, y2 - 0.027, z - 0.034)
+  quad(a, b, v, u, 0xffcd77)
+  quad(a, u, w, c, 0xf1b564)
+  quad(b, c, w, v, 0x915534)
+}
+func pier(x: f64, y: f64, broken: bool) {
+  block(x, 0.0, y - 0.59, y - 0.027, 0.163, 0.426, slate)
+  for j in 2 {
+    let z = if j == 0 { 0.348 } else { -0.348 }
+    wall(x, z, y - 0.139, y + 0.517, 0.075, 0.075, oak)
+    let cap: u32 = if broken { 0xffad25 } else { 0xffcc6b }
+    if broken { wall(x, z, y + 0.362, y + 0.517, 0.084, 0.084, cap) }
+    tower(x, z, y + 0.517, y + 0.625, 0.123, 0.0, 4, cap)
+  }
+}
+func brokenEnd(x: f64, y: f64, s: f64) {
+  pier(x, y, true)
+  for j in 3 {
+    let z = (j as f64) * 0.229 - 0.229
+    let r = if j == 1 { 0.272 } else { 0.437 }
+    tri(V(x, y, z - 0.114), V(x, y, z + 0.114), V(x + r * s, y - 0.056, z), 0xd29152)
+  }
+}
+export func span(length: f64, rise: f64, sag: f64, n: u32, bays: u32, broken: u32) -> u32 {
+  count = 0
+  if broken != 0 {
+    brokenEnd(0.0, 0.0, 1.0)
+    brokenEnd(length, rise, -1.0)
+    return count
+  }
+  assert n > 0 && bays > 0
+  // Flush seams and a narrow bevel keep the boards visible from above.
+  for i in n {
+    let t = (i as f64) / (n as f64)
+    let u = ((i + 1) as f64) / (n as f64)
+    let x = t * length
+    let x2 = u * length
+    let y = profile(rise, sag, t)
+    let y2 = profile(rise, sag, u)
+    let w = if i % 5 == 1 { 0.424 } else { 0.407 }
+    let a = V(x, y, -w)
+    let b = V(x, y, w)
+    let v = V(x2, y2, w)
+    let c = V(x2, y2, -w)
+    let paint: u32 = if i % 3 == 0 { 0xa86237 } else { if i % 5 == 1 { 0xdf9951 } else { 0xc78348 } }
+    let end = x2 - 0.02
+    let top = y2 - 0.005
+    quad(a, b, V(end, top, w), V(end, top, -w), paint)
+    quad(V(end, top, -w), V(end, top, w), v, c, 0x76412b)
+    quad(b, V(x, y - 0.118, w), V(x2, y2 - 0.118, w), v, 0x84422a)
+    quad(c, V(x2, y2 - 0.118, -w), V(x, y - 0.118, -w), a, 0x84422a)
+    quad(V(x, y - 0.118, -w), V(x2, y2 - 0.118, -w), V(x2, y2 - 0.118, w), V(x, y - 0.118, w), 0x603535)
+  }
+  pier(0.0, 0.0, false)
+  pier(length, rise, false)
+  for j in bays {
+    let start = (j as f64) / (bays as f64)
+    let last = ((j + 1) as f64) / (bays as f64)
+    let lo = profile(rise, sag, start)
+    let hi = profile(rise, sag, last)
+    let mid = 0.5 * (start + last)
+    let dip = profile(rise, sag, mid) + 0.348
+    for k in 2 {
+      let side = if k == 0 { 0.348 } else { -0.348 }
+      if j != 0 {
+        wall(start * length, side, lo - 0.167, lo + 0.467, 0.047, 0.047, oak)
+        tower(start * length, side, lo + 0.467, lo + 0.529, 0.072, 0.0, 4, copper)
+      }
+      rope(start * length, lo + 0.425, mid * length, dip, side)
+      rope(mid * length, dip, last * length, hi + 0.425, side)
+    }
+  }
+  return count
+}

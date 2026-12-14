@@ -26,6 +26,24 @@ const { pathToFileURL } = require("node:url");
 				page.evaluate(() =>
 					JSON.parse(localStorage.getItem("cascades-match-v1")),
 				);
+			const fly = async () => {
+				const before = await saved();
+				await choose("fly");
+				await page.waitForSelector("body.flying #flightRoute h1");
+				assert.equal(await page.locator("#modal").isVisible(), false);
+				assert.match(
+					await page.locator("#flightHints").innerText(),
+					/Main menu/,
+				);
+				if (touch) await page.locator('#flightHints [data-key="back"]').tap();
+				else await keys("right", "tour", "back");
+				await open();
+				assert.equal(
+					await page.locator("nav .selected").innerText(),
+					"Fly the Isles",
+				);
+				assert.deepEqual(await saved(), before);
+			};
 			const snap = async (name) => {
 				if (process.env.SHOTS)
 					await page.screenshot({
@@ -64,12 +82,13 @@ const { pathToFileURL } = require("node:url");
 					(touch ? "" : "?tv&native&pad"),
 			);
 			await open();
-			assert.equal(await page.locator("nav button").count(), 3);
+			assert.equal(await page.locator("nav button").count(), 4);
 			assert.equal(await page.locator("header").isVisible(), false);
 			assert.equal(await saved(), null);
 			await snap("launch");
+			await fly();
 			await choose("settings");
-			await choose("light");
+			assert.equal(await page.locator('[data-action="light"]').count(), 0);
 			await choose("return");
 			assert.equal(await saved(), null);
 			await choose("new");
@@ -102,6 +121,7 @@ const { pathToFileURL } = require("node:url");
 				/replaces the current match/,
 			);
 			await keys("tour");
+			assert.ok(!("mood" in (await saved())));
 			const g = (await saved()).g;
 			assert.deepEqual(g.captains, [null, "adaptive", "adaptive", "adaptive"]);
 			assert.equal(g.orders, 2);
@@ -114,14 +134,20 @@ const { pathToFileURL } = require("node:url");
 			await page.reload();
 			await open();
 			await snap("continue");
+			assert.ok(
+				await page
+					.locator("nav")
+					.evaluate((el) => el.getBoundingClientRect().bottom < innerHeight),
+			);
 			assert.match(
 				await page.locator("nav .selected").innerText(),
 				/Continue.*Round.*P1/s,
 			);
+			await fly();
 			await choose("new");
 			await keys("left", "back");
 			await choose("settings");
-			await choose("light");
+			assert.equal(await page.locator('[data-action="light"]').count(), 0);
 			await choose("return");
 			assert.deepEqual((await saved()).g, g);
 			await choose("continue");
@@ -133,6 +159,7 @@ const { pathToFileURL } = require("node:url");
 			assert.deepEqual((await saved()).g.computers, [false, true, true, true]);
 			await keys("back");
 			await choose("settings");
+			assert.doesNotMatch(await page.locator("#modal").innerText(), /Lighting/);
 			await choose("split");
 			assert.equal((await saved()).g.preset, "rivals");
 			assert.deepEqual(errors, []);

@@ -1,10 +1,11 @@
+import { span } from "./encantis/town.js";
 import { claim, outlying, score } from "./territory.js";
 import { profile } from "./profile.js";
 import * as T from "./vendor/three.module.js";
 import { V, Batch, random } from "./mesh.js";
-import { water, time, waterLighting } from "./water.js";
+import { water, time } from "./water.js";
 import { terrain, building } from "./world.js";
-import { sky, moods } from "./sky.js";
+import { sky } from "./sky.js";
 const $ = (s) => document.querySelector(s);
 const test = location.search.includes("test");
 const tv = new URLSearchParams(location.search).has("tv");
@@ -56,14 +57,8 @@ let mood = 0,
 	hover = null;
 let yaw, pitch, scale, focus;
 function lighting() {
-	const colors = moods[mood];
-	bg.setMood(colors);
-	waterLighting(mood === 2);
-	sun.color.set(colors[4]);
-	fill.color.set(colors[5]);
-	sun.intensity = mood === 2 ? 2.15 : 2.52;
-	fill.intensity = mood === 2 ? 1.62 : 2.16;
-	$("#look").textContent = colors[0];
+	bg.setDaylight(mood / 2, sun, fill);
+	$("#look").textContent = ["Sunrise", "Day", "Sunset"][mood];
 }
 let tour = null,
 	tourFrames = 0;
@@ -175,41 +170,7 @@ function path(a, b) {
 function bridge(batch, a, b) {
 	const from = V(a.x, a.y + 0.19, a.z),
 		to = V(b.x, b.y + 0.19, b.z);
-	for (const t of [a, b])
-		batch.box(V(t.x, t.y - 0.12, t.z), 0.77, 0.48, 0.77, 0x78604d);
-	const len = Math.round(from.distanceTo(to));
-	const at = (f, d, h) =>
-		from
-			.clone()
-			.lerp(to, f)
-			.add(
-				V(
-					a.z === b.z ? 0 : d,
-					h + 0.24 * Math.sin(f * Math.PI),
-					a.x === b.x ? 0 : d,
-				),
-			);
-	for (let i = 0; i <= len * 5; i++) {
-		const f = i / (len * 5);
-		batch.beam(
-			at(f, -0.39, 0),
-			at(f, 0.39, 0),
-			0.175,
-			i % 3 === 0 ? 0xbc7948 : 0xcd955b,
-		);
-	}
-	for (const side of [-0.34, 0.34])
-		for (let i = 0; i <= len; i++) {
-			const f = i / len;
-			batch.beam(at(f, side, -0.17), at(f, side, 0.49), 0.09, 0x482e34);
-			if (i)
-				batch.beam(
-					at((i - 1) / len, side, 0.4),
-					at(f, side, 0.4),
-					0.045,
-					0xf1be72,
-				);
-		}
+	span(batch, from, to);
 }
 const smoke = new T.MeshBasicMaterial({
 	color: 0xffebcf,
@@ -746,10 +707,7 @@ function draw(t) {
 	}
 	if (tour) fly(t);
 	time.value = t * 0.001;
-	for (const w of world) {
-		w.animate?.(time.value);
-		exhaust(w, time.value);
-	}
+	for (const w of world) exhaust(w, time.value);
 	renderer.render(scene, camera);
 }
 if (test) {

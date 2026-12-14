@@ -12,6 +12,8 @@ import {
 	routes,
 	owned,
 	oreIncome,
+	islandYield,
+	landmarkName,
 	winners,
 	points,
 	rounds,
@@ -33,10 +35,21 @@ import {
 	assert.deepEqual(oreIncome([island, { kind: "Mine" }]), {
 		base: 1,
 		mines: 1,
-		factories: 2,
+		rigs: 2,
 		income: 4,
 	});
 	assert.equal(oreIncome([]).income, 0);
+	assert.equal(islandYield(island), "3 pts · +2 ore");
+	const capital = {
+		kind: "Keep",
+		built: [{ kind: "Keep" }, { kind: "Farm" }, { kind: "Depot" }],
+	};
+	assert.equal(landmarkName(capital), "Capital");
+	assert.equal(islandYield(capital), "5 pts · +2 troops");
+	assert.equal(
+		islandYield({ kind: "Harbor", built: [{ kind: "Keep" }] }),
+		"3 pts",
+	);
 }
 function connected(g, id) {
 	const visited = new Set([id]);
@@ -70,7 +83,7 @@ for (let seed = 700; seed < 800; seed++) {
 			assert.ok(!connected(g, b.id).has(a.id));
 		}
 	}
-	for (const e of g.edges) e.lift = e.kind !== "bridge";
+	for (const e of g.edges) if (e.kind !== "bridge") e.updraft = true;
 	assert.equal(connected(g, 2).size, 33);
 }
 const g = generateMap(724);
@@ -84,8 +97,14 @@ assert.equal(g.nodes[4].units, 4);
 assert.equal(g.nodes[3].units, 2);
 assert.equal(g.ore[0], 3);
 assert.equal(order(4, "move", 3), undefined);
-assert.ok(!issue(g, 4, order(4, "lift", 3)).error);
-assert.equal(g.ore[0], 0);
+const edge = g.edges.findIndex((e) => e.a === 3 && e.b === 4);
+assert.ok(!choices(g, 4).some((o) => o.edge === edge));
+assert.ok(issue(g, 4, { type: "move", edge, to: 3 }, 1).error);
+assert.equal(g.ore[0], 3);
+assert.equal(g.orders, 1);
+g.edges[edge].updraft = true;
+assert.equal(order(4, "move", 3).kind, "updraft");
+issue(g, 4, { type: "end" });
 assert.equal(g.player, 1);
 g.nodes[4].owner = 1;
 for (g.round = 1; g.round <= 2; g.round++) {
@@ -126,7 +145,7 @@ for (const [p, length] of [
 	assert.equal(choices(m, 0).length, 0);
 }
 console.log(
-	"100 seeded maps, waterfall commitment, lift reversal, elimination and scoring passed",
+	"100 seeded maps, waterfall commitment, updraft return, elimination and scoring passed",
 );
 
 import { plans, cells, fit, key, conflict } from "./plots.mjs";
@@ -191,7 +210,15 @@ assert.equal(preview(garden, 3, attack, 6).defense, 6);
 defended.built.push({ kind: "Armory" });
 assert.equal(preview(garden, 3, attack, 6).defense, 10);
 defended.built.pop();
+defended.built.push({ kind: "Watchtower" });
+assert.equal(preview(garden, 3, attack, 8).defense, 8);
+assert.equal(preview(garden, 3, attack, 8).chance, 0.5);
 garden.chance = false;
+assert.equal(preview(garden, 3, attack, 7).wins, false);
+const fortified = structuredClone(garden);
+assert.equal(issue(fortified, 3, attack, 7).after, 1);
+assert.equal(fortified.nodes[4].owner, defended.owner);
+defended.built.pop();
 assert.equal(issue(garden, 3, attack, 7).after, 1);
 assert.equal(defended.owner, 0);
 assert.equal(points(garden, 0), 6);
@@ -278,7 +305,7 @@ console.log("Last battle, pause, save, resume and CPU handoff passed");
 
 // A final order stays with the active player until they confirm. The outcome
 // must include the action but exclude the next player's income or growth.
-for (const type of ["recruit", "build", "lift", "revive", "aid", "reinforce"]) {
+for (const type of ["recruit", "build", "cut", "revive", "aid", "reinforce"]) {
 	const held = generateMap(724);
 	held.round = 4;
 	held.orders = 1;
@@ -292,8 +319,8 @@ for (const type of ["recruit", "build", "lift", "revive", "aid", "reinforce"]) {
 			...choices(held, a.id).find((o) => o.type === "move" && o.to === b.id),
 			aid: type === "aid",
 		};
-	} else if (type === "lift") {
-		order = choices(held, a.id).find((o) => o.type === "lift");
+	} else if (type === "cut") {
+		order = choices(held, a.id).find((o) => o.type === "cut");
 	} else if (type === "build") {
 		a.lots = ["1,1"];
 		order.plan = fit(a, "Watchtower");
@@ -324,5 +351,77 @@ for (const type of ["recruit", "build", "lift", "revive", "aid", "reinforce"]) {
 	assert.deepEqual(saved, JSON.parse(JSON.stringify(auto)));
 }
 console.log(
-	"Recruit, construction, lift, revival, aid and reinforcement pauses passed",
+	"Recruit, construction, bridge, revival, aid and reinforcement pauses passed",
 );
+// Cuts keep the original endpoints. A rival can reopen from the far bank.
+{
+	const g = newMatch(26000, 4);
+	const span = g.edges.find((e) => e.broken);
+	assert.ok(span);
+	const a = g.nodes[span.a],
+		b = g.nodes[span.b];
+	const order = (n, type) =>
+		choices(g, n.id).find((o) => o.type === type && g.edges[o.edge] === span);
+	g.player = a.owner;
+	assert.notEqual(a.owner, b.owner);
+	assert.ok(!order(a, "move"));
+	const repair = order(a, "repair");
+	assert.equal(issue(g, a.id, repair).cost, 1);
+	assert.ok(!span.broken);
+	const march = order(a, "move");
+	assert.match(preview(g, a.id, march).error, /protected/);
+	assert.ok(issue(g, a.id, repair).error);
+	const cut = order(a, "cut");
+	assert.equal(issue(g, a.id, cut, null, { pauseAfterOrder: true }).cost, 2);
+	assert.equal(g.lastOrder.type, "cut");
+	assert.equal(g.ore[g.player], 0);
+	finishOrder(g);
+	g.player = b.owner;
+	g.round = 3;
+	assert.ok(!order(b, "move"));
+	assert.equal(issue(g, b.id, order(b, "repair")).cost, 1);
+	assert.equal(order(b, "move").to, a.id);
+	assert.equal(g.orders, 1);
+	assert.ok(!preview(g, b.id, order(b, "move")).error);
+}
+
+// The bell is checked at handoff. A captured clock follows the island and
+// multiple clocks never stack. Purchased orders are still independent.
+{
+	const g = newMatch(9102, 2),
+		a = owned(g, 0)[0],
+		b = owned(g, 1)[0];
+	a.lots = Array.from({ length: 81 }, (_, i) =>
+		key((i % 9) - 4, Math.floor(i / 9) - 4),
+	);
+	a.built = [];
+	const clock = fit(a, "Clock");
+	g.ore[0] = plans.Clock.cost;
+	assert.equal(issue(g, a.id, build(clock)).cost, plans.Clock.cost);
+	assert.equal(g.orders, 1);
+	assert.equal(
+		preview(g, a.id, build(fit(a, "Clock"))).error,
+		"Already hold a Grand Clock",
+	);
+	const end = () => issue(g, owned(g)[0].id, { type: "end" });
+	end();
+	end();
+	assert.equal(g.orders, 3);
+	g.ore[0] = 12;
+	issue(g, a.id, donation(g));
+	assert.equal(g.orders, 4);
+	const backup = g.nodes.find((n) => n.owner === neutral);
+	backup.owner = 0;
+	end();
+	g.round = 3;
+	g.edges = [{ a: b.id, b: a.id, kind: "bridge" }];
+	b.units = 40;
+	const attack = choices(g, b.id).find((o) => o.type === "move");
+	assert.ok(issue(g, b.id, attack, 32).wins);
+	assert.equal(g.orders, 1);
+	end();
+	assert.equal(g.orders, 2);
+	b.built = [clock];
+	end();
+	assert.equal(g.orders, 3);
+}

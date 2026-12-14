@@ -1,8 +1,15 @@
 import * as T from "./vendor/three.module.js";
 import { Batch, V } from "./mesh.js";
-import { building } from "./world.js";
+import { architecture } from "./encantis/town.js";
 import { colors } from "./territory.js";
-import { used, plans, placements, key, cells, conflict } from "./plots.mjs";
+import {
+	used,
+	footprints,
+	placements,
+	key,
+	cells,
+	conflict,
+} from "./plots.mjs";
 export function survey(n, w, landings) {
 	const plots = w.tiles.map((t) => [
 		Math.round(t.x - n.x),
@@ -41,7 +48,7 @@ export function survey(n, w, landings) {
 			);
 	}
 	const free = plots.filter((c) => open.has(key(...c)));
-	function edgePlan(kind) {
+	function edgePlan(kind, preserve) {
 		let best = null,
 			score = Infinity;
 		for (const p of placements(n, kind)) {
@@ -50,6 +57,14 @@ export function survey(n, w, landings) {
 				0,
 			);
 			if (cut < score) {
+				if (preserve) {
+					const after = {
+						...n,
+						reserved: [...n.reserved, ...cells(p).map((c) => key(...c))],
+					};
+					if (preserve.some((k) => placements(after, k).next().done)) continue;
+				}
+
 				score = cut;
 				best = p;
 			}
@@ -60,9 +75,21 @@ export function survey(n, w, landings) {
 		const kind =
 			{ Mine: "Depot", Foundry: "Factory", Harbor: "Depot" }[n.kind] || n.kind;
 		n.base =
-			(open.size > plans[kind].tiles.length && edgePlan(kind)) ||
+			(open.size > footprints[kind].tiles.length && edgePlan(kind)) ||
 			(open.size > 2 && edgePlan("Depot")) ||
 			null;
+		if (kind === "Keep" && n.base?.kind === "Keep" && open.size >= 10) {
+			// Prefer the six-tile palace only when the original settlement's
+			// most useful opening blueprints still fit.
+			const prior = {
+				...n,
+				reserved: [...n.reserved, ...cells(n.base).map((c) => key(...c))],
+			};
+			const keep = ["Armory", "Farm", "Factory", "Keep"].filter(
+				(k) => !placements(prior, k).next().done,
+			);
+			n.base = edgePlan("Palace", keep) ?? n.base;
+		}
 		if (!n.base)
 			n.outpost = free
 				.map((c) => key(...c))
@@ -71,7 +98,7 @@ export function survey(n, w, landings) {
 	if (n.base) n.reserved.push(...cells(n.base).map((c) => key(...c)));
 	if (n.outpost) n.reserved.push(n.outpost);
 	// A pennant fits beside a plot at the front rim, without monopolizing it.
-	// Pick the clearest rim point away from bridge and lift landings.
+	// Pick the clearest rim point away from bridge landings and wind routes.
 	let best = -Infinity;
 	for (let i = -9; i <= 9; i++) {
 		const x = i * 0.075 * w.rx;
@@ -96,7 +123,7 @@ export function survey(n, w, landings) {
 // Internal edges cancel, so an L or T has no seams or interior walls.
 function perimeter(kind) {
 	const edges = new Map();
-	for (const [x, z] of plans[kind].tiles) {
+	for (const [x, z] of footprints[kind].tiles) {
 		const corners = [
 			[-0.5, -0.5],
 			[0.5, -0.5],
@@ -122,28 +149,9 @@ function perimeter(kind) {
 	});
 }
 const outlines = Object.fromEntries(
-	Object.keys(plans).map((k) => [k, perimeter(k)]),
+	Object.keys(footprints).map((k) => [k, perimeter(k)]),
 );
-// A bronze casting bowl marks a scoring island, even on a one-tile base.
-function crucible(b, center, tone) {
-	const band = (h, top, bottom, height, color) =>
-		b.cylinder(
-			V(center.x, center.y + h, center.z),
-			top,
-			bottom,
-			height,
-			color,
-			10,
-		);
-	band(0.25, 0.38, 0.47, 0.5, 0x394052);
-	band(0.47, 0.46, 0.46, 0.15, tone);
-	band(0.84, 0.5, 0.31, 0.65, 0xaf532c);
-	band(1.14, 0.53, 0.53, 0.12, 0x392e35);
-	band(1.22, 0.48, 0.51, 0.06, 0xffae38);
-	band(1.26, 0.41, 0.41, 0.04, 0xff570e);
-	band(1.29, 0.32, 0.36, 0.04, 0xffed84);
-}
-function complex(b, w, p, foundry = false) {
+function complex(b, w, p, model = p.kind) {
 	const lots = cells(p).map((c) => w.maps.get(key(...c)));
 	const y = Math.max(...lots.map((t) => t.y)) + 0.08,
 		base = Math.min(...lots.map((t) => t.y)) - y - 0.43;
@@ -152,16 +160,6 @@ function complex(b, w, p, foundry = false) {
 		sn = Math.sin(angle);
 	const pos = (x, h, z) =>
 		V(lots[0].x + x * cs + z * sn, y + h, lots[0].z + z * cs - x * sn);
-	const tone = colors[w.owner],
-		slate = 0x344052,
-		stone = 0xe4cc9c,
-		iron = 0x273744,
-		oak = 0x844837,
-		gold = 0xffcc64;
-	const box = (x, h, z, dx, dy, dz, c) =>
-		b.box(pos(x, h, z), dx, dy, dz, c, angle);
-	const drum = (x, h, z, r1, r2, height, c, sides = 8) =>
-		b.cylinder(pos(x, h, z), r1, r2, height, c, sides, angle + Math.PI / sides);
 	function shell(lo, hi, inset, c) {
 		const outline = outlines[p.kind],
 			n = outline.length;
@@ -183,104 +181,9 @@ function complex(b, w, p, foundry = false) {
 		for (const [i, j, k] of T.ShapeUtils.triangulateShape(corners, []))
 			b.tri(roof[i], roof[k], roof[j], c);
 	}
-	function gable(x, z, h, length, width, rise, c, alongZ = false) {
-		const v = (a, d, y) =>
-			alongZ ? pos(x + d, h + y, z + a) : pos(x + a, h + y, z + d);
-		const l = length / 2,
-			r = width / 2;
-		for (const s of [-1, 1]) {
-			const a = v(-l, s * r, 0),
-				d = v(l, s * r, 0),
-				e = v(l, 0, rise),
-				f = v(-l, 0, rise);
-			b.tri(a, d, e, c);
-			b.tri(e, f, a, c);
-			b.tri(v(s * l, -r, 0), v(s * l, r, 0), v(s * l, 0, rise), stone);
-		}
-		b.beam(v(-l, 0, rise), v(l, 0, rise), 0.055, gold);
-	}
 	shell(base, -0.07, 0.035, 0x695951);
 	shell(-0.07, 0, 0.018, 0xb69c78);
-	if (foundry) {
-		crucible(b, pos(0, 0, 0), tone);
-		for (const [x, z] of plans[p.kind].tiles.slice(1)) {
-			box(x, 0.13, z, 0.86, 0.26, 0.86, slate);
-			for (const offset of [-0.21, 0.21])
-				box(x + offset, 0.39, z, 0.33, 0.26, 0.72, 0xb96627);
-			box(x, 0.63, z, 0.34, 0.23, 0.7, gold);
-		}
-	} else if (p.kind === "Factory") {
-		shell(0, 0.64, 0.115, 0x9b4e36);
-		shell(0.64, 0.71, 0.075, tone);
-		for (let i = 0; i < 5; i++) {
-			const z = -1.19 + i * 0.41;
-			gable(0, z, 0.71, 0.88, 0.41, 0.17, slate);
-			for (const x of [-0.39, 0.39]) box(x, 0.39, z, 0.034, 0.27, 0.23, iron);
-		}
-		box(0.5, 0.75, 1, 1.8, 0.12, 0.85, slate);
-		for (const x of [0.78, 1.18]) {
-			drum(x, 1.34, 1, 0.114, 0.165, 1.22, oak);
-			drum(x, 1.73, 1, 0.142, 0.144, 0.13, stone);
-			drum(x, 1.96, 1, 0.15, 0.15, 0.1, iron);
-		}
-		box(0.1, 0.34, 1.394, 0.5, 0.66, 0.035, iron);
-	} else if (p.kind === "Keep") {
-		shell(0, 0.78, 0.16, stone);
-		shell(0.78, 0.89, 0.1, tone);
-		for (const x of [-0.18, 1.18])
-			for (const z of [-0.18, 1.18]) {
-				drum(x, 0.65, z, 0.27, 0.29, 1.3, stone);
-				drum(x, 1.31, z, 0.31, 0.31, 0.14, slate);
-				drum(x, 1.64, z, 0.025, 0.36, 0.63, tone);
-				drum(x, 1.98, z, 0.019, 0.035, 0.15, gold);
-			}
-		box(0.5, 1.25, 0.5, 0.92, 1.22, 0.94, 0xffe8b9);
-		for (const i of [0.21, 0.5, 0.79]) {
-			box(i, 1.52, 0.98, 0.105, 0.29, 0.025, iron);
-			box(0.97, 1.52, i, 0.025, 0.29, 0.105, iron);
-		}
-		drum(0.5, 2.26, 0.5, 0.03, 0.78, 0.91, tone, 4);
-		drum(0.5, 2.8, 0.5, 0.02, 0.04, 0.34, gold);
-		box(0.5, 0.34, 1.36, 0.47, 0.68, 0.07, iron);
-		box(0.5, 0.73, 1.39, 0.6, 0.09, 0.11, oak);
-	} else if (p.kind === "Watchtower") {
-		drum(0, 0.47, 0, 0.29, 0.4, 0.94, stone);
-		drum(0, 0.94, 0, 0.43, 0.36, 0.17, oak);
-		for (const x of [-0.22, 0.22])
-			for (const z of [-0.22, 0.22]) box(x, 1.2, z, 0.07, 0.51, 0.07, iron);
-		drum(0, 1.19, 0, 0.18, 0.17, 0.37, gold);
-		drum(0, 1.63, 0, 0.04, 0.47, 0.48, tone);
-		drum(0, 1.91, 0, 0.035, 0.055, 0.14, gold);
-	} else if (p.kind === "Armory") {
-		shell(0, 0.62, 0.12, 0x677689);
-		shell(0.62, 0.71, 0.075, iron);
-		gable(0, 0, 0.71, 2.89, 0.91, 0.42, tone);
-		gable(0, 0.84, 0.71, 1.23, 0.85, 0.32, slate, true);
-		for (const x of [-1.26, -0.95, -0.64, 0.64, 0.95, 1.26])
-			box(x, 0.44, 0.39, 0.09, 0.26, 0.05, iron);
-		box(0, 0.29, 1.39, 0.44, 0.58, 0.05, oak);
-		for (const x of [-1.24, 1.24]) drum(x, 0.67, 0, 0.18, 0.2, 1.34, stone, 4);
-	} else if (p.kind === "Farm") {
-		for (let j = 0; j < 7; j++)
-			box(
-				j * 0.125 - 0.375,
-				0.079,
-				0.53,
-				0.094,
-				0.15,
-				1.79,
-				j % 2 ? 0xeaba42 : 0xaeb83b,
-			);
-		box(0.84, 0.32, 0, 0.98, 0.62, 0.69, stone);
-		gable(0.84, 0, 0.63, 1.12, 0.84, 0.41, tone);
-		box(0.79, 0.235, 0.355, 0.27, 0.47, 0.05, oak);
-		for (const x of [-0.44, 0.44]) box(x, 0.16, 1, 0.04, 0.25, 0.93, oak);
-	} else {
-		shell(0, 0.42, 0.1, oak);
-		gable(0.5, 0, 0.42, 1.92, 0.88, 0.38, tone);
-		for (const x of [-0.18, 0.5, 1.18])
-			box(x, 0.18, 0.41, 0.39, 0.36, 0.04, slate);
-	}
+	architecture(b, model, lots.length, pos(0, 0, 0), p.turn, colors[w.owner]);
 }
 export function develop(b, w, n, preview) {
 	const taken = used(n);
@@ -288,18 +191,22 @@ export function develop(b, w, n, preview) {
 		for (const c of cells(preview)) taken.add(key(...c));
 		complex(b, w, preview);
 	}
-	if (n.base) complex(b, w, n.base, n.kind === "Foundry");
+	const landmark = n.kind === "Keep" ? "Capital" : n.kind;
+	if (n.base) complex(b, w, n.base, landmark);
 	if (n.outpost) {
 		const tile = w.maps.get(n.outpost);
-		if (n.kind === "Foundry") crucible(b, tile, colors[w.owner]);
-		else building(b, tile, n.kind === "Keep" ? "Keep" : "Farm");
+		b.box(V(tile.x, tile.y - 0.19, tile.z), 0.92, 0.54, 0.92, 0x695951);
+		architecture(
+			b,
+			landmark,
+			1,
+			V(tile.x, tile.y + 0.08, tile.z),
+			0,
+			colors[w.owner],
+		);
 	}
 	for (const p of n.built) complex(b, w, p);
-	for (const [k, t] of w.maps)
-		if (!taken.has(k) && t.woods) {
-			b.positions.push(...t.woods.positions);
-			b.colors.push(...t.woods.colors);
-		}
+	for (const [k, t] of w.maps) if (!taken.has(k) && t.woods) b.append(t.woods);
 }
 const gridMat = new T.MeshBasicMaterial({
 	vertexColors: true,

@@ -1,11 +1,12 @@
 // The guide and the board use the same order sequence.
-import { donationCosts } from "./routes.mjs";
+import { donationCosts, bridgeCosts } from "./routes.mjs";
 export const commands = [
 	["move", "Send troops", ""],
 	["recruit", "Recruit 3", "2 ore"],
 	["build", "Build", "X"],
 	["map", "Island map", "Y"],
-	["lift", "Build lift", "3 ore"],
+	["repair", "Build bridge", bridgeCosts.repair + " ore"],
+	["cut", "Break bridge", bridgeCosts.cut + " ore"],
 	["donate", "Extra order", donationCosts[0] + " ore"],
 	["revive", "Revive", "1 order"],
 	["end", "End turn", ""],
@@ -14,7 +15,8 @@ export function orderList(selected, choices, ore, units, input) {
 	return commands
 		.filter(
 			([t]) =>
-				!["revive", "donate"].includes(t) || choices.some((o) => o.type === t),
+				!["revive", "donate", "cut", "repair"].includes(t) ||
+				choices.some((o) => o.type === t),
 		)
 		.map(([type, label, tag]) => {
 			const present = choices.find((o) => o.type === type);
@@ -22,8 +24,8 @@ export function orderList(selected, choices, ore, units, input) {
 			const dim =
 				!present ||
 				(type === "donate" && ore < present.cost) ||
+				ore < bridgeCosts[type] ||
 				(type === "move" && units < 2) ||
-				(type === "lift" && ore < 3) ||
 				(type === "recruit" && ore < 2) ||
 				(type === "build" && !ore);
 			return (

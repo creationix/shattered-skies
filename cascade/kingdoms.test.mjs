@@ -27,35 +27,7 @@ import { surveyIsland } from "./crossing.js";
 import { lobby, settings, setupKey } from "./lobby.mjs";
 import { stormChoices, resolveStorm } from "./storms.mjs";
 import { cultures, kingdom } from "./cultures.mjs";
-import { arrangement, books, playlist } from "./score.mjs";
-assert.equal(cultures.length, books.length);
-const titles = new Set();
-for (const [i, book] of books.entries()) {
-	for (let seed = 0; seed < 100; seed++) {
-		const tracks = playlist(i, seed, 50);
-		assert.equal(tracks.length, 50);
-		assert.deepEqual(playlist(i, seed), tracks.slice(0, 10));
-		assert.deepEqual(playlist(i, seed, 50), tracks);
-		assert.equal(new Set(tracks.slice(0, 4)).size, 4);
-		assert.ok(tracks.every((s, j) => s !== tracks[j - 1]));
-	}
-	for (const [k, [title]] of book[5].entries()) {
-		titles.add(title);
-		for (let j = 0; j < 32; j++) {
-			const { events, seconds } = arrangement(i, k, j);
-			assert.ok(events.length > 1);
-			for (const e of events)
-				assert.ok(
-					e.t < seconds &&
-						e.pitch >= 30 &&
-						e.pitch <= 95 &&
-						e.duration > 0 &&
-						e.amp > 0,
-				);
-		}
-	}
-}
-assert.equal(titles.size, 40);
+assert.equal(cultures.length, 10);
 for (let count = 2; count <= 10; count++) {
 	const game = newMatch(724, count);
 	const before = structuredClone(game);
@@ -128,8 +100,12 @@ for (const kind of ["pass", "falls"]) {
 		routes(g, e.a).find((r) => r.to === e.b).kind,
 		kind === "pass" ? "blocked" : "falls",
 	);
-	assert.equal(e.lift, false);
-	assert.ok(choices(g, e.b).some((x) => x.type === "move" && x.to === e.a));
+	assert.deepEqual(
+		choices(g, e.b)
+			.filter((o) => o.to === e.a)
+			.map((o) => [o.type, o.kind]),
+		[["move", "updraft"]],
+	);
 }
 room.row = 0;
 for (let i = 0; i < 5; i++) setupKey(room, "right");
@@ -189,7 +165,8 @@ assert.equal(
 	issue(narrow, starting.id, { type: "build", plan: tower }).cost,
 	1,
 );
-assert.equal(armorBonus(starting), 1);
+assert.equal(armorBonus(starting), 2);
+assert.equal(narrow.orders, 1);
 assert.equal(conflict(starting, tower), "Site occupied");
 const reload = structuredClone(starting);
 surveyIsland(narrow, reload);
@@ -221,7 +198,7 @@ for (const size of [5, 6, 7, 8, 9, 10]) {
 			const seen = new Set([home.id]);
 			for (const id of seen)
 				for (const r of routes(map, id))
-					if (r.kind !== "blocked") seen.add(r.to);
+					if (r.kind !== "blocked" || map.edges[r.edge].broken) seen.add(r.to);
 			assert.equal(seen.size, map.nodes.length);
 		}
 		for (const chance of [true, false]) {
@@ -262,7 +239,7 @@ for (const size of [5, 6, 7, 8, 9, 10]) {
 }
 console.log({ homes, armories, towers });
 console.log(
-	"40 scores, playlist shuffles, color swaps, directional wind and",
+	"Color swaps, directional wind and",
 	matches,
 	"large matches passed with",
 	gifts,

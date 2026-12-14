@@ -1,3 +1,4 @@
+import { spanShape } from "./encantis/town.js";
 import * as T from "./vendor/three.module.js";
 import { V, random } from "./mesh.js";
 import { time } from "./water.js";
@@ -60,9 +61,12 @@ export function eventScene(scene, kind, n, land, bridge) {
 	const roll = random(n.id * 3141 + 91);
 	const center = V(n.x, n.y + 0.82, n.z);
 	const base = land.position.clone();
-	const quake = kind === "quake",
+	const cut = kind === "cut",
+		quake = kind === "quake" || cut,
 		fire = kind === "squall",
 		rain = kind === "rain";
+	const deck = bridge && spanShape(bridge[0], bridge[1]);
+	if (cut && bridge) center.copy(deck.point(0.5));
 	const flashes = fire
 		? [
 				[-1.45, 0.3, 0.44],
@@ -189,35 +193,34 @@ export function eventScene(scene, kind, n, land, bridge) {
 			halos[0].scale.setScalar(6 + 5 * Math.sin(Math.min(1, t / 2) * Math.PI));
 			if (quake) {
 				const shock = Math.sin(Math.PI * Math.min(1, t / 1.9)) * fade;
-				land.position
-					.copy(base)
-					.add(
-						V(
-							Math.sin(51 * t) * 0.34,
-							Math.cos(39 * t) * 0.25,
-							Math.cos(45 * t) * 0.28,
-						).multiplyScalar(shock),
-					);
+				if (!cut)
+					land.position
+						.copy(base)
+						.add(
+							V(
+								Math.sin(51 * t) * 0.34,
+								Math.cos(39 * t) * 0.25,
+								Math.cos(45 * t) * 0.28,
+							).multiplyScalar(shock),
+						);
 				if (bridge) {
 					const [p, q] = bridge,
 						dir = q.clone().sub(p),
 						yaw = -Math.atan2(dir.z, dir.x);
-					const count = Math.min(44, Math.ceil(dir.length() * 3));
+					const count = Math.min(48, deck.boards);
 					for (let i = 0; i < count; i++) {
 						const f = (i + 0.5) / count;
-						const pos = p.clone().lerp(q, f).sub(center);
+						const pos = deck.point(f).sub(center);
 						const [u, v, w] = particles[i];
-						const flight = Math.sin(
-							Math.PI * Math.min(1, Math.max(0, (t - 0.18 - u * 0.24) / 1.39)),
-						);
+						const flight = Math.max(0, t - 0.13 - u * 0.22);
 						add(
 							boards,
 							pos.x + flight * (w - 0.5) * 5,
-							pos.y - 0.32 * Math.sin(f * Math.PI) + flight * (0.9 + v * 5),
+							pos.y - 0.059 + flight * (3 + v * 6) - 12 * flight * flight,
 							pos.z + flight * (u - 0.5) * 5,
-							0.28,
-							0.18,
-							0.88,
+							deck.length / count,
+							0.118,
+							0.814,
 							i % 2 ? 5 : 6,
 							flight * 5,
 							yaw,

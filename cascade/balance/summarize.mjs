@@ -71,7 +71,6 @@ function record(b, g) {
 			takes: s.takes,
 			aid: s.aid,
 			builds: sum(Object.values(s.builds)),
-			lifts: s.lifts,
 			claims: s.claims,
 			earlyOut: s.out > 0 && s.out <= 5,
 			missed: s.missed,

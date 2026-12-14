@@ -170,7 +170,7 @@ export function play(
 		farewells: 0,
 		rain: 0,
 		squall: 0,
-		thaw: 0,
+		updraft: 0,
 		tailwind: 0,
 		one: 0,
 		trapped: 0,

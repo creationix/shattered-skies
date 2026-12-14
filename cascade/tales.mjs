@@ -4,139 +4,149 @@ import { percent } from "./routes.mjs";
 export const tales = [
 	[
 		"Whiteout",
-		"A bank of cloud swallowed the signal flags. Two wings of the losing fleet never saw the order to turn.",
+		"Cloud rolled over the ridge. By the time we saw their colors, they had the high ground.",
 	],
 	[
-		"The bell that rang twice",
-		"An echo off the cliffs sounded like the recall bell. Half the crew turned for home.",
+		"Two bells",
+		"An echo sounded like the recall bell. We turned back at the worst possible moment.",
 	],
 	[
-		"Boiler fever",
-		"A fever swept through the engine rooms overnight. The relief crews had never flown together.",
+		"Camp fever",
+		"Half the watch woke up shivering. The rest of us had been on our feet all night.",
 	],
 	[
 		"Black frost",
-		"Ice sealed the steering cables. The lead ship could only turn to port.",
+		"The rocks looked dry. The first rank slid down the slope and took the rest of us along.",
 	],
 	[
-		"The borrowed colors",
-		"A courier flew the wrong pennant. The reserve followed it straight out of the battle.",
+		"Borrowed colors",
+		"Their scouts wore our colors. We followed them down a dead end.",
 	],
 	[
-		"An ill wind",
-		"The wind shifted just as the sails went up. A whole squadron drifted below the cliffs.",
+		"A loose buckle",
+		"A pack burst open on the steps. We lost the path in a scramble of rolling kettles.",
 	],
 	[
 		"The rookery",
-		"Thousands of cliff swifts took flight at once. The lookouts lost sight of the flagship.",
+		"A thousand cliff swifts rose from the rocks. Our lookout missed the signal.",
 	],
 	[
 		"Fool’s north",
-		"A seam of lodestone turned every compass toward the island. The navigators argued until it was over.",
+		"A vein of lodestone fooled our compass. We came out on the wrong side of the hill.",
 	],
 	[
-		"Cold start",
-		"Rain got into the coal bunkers. By the time the boilers caught, the fight was decided.",
+		"A cold breakfast",
+		"Sparks lit the grain sacks. We spent the first hour saving what we could of our food.",
 	],
 	[
-		"A missing tooth",
-		"A single brass tooth snapped off the signal drum. Every order came out one beat late.",
+		"One beat late",
+		"A brass tooth snapped off the signal drum. We marched when we should have stopped.",
 	],
 	[
 		"The empty watch",
-		"The tower clock stopped at dawn. Nobody woke the second watch.",
+		"The town clock stopped before dawn. Nobody woke the second watch.",
 	],
 	[
-		"The false skyline",
-		"Sunlight on the cloud deck cast a second island in the mist. The scouts reported the wrong approach.",
+		"Mirage",
+		"We counted their shadows in the mist as a second column and fell back.",
 	],
 	[
 		"The long lunch",
-		"A spoiled barrel of pickled eels kept the best pilots below decks.",
+		"The pickled eels smelled fine. Half our company was sick by noon.",
 	],
 	[
-		"Tangled lines",
-		"Two mooring cables caught on the same hook. The biggest ships spent the battle tied together.",
+		"Bramble lane",
+		"A thicket of hookthorn caught our cloaks. We emerged one at a time.",
 	],
 	[
 		"The skyquake",
-		"A tremor rocked the floating island. The signal tower tilted until its lantern pointed at the ground.",
+		"A tremor knocked our signal lantern off its perch. Nobody saw the call for help.",
 	],
 	[
-		"The narrow way",
-		"A cargo barge broke loose and blocked the landing. Reinforcements circled helplessly above it.",
+		"Market day",
+		"A flock of woolly goats filled the road. Our reserves got there just in time to see us retreat.",
 	],
 	[
-		"A page out of date",
-		"The admiral’s chart predated the last landslide. The sheltered passage was solid rock.",
+		"An old map",
+		"Our map showed a path where the hillside had fallen away last winter.",
 	],
 	[
-		"Silent running",
-		"A steam leak drowned out the speaking tubes. Nobody on deck heard the change of plan.",
+		"The mill",
+		"The mill whistles drowned out our orders. The front rank went left and the rest went right.",
 	],
 	[
 		"Gilded glare",
-		"The sun flashed off a thousand brass roof tiles. For a crucial minute the lookouts were blind.",
+		"Sunlight flashed off the brass rooftops. We lost sight of their advance.",
 	],
 	[
 		"The wrong crate",
-		"The quartermaster sent spare teacups instead of spare drive belts.",
+		"We asked for dry boots. The quartermaster sent a hundred left feet.",
 	],
 	[
 		"Blue lightning",
-		"Static leapt between the signal masts. Every lamp flashed the retreat code at once.",
+		"A flash lit every signal mirror on the ridge. We mistook it for the retreat code.",
 	],
 	[
-		"High tide in the sky",
-		"A rising river tore the landing stage from its chains. The relief flight had nowhere to land.",
-	],
-	[
-		"A captain short",
-		"The command lift jammed between decks. Its passengers included the captain and both deputies.",
+		"The night shift",
+		"We marched all night to get ahead of them. They were already there, rested and waiting.",
 	],
 	[
 		"The silk moths",
-		"A swarm of silk moths clogged the intakes. The engines overheated one by one.",
-	],
-	[
-		"Stowaways",
-		"Sky rats chewed through the lantern wicks. The formation scattered in the dark.",
-	],
-	[
-		"A costly shortcut",
-		"The vanguard took a shortcut under the island. A downdraft pinned it there until dusk.",
-	],
-	[
-		"The brass choir",
-		"A valve stuck open and every whistle sounded at once. The pilots mistook it for the all-clear.",
+		"A cloud of silk moths covered our lanterns. We lost the trail in the dark.",
 	],
 	[
 		"The broken seal",
-		"Ink ran across a rain-soaked dispatch. The reserve read ‘wait’ where the captain had written ‘west’.",
-	],
-	[
-		"False dawn",
-		"A lantern festival lit the clouds before sunrise. The scouts signaled too early.",
-	],
-	[
-		"An unexpected eclipse",
-		"A passing island cast the harbor into shadow. The lead pilot missed the landing lights.",
-	],
-	[
-		"Sparks on the wind",
-		"A shower of sparks set the signal kites alight. The fleet lost its eyes above the clouds.",
-	],
-	[
-		"One loose knot",
-		"A ballast sack broke free and the flagship shot skyward. The rest of the fleet lost its bearings.",
+		"Rain blurred the captain’s note. We read ‘wait’ where it said ‘west’.",
 	],
 ];
-export function upset(g, r, attacker, defender, place) {
+// A crossing story depends on which side lost. Only attackers travel.
+const crossings = {
+	bridge: [
+		[
+			"Loose planks",
+			"A plank tipped beneath the front rank. We bunched up halfway across the bridge.",
+		],
+		[
+			"The far bank",
+			"We watched the main road. They crossed the bridge under cover of mist and got behind us.",
+		],
+	],
+	falls: [
+		[
+			"Undertow",
+			"The current pulled our swimmers past the landing. We reached the bank in scattered groups.",
+		],
+		[
+			"Behind the spray",
+			"We watched the shallows. They swam down the falls and climbed out behind the spray.",
+		],
+	],
+	updraft: [
+		[
+			"Crosswind",
+			"A gust split our group as we rode the updraft. We had to climb back to the trail.",
+		],
+		[
+			"A fresh wind",
+			"We thought the cliff was safe. A sudden updraft carried them straight to the rim.",
+		],
+	],
+};
+export function upset(g, r, attacker, defender, place, route) {
 	if (r.chance == null || r.chance === 0.5 || r.wins === r.chance > 0.5)
 		return null;
-	// An odd stride visits every entry in this 32-story collection before repeating.
-	const [title, story] =
-		tales[((g.seed >>> 0) + 13 * (g.upsets || 0)) % tales.length];
+	const crossing = crossings[route];
+	const key = route + "-" + Number(r.wins);
+	const useRoute =
+		crossing && !g.crossingTales?.[key] && (g.upsets || 0) % 3 === 0;
+	if (useRoute) (g.crossingTales ??= {})[key] = true;
+	const [title, story] = useRoute
+		? crossing[Number(r.wins)]
+		: tales[
+				((g.seed >>> 0) +
+					13 * ((g.upsets || 0) - Object.keys(g.crossingTales || {}).length)) %
+					tales.length
+			];
 	g.upsets = (g.upsets || 0) + 1;
 	return {
 		title,

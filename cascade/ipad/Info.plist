@@ -5,8 +5,8 @@
 <key>CFBundleDisplayName</key><string>Shattered Skies</string>
 <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
-<key>CFBundleVersion</key><string>16</string>
-<key>CFBundleShortVersionString</key><string>2.5</string>
+<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleShortVersionString</key><string>2.6</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>UILaunchScreen</key><dict/>
 <key>UIRequiresFullScreen</key><true/>

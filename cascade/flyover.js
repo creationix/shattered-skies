@@ -1,3 +1,4 @@
+import { spanShape } from "./encantis/town.js";
 // The tour has a private random stream. It never consumes a combat roll or
 // writes to the saved match. A crossing can be filmed in either direction.
 import { V, random } from "./mesh.js";
@@ -58,12 +59,14 @@ export function skyline(land) {
 function* journeys(g, rng) {
 	const exits = g.nodes.map(() => []);
 	for (const e of g.edges) {
-		if (e.kind === "pass" && !e.lift && !e.updraft) continue;
+		if (e.broken) continue;
+		if (e.kind === "pass" && !e.updraft) continue;
 		exits[e.a].push({ to: e.b, e });
 		exits[e.b].push({ to: e.a, e });
 	}
 	const visits = new Map();
-	let at = Math.floor(rng() * g.nodes.length),
+	const starts = g.nodes.filter((n) => exits[n.id].length);
+	let at = starts[Math.floor(rng() * starts.length)].id,
 		prev = -1;
 	for (let turn = 0; ; turn++) {
 		visits.set(at, turn);
@@ -115,12 +118,8 @@ function waypoints(leg, world, endpoints, rng) {
 	}
 	if (e.kind === "bridge") {
 		const [p, q] = endpoints(a, b);
-		for (let i = 0; i <= 8; i++) {
-			const t = i / 8;
-			const pos = p.clone().lerp(q, t);
-			pos.y -= 0.32 * Math.sin(Math.PI * t);
-			path.push(pos);
-		}
+		const deck = spanShape(p, q);
+		for (let i = 0; i <= 8; i++) path.push(deck.point(i / 8));
 	} else if (e.kind === "falls") {
 		const river = world[top.id];
 		const local = (x, h, z) =>
@@ -142,7 +141,7 @@ function waypoints(leg, world, endpoints, rng) {
 			e.a === a.id ? endpoints(a, b, 1.7) : endpoints(b, a, 1.7)
 		).slice(0, 2);
 		if (e.a !== a.id) pair.reverse();
-		for (const v of pair) path.push(v.add(V(0, e.lift ? 1.9 : 0.35, 0)));
+		for (const v of pair) path.push(v.add(V(0, 0.35, 0)));
 	}
 	path.push(point(b));
 	return path;

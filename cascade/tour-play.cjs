@@ -35,8 +35,22 @@ const { pathToFileURL } = require("node:url");
 		await page.addInitScript((save) => {
 			localStorage.setItem("cascades-match-v1", save);
 			localStorage.setItem("cascades-guide-v1", "seen");
-			localStorage.setItem("sky-music", "off");
 			localStorage.setItem("sky-effects", "off");
+			localStorage.setItem("sky-ambience", "on");
+			localStorage.setItem("sky-anthem", "on");
+			window.performances = 0;
+			window.finishes = 0;
+			const proto = AudioBufferSourceNode.prototype,
+				start = proto.start,
+				stop = proto.stop;
+			proto.start = function (...args) {
+				if (this.buffer?.duration > 60 && !this.loop) window.performances++;
+				return start.apply(this, args);
+			};
+			proto.stop = function (...args) {
+				if (this.buffer?.duration > 60) window.finishes++;
+				return stop.apply(this, args);
+			};
 		}, save);
 		await page.goto(
 			process.env.PLAY_URL ||
@@ -57,7 +71,13 @@ const { pathToFileURL } = require("node:url");
 		const saved = () =>
 			page.evaluate(() => localStorage.getItem("cascades-match-v1"));
 		const before = await saved();
-		await pad("tour");
+		await page.locator('[data-action="fly"]').click();
+		await page.waitForSelector("#flightRoute h1");
+		await page.waitForTimeout(600);
+		await pad("back");
+		assert.equal(await page.evaluate(() => performances), 0);
+		assert.equal(await saved(), before);
+		await page.locator('[data-action="continue"]').click();
 		const result = await page.locator("#order").innerText();
 		console.log(result);
 		assert.match(await page.locator("#keys").innerText(), /Fly the isles/);
@@ -68,6 +88,9 @@ const { pathToFileURL } = require("node:url");
 		const first = await page.locator("#flightRoute").textContent();
 		await page.waitForTimeout(1500);
 		await snap("flight");
+		await page.waitForFunction(() => performances === 1, null, {
+			timeout: 5000,
+		});
 		console.log(first);
 		await pad("right", "right");
 		assert.match(await page.locator("#flightHints").innerText(), /2×/);
@@ -83,6 +106,10 @@ const { pathToFileURL } = require("node:url");
 		await page.waitForTimeout(400);
 		await snap("flight-resize");
 		await pad("back");
+		assert.deepEqual(
+			await page.evaluate(() => [performances, finishes]),
+			[1, 1],
+		);
 		assert.equal(await page.locator("#order").innerText(), result);
 		assert.equal(await saved(), before);
 		await page.keyboard.press("Enter");
@@ -97,7 +124,7 @@ const { pathToFileURL } = require("node:url");
 		assert.ok(await page.locator("#modal").isVisible());
 		assert.deepEqual(errors, []);
 		console.log(
-			"10-player tour, route change, speed, resize, reentry, final scores and save passed",
+			"Victory-only score, ambience, 10-player tour, route change, speed, resize, reentry, final scores and save passed",
 		);
 	} finally {
 		await browser.close();

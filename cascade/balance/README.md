@@ -1,5 +1,7 @@
 # The Cascades · Balance lab
 
+[Read the latest bridge, final-turn and airship study](COUCH.md) for the current rules.
+
 [Open the interactive results](Results.html) or [preview the first page](results.png). The report is one offline file. The runners need a modern Node.js installation. They ran on Node 26. Run the examples from the cascade folder. No browser, GPU or TV is needed for the simulations.
 
 [Explore weather and island gifts](Weather.html) in a separate set of 296,000 free-for-all games. [Read the rules and reproduce the experiment](WEATHER.md).
@@ -21,6 +23,24 @@ The main comparison changes both the players and the rules. The controlled compa
 A lone Raider against three Patient captains earned 37.7% in predictable combat. Substituting Opportunists who can break their waiting period cut that to 29.1%. In High Chance the equivalent numbers were 33.7% and 27.5%. On 2,000 fresh maps with varied opponents, Opportunist earned 20.7% and 21.1% respectively. Aggression pays. Waiting for an opening can work, but a rigid refusal to attack often gives up too much land.
 
 For family play, try two humans against a Raider and Builder in free-for-all. Watch how long someone who loses their last island has to wait, whether the leader can see a coalition coming, and whether the upset stories interrupt a good turn. The models cannot measure enjoyment or how siblings bargain. In four-player High Chance, surprise results averaged 8.4 per game. Two-versus-one is deliberately easy practice. Duel Raiders still have an edge in predictable combat.
+
+## Compare captain versions
+
+Run `node balance/faceoff.mjs path/to/older/captain.mjs 6500` against an earlier checkout with a compatible `decide(g)` export. Keep that checkout’s imports and compiled modules beside it. Add a final argument such as `3` for a quick run on three seeds per map size. Using the current captain as its own reference should give exactly 50% win share in every row.
+
+Each game alternates seats between two versions of Adaptive, then repeats with the seats swapped. Both versions use the current game rules, a shared weather policy and the same starting roll stream. Each row reports the current version’s percentage of win credit with ties split evenly, the average per-player score difference, chain attempts and voluntary turn endings [previous, current].
+
+The Encantis planner earned 56.4% across 1,440 free-for-all matches against the previous JavaScript planner starting at seed 6500. The ten-player Predictable result is close to even and has the smallest sample.
+
+| Players | Rounds | Games per combat rule | Predictable | High Chance |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 10 | 400 | 54.8% | 54.4% |
+| 4 | 10 | 240 | 53.8% | 63.5% |
+| 10 | 20 | 80 | 49.4% | 67.9% |
+
+## Grand Clock trial
+
+Run `node balance/clock.mjs 7 120 9600` for 1,120 games starting at seed 9600. The first argument sets the construction price, the second the number of four-player seeds. The ten-player sample uses a third as many seeds. Half the Adaptive seats can commission a Clock. Everyone can capture and use one. The groups swap seats on each seed and play both combat rules. The resulting `share` measures the win credit of the group with the option to build, counting ties fractionally. `firstWon` is conditional on building first, which favors players already rich enough to afford it.
 
 ## Run an experiment
 
@@ -54,7 +74,7 @@ The league command creates a new timestamped run folder and rebuilds Results.htm
 ## Reading a game record
 
 - History contains round-end points per side. Changes compare successive unique leaders, ignoring ties. A shared target requires attacks by two distinct sides on the outright round-opening leader within a single round from seven onwards. It does not require formal agreements. A late swing means all winners trailed before the final round.
-- Seats include openings, build mix, orders, rival captures, neutral claims, aid, lifts, unused orders, elimination round and time spent in each stance. The extended patience studies also record early attacks and risky attacks against rival-held land. Repeat captures count an island taken from a rival again within one round.
+- Seats include openings, build mix, orders, rival captures, neutral claims, aid, unused orders, elimination round and time spent in each stance. The extended patience studies also record early attacks and risky attacks against rival-held land. Repeat captures count an island taken from a rival again within one round.
 - High Chance uses attacker strength raised to 1.5 divided by the sum of both strengths raised to 1.5. Empty, unfortified land is certain. Losing forces are removed and the winner keeps the strength difference with at least one survivor, capped by actual troops. Armor never creates troops. Surprise counts include a favored attack failing. Underdog wins count weaker attackers succeeding. Story selection is cosmetic and consumes no combat randomness.
 - Intervals in the dashboard use the standard error of map means times 1.96. Rotations of one map are correlated. Team captains receive their side’s share of the result. The displayed ranges describe simulation variation across maps. The same seeds were used to compare rule changes. The results do not predict a particular child's win rate.
 

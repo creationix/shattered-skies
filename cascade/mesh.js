@@ -33,6 +33,16 @@ export class Batch {
 		this.positions = [];
 		this.colors = [];
 	}
+	// TV maps draw the leading range of each batch. Keep fine detail in a
+	// contiguous tail so zooming never rebuilds geometry or adds draw calls.
+	get close() {
+		return material === tvMaterial ? (this.detail ??= new Batch()) : this;
+	}
+	append(other) {
+		this.positions.push(...other.positions);
+		this.colors.push(...other.colors);
+		if (other.detail) this.close.append(other.detail);
+	}
 	tri(a, b, c, color) {
 		const k = C(color);
 		this.positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
@@ -82,10 +92,29 @@ export class Batch {
 			new T.Quaternion().setFromUnitVectors(up, d.normalize()),
 		);
 	}
-	mesh(mat = material) {
+	mesh(mat = material, surface) {
 		const g = new T.BufferGeometry();
-		g.setAttribute("position", new T.Float32BufferAttribute(this.positions, 3));
-		g.setAttribute("color", new T.Float32BufferAttribute(this.colors, 3));
+		for (const [name, key] of [
+			["position", "positions"],
+			["color", "colors"],
+		]) {
+			const base = this[key],
+				tail = this.detail?.[key];
+			const [main, detail] = surface?.[key] ?? [];
+			const start = main?.length ?? 0;
+			const end = start + base.length;
+			const array = new Float32Array(
+				end + (detail?.length ?? 0) + (tail?.length ?? 0),
+			);
+			if (main) array.set(main);
+			array.set(base, start);
+			if (detail) array.set(detail, end);
+			if (tail) array.set(tail, end + (detail?.length ?? 0));
+			g.setAttribute(name, new T.BufferAttribute(array, 3));
+		}
+		if (this.detail || (surface && mat === tvMaterial))
+			g.userData.mapCount =
+				(this.positions.length + (surface?.positions[0].length ?? 0)) / 3;
 		g.computeVertexNormals();
 		const m = new T.Mesh(g, mat);
 		m.castShadow = m.receiveShadow = true;

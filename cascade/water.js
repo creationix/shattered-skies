@@ -1,23 +1,19 @@
 import * as T from "./vendor/three.module.js";
-import { V, random } from "./mesh.js";
+import { V } from "./mesh.js";
+import { poolSpray } from "./particles.js";
 export const time = { value: 0 };
-const sprayMaterial = new T.MeshBasicMaterial({ transparent: true });
 const deep = { value: V() },
 	ripple = { value: V() },
 	crest = { value: V() };
+const eveningDeep = V(0.105, 0.16, 0.32),
+	eveningRipple = V(0.38, 0.55, 0.69),
+	eveningCrest = V(0.76, 0.72, 0.86);
+const spray = poolSpray(time, crest);
 export function waterLighting(dusk) {
-	// The water shader writes display RGB directly. Spray uses Three's color conversion.
-	if (dusk) {
-		deep.value.set(0.105, 0.16, 0.32);
-		ripple.value.set(0.38, 0.55, 0.69);
-		crest.value.set(0.76, 0.72, 0.86);
-	} else {
-		deep.value.set(0.015, 0.42, 0.6);
-		ripple.value.set(0.22, 0.92, 0.91);
-		crest.value.set(0.9, 1, 1);
-	}
-	sprayMaterial.color.set(dusk ? 0xc2b8dc : 0xf0ffff);
-	sprayMaterial.opacity = dusk ? 0.59 : 0.77;
+	// Water and its spray share the same display RGB colors.
+	deep.value.set(0.015, 0.42, 0.6).lerp(eveningDeep, dusk);
+	ripple.value.set(0.22, 0.92, 0.91).lerp(eveningRipple, dusk);
+	crest.value.set(0.9, 1, 1).lerp(eveningCrest, dusk);
 }
 const mat = new T.ShaderMaterial({
 	side: T.DoubleSide,
@@ -118,32 +114,5 @@ export function water(w, next) {
 	geo.setAttribute("face", new T.Float32BufferAttribute(faces, 1));
 	geo.setIndex(idx);
 	w.group.add(new T.Mesh(geo, mat));
-	if (!next) return;
-	const r = random(w.id + 35),
-		spray = new T.InstancedMesh(
-			new T.IcosahedronGeometry(1, 0),
-			sprayMaterial,
-			80,
-		);
-	spray.frustumCulled = false;
-	w.group.add(spray);
-	const particles = Array.from({ length: spray.count }, () => [
-			r(),
-			r() * 6.28,
-			r(),
-		]),
-		m = new T.Matrix4();
-	w.animate = (t) => {
-		particles.forEach(([p, a, b], i) => {
-			const f = (t * (0.65 + b * 0.55) + p) % 1,
-				s = 0.02 + 0.105 * (1 - f);
-			m.makeScale(s * 1.6, s, s).setPosition(
-				land + Math.cos(a) * (0.16 + f * 0.78) + 0.2 * f,
-				next.Y + 0.06 + f * (1 - f) * (b * 1.85 + 0.4),
-				Z + stream(rx) + delta + Math.sin(a) * (0.37 + f * 0.54),
-			);
-			spray.setMatrixAt(i, m);
-		});
-		spray.instanceMatrix.needsUpdate = true;
-	};
+	if (next) spray(w, land, next.Y + 0.06, Z + stream(rx) + delta);
 }

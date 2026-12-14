@@ -6,6 +6,7 @@ for (const [entry, template, out] of [
 	const bundle = require("esbuild").buildSync({
 		entryPoints: [entry],
 		bundle: true,
+		loader: { ".mp3": "base64" },
 		write: false,
 		minify: true,
 		legalComments: "inline",

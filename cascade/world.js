@@ -1,12 +1,8 @@
+import { field } from "./encantis/terrain.js";
 import { colors } from "./territory.js";
 import { V, C, Batch, random } from "./mesh.js";
-const { sin, cos, PI, max, min, abs, floor, hypot, atan2, exp } = Math;
-const tau = 2 * PI,
-	clamp = (x) => max(0, min(1, x));
-const rock = [
-		0x41404c, 0x62505a, 0x675853, 0x796354, 0x997568, 0x8b7463, 0x514855,
-	],
-	greens = [0x236447, 0x358553, 0x5f963b, 0x83a740, 0x12645b, 0x2e7459];
+const { sin, cos, PI, max, abs, floor } = Math;
+const greens = [0x236447, 0x358553, 0x5f963b, 0x83a740, 0x12645b, 0x2e7459];
 function patch(b, p, rng, s, variant) {
 	const k = p.clone();
 	k.y += 0.22 * s;
@@ -39,7 +35,7 @@ function patch(b, p, rng, s, variant) {
 						s * (rng() - 0.5) * 0.46,
 					),
 				);
-			b.stone(
+			(j < 2 ? b : b.close).stone(
 				q,
 				s * (0.24 + rng() * 0.17),
 				s * 0.32,
@@ -51,75 +47,31 @@ function patch(b, p, rng, s, variant) {
 	}
 }
 export function terrain(seed, def, campaign = false, lotsOnly = false) {
-	const [id, X, Y, Z, rx, rz, river] = def,
-		r = random(seed * 151 + id * 617),
-		phase = r() * tau;
-	const island = {
-			id,
-			X,
-			Y,
-			Z,
-			rx,
-			rz,
-			river,
-			tiles: [],
-			maps: new Map(),
-			fringe: [],
-		},
-		b = new Batch();
-	const stream = (x) =>
-		river
-			? (0.69 * sin((0.72 + 0.15 * cos(phase)) * x + phase) +
-					0.21 * cos(x * 1.34 + phase * 0.3)) *
-					(1 - clamp((abs(x) / rx - 0.43) * 1.85)) +
-				0.15 * sin(0.64 * x)
-			: 99;
+	const [id, X, Y, Z, rx, rz, river] = def;
 	const spring = campaign ? -0.49 * rx : ([-3.28, -2.77, -3.27][id] ?? 0);
 	const start = spring - 1.28;
-	const width = (x) =>
-		!river || x < start
-			? -5
-			: (0.5 +
-					0.14 * cos(x * 1.6 + phase) +
-					0.12 * sin(0.5 * x) +
-					0.7 * exp(-((x - spring) ** 2) / 1.1)) *
-				Math.sqrt(clamp((x - start) * 1.25));
-	island.start = start;
-	const radius = (a) =>
-		1 +
-		((0.09 + 0.071 * sin(phase)) * cos(3 * a + phase) +
-			0.124 * sin((4 + (id % 4)) * a + phase * 0.6) +
-			0.065 * sin(9 * a - phase) +
-			0.023 * cos(14 * a + phase)) *
-			(river ? min(1, abs(sin(a)) * 4) : 1);
-	const frac = (x, z) => hypot(x / rx, z / rz) / radius(atan2(z / rz, x / rx));
-	const hills = (x, z) => {
-		const m =
-			sin(0.9 * x + 0.7 * z + phase) * 0.2 +
-			sin(z * 1.6 - phase) * 0.16 +
-			0.1 * sin(2 * x + z);
-		return max(
-			0,
-			(m + 0.56) * clamp((-z / rz - 0.18) * 2.4) +
-				0.13 * sin(x * 0.8 + z * 0.2) +
-				0.07,
-		);
+	const { stream, width, frac, hills, h, phase, generate } = field(
+		seed,
+		def,
+		spring,
+	);
+	const island = {
+		id,
+		X,
+		Y,
+		Z,
+		rx,
+		rz,
+		river,
+		tiles: [],
+		maps: new Map(),
+		fringe: [],
+		stream,
+		width,
+		h,
+		frac,
+		start,
 	};
-	const h = (x, z) => {
-		const f = frac(x, z),
-			dist = abs(z - stream(x)) - width(x);
-		const bed = clamp((dist + 0.13) * 3.6);
-		return (
-			Y -
-			0.18 +
-			bed *
-				(0.32 +
-					hills(x, z) * clamp((1.08 - f) * 3) +
-					0.025 * sin(6 * x + 2 * z)) -
-			0.18 * clamp((f - 0.93) * 13)
-		);
-	};
-	Object.assign(island, { stream, width, h, frac });
 	for (let x = -Math.ceil(rx * 1.3); x <= rx * 1.3; x++)
 		for (let z = -Math.ceil(rz * 1.3); z <= rz * 1.3; z++) {
 			if (
@@ -144,127 +96,13 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 			island.maps.set(x + "," + z, tile);
 		}
 	if (lotsOnly) return island;
-	// Triangulate a warped perimeter. Every edge is shared by its neighbors.
-	const n = campaign ? (river ? 64 : 36) : id < 7 ? 84 : 48,
-		layers = campaign ? (river ? 15 : 7) : id < 7 ? 19 : 10;
-	let previous = [];
-	for (let k = 0; k <= layers; k++) {
-		const row = [];
-		for (let j = 0; j < n; j++) {
-			const a =
-					((j + (k > 0 && k < layers ? (r() - 0.5) * 0.55 : 0)) * tau) / n,
-				t = (k + (k > 0 && k < layers ? (r() - 0.5) * 0.65 : 0)) / layers;
-			const x = cos(a) * radius(a) * rx * t,
-				z = sin(a) * radius(a) * rz * t;
-			row.push(V(X + x, h(x, z), Z + z));
-		}
-		if (k > 0)
-			for (let i = 0; i < n; i++) {
-				const j = (i + 1) % n;
-				for (let face of [
-					[previous[i], row[j], row[i]],
-					[previous[i], previous[j], row[j]],
-				]) {
-					if (k === 1 && face[1] === previous[j]) continue;
-					const x = row[i].x - X,
-						z = row[i].z - Z;
-					const lush =
-						0.5 + 0.25 * cos(x * 0.8 + phase) + 0.25 * sin(z * 0.74 + x * 0.4);
-					const c = C(
-						[
-							0xb2b95b, 0x91b848, 0xcdab48, 0x9cb963, 0xa8b84a, 0x87bc83,
-							0xb7b247,
-						][id % 7],
-					).lerp(
-						C(
-							[
-								0x66994e, 0x489451, 0x899440, 0x328355, 0x699343, 0x337858,
-								0x8c9548,
-							][id % 7],
-						),
-						lush,
-					);
-					if (k === layers || abs(z - stream(x)) < width(x) + 0.24)
-						c.lerp(C(0xe1bc79), 0.7);
-					if (hills(x, z) > 0.7) c.lerp(C(0x788466), 0.57);
-					b.tri(...face, c.multiplyScalar(0.9 + 0.15 * r()));
-				}
-			}
-		previous = row;
-	}
-	// Continuous faceted underside with locally fractured basalt, moss and roots.
-	island.edge = previous;
-	const depth = rx * (0.82 + 0.21 * cos(phase * 2));
-	for (const [scale, d] of [
-		[1.01, 0.065],
-		[0.93, 0.22],
-		[0.77, 0.5],
-		[0.51, 0.72],
-		[0.23, 0.91],
-		[0.001, 1],
-	]) {
-		const row = [];
-		for (let i = 0; i < n; i++) {
-			const a = (i * tau) / n,
-				s = radius(a) * scale * (1 + (r() - 0.5) * d * 0.32);
-			row.push(
-				V(
-					X + cos(a) * rx * s + 1.25 * d * sin(phase),
-					Y - depth * d * (0.91 + r() * 0.18),
-					Z + sin(a) * rz * s - 0.68 * d * cos(phase),
-				),
-			);
-		}
-		for (let i = 0; i < n; i++) {
-			const j = (i + 1) % n;
-			const shade = () =>
-				d < 0.08
-					? C(r() > 0.45 ? 0x74883d : 0xa1a64c)
-					: C(rock[floor(r() * rock.length)]).lerp(C(0x303452), d * 0.63);
-			b.tri(previous[i], previous[j], row[i], shade());
-			b.tri(row[i], previous[j], row[j], shade());
-			if (
-				(d === 0.22 || d === 0.5) &&
-				r() < 0.63 &&
-				(!river || abs(sin((i * tau) / n)) > 0.24)
-			) {
-				const p = row[i],
-					w = 0.18 + r() * 0.47;
-				b.stone(p, w, 0.34 + r() * 0.92, w * 0.86, shade(), r() * 3);
-			}
-			if (
-				d < 0.08 &&
-				r() < 0.54 &&
-				(!river || abs(sin((i * tau) / n)) > 0.24)
-			) {
-				const p = row[i],
-					w = 0.13 + r() * 0.25;
-				b.stone(p, w, 0.12 + r() * 0.18, w, 0x56953d, r() * 2);
-				for (let v = 0; v < 3; v++) {
-					const q = p.clone().add(V(r() * 0.18, -r() * 0.18, r() * 0.15)),
-						end = q.clone().add(V(0.06, -(0.35 + r() * 0.98), 0.05));
-					b.beam(q, end, 0.032 + r() * 0.046, r() < 0.5 ? 0x458445 : 0x7ba23b);
-				}
-			}
-		}
-		previous = row;
-	}
-	for (let i = 0; i < 20; i++) {
-		const a = r() * tau,
-			w = 0.025 + r() * 0.14;
-		b.stone(
-			V(
-				X + rx * cos(a) * (0.5 + r() * 0.45),
-				Y - depth * (0.5 + r() * 0.61),
-				Z + rz * sin(a) * (0.45 + 0.54 * r()),
-			),
-			w,
-			w * (1 + r() * 1.9),
-			w,
-			0x52546a,
-			a,
-		);
-	}
+	const surface = generate(
+		campaign ? (river ? 64 : 36) : id < 7 ? 84 : 48,
+		campaign ? (river ? 15 : 7) : id < 7 ? 19 : 10,
+	);
+	island.edge = surface.edge;
+	const r = random(surface.state),
+		b = new Batch();
 	// The same correlated field distributes groves, open grass and exposed stone.
 	for (let i = 0; i < rx * rz * (campaign ? 17 : id < 7 ? 31 : 21); i++) {
 		const x = rx * (r() - 0.5) * 2.46,
@@ -274,7 +112,7 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 		const p = V(X + x, h(x, z), Z + z),
 			tile = island.maps.get(Math.round(x) + "," + Math.round(z));
 		// Keep vegetation beside a potential crossing separate until its endpoints are known.
-		const fringe = !tile && f > 0.57 && id !== 0 && id !== 2;
+		const fringe = !tile && f > 0.57 && (campaign || (id !== 0 && id !== 2));
 		const dense =
 			sin(x * 1.4 + phase) + cos(z * 1.6 - phase) + sin(0.8 * x - 1.24 * z);
 		const out = tile ? (tile.woods ??= new Batch()) : fringe ? new Batch() : b;
@@ -304,7 +142,7 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 			patch(out, p, r, s, dense > 1.8 ? 0 : r() < 0.91 ? 1 : (id % 2) + 2);
 		} else if (r() < 0.64) {
 			const w = r() * 0.081 + 0.023;
-			out.stone(
+			out.close.stone(
 				p,
 				w,
 				w * (0.5 + r()),
@@ -335,7 +173,7 @@ export function terrain(seed, def, campaign = false, lotsOnly = false) {
 			);
 		}
 	}
-	island.mesh = b.mesh();
+	island.mesh = b.mesh(undefined, surface);
 	return island;
 }
 export function building(b, t, kind) {

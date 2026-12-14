@@ -2,7 +2,9 @@
 // Only for free play without resurrection, land creation or point destruction.
 import {
 	fixed,
+	bridgeCosts,
 	donationCosts,
+	maxBaseOrders,
 	odds,
 	owned,
 	points,
@@ -18,7 +20,7 @@ export function certificate(g, { revivals = false } = {}) {
 	if (fixed(g) || revivals || g.done) return null;
 	const p = g.player,
 		holdings = owned(g),
-		maxOrders = 2 + donationCosts.length,
+		maxOrders = maxBaseOrders + donationCosts.length,
 		k =
 			g.orders +
 			donationCosts.length -
@@ -37,7 +39,7 @@ export function certificate(g, { revivals = false } = {}) {
 	// Two points per order is already an optimistic allowance for building.
 	if (current + 2 * k >= floor)
 		return { current, floor, orders: k, excluded: false };
-	// Allow free lifts, unlimited troops, perfect rolls and zero resistance.
+	// Allow every future wind route, unlimited troops, perfect rolls and zero resistance.
 	let layer = [...reachable];
 	for (let i = 0; i < k && layer.length; i++) {
 		const next = [];
@@ -83,7 +85,7 @@ export function certificate(g, { revivals = false } = {}) {
 	};
 }
 
-// On one island, pay for any lifts and recruits before attacking. If a
+// On one island, pay for any bridge repairs and recruits before attacking. If a
 // surprise loss weakens the garrison, account for a follow-up attack.
 function attempts(troops, units, armor, orders, memo) {
 	const d = units + armor;
@@ -108,17 +110,12 @@ export function breakout(g, a) {
 	for (const route of routes(g, a.id)) {
 		const b = g.nodes[route.to];
 		if (b.owner === g.player || protectedKeep(g, b)) continue;
-		const locked = route.kind === "blocked";
-		if (
-			locked &&
-			g.edges[route.edge].updraft &&
-			g.edges[route.edge].kind === "falls"
-		)
-			continue;
+		const repair = g.edges[route.edge].broken;
+		if (route.kind === "blocked" && !repair) continue;
 		const armor = armorBonus(b),
 			memo = new Map();
-		let ore = g.ore[g.player] - (locked ? 3 : 0);
-		let orders = g.orders - Number(locked);
+		let ore = g.ore[g.player] - (repair ? bridgeCosts.repair : 0);
+		let orders = g.orders - Number(!!repair);
 		for (let i = g.donations ?? 0; ore >= 0; i++) {
 			for (let recruit = 0; recruit < orders && recruit * 2 <= ore; recruit++) {
 				const troops = a.units - 1 + 3 * recruit;

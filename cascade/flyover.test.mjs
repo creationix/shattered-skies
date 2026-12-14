@@ -9,7 +9,7 @@ const kinds = new Set();
 for (const players of [2, 4, 6, 10]) {
 	const g = newMatch(730 + players, players);
 	const passes = g.edges.filter((e) => e.kind === "pass");
-	for (const [i, e] of passes.entries()) e[i % 2 ? "updraft" : "lift"] = true;
+	for (const e of passes) e.updraft = true;
 	const world = g.nodes.map((n) =>
 		terrain(g.seed, [n.id, n.x, n.y, n.z, n.rx, n.rz, n.river], true, true),
 	);
@@ -37,7 +37,7 @@ for (const players of [2, 4, 6, 10]) {
 			assert.equal(leg.b, shot.leg.a);
 			seen.add(leg.a.id);
 			legs++;
-			kinds.add(leg.e.lift ? "lift" : leg.e.updraft ? "updraft" : leg.e.kind);
+			kinds.add(leg.e.updraft ? "updraft" : leg.e.kind);
 			leg = shot.leg;
 		}
 		before.copy(p);
@@ -49,7 +49,7 @@ for (const players of [2, 4, 6, 10]) {
 	);
 	assert.equal(JSON.stringify(g), snapshot);
 }
-assert.deepEqual(kinds, new Set(["bridge", "falls", "lift", "updraft"]));
+assert.deepEqual(kinds, new Set(["bridge", "falls", "updraft"]));
 console.log(
 	legs,
 	"continuous crossings, peak pan",

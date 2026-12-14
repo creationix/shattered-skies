@@ -2,7 +2,7 @@
 
 [Play in a browser](https://shattered-skies.revision.site/) · [How to play](cascade/README.md) · [Balance report](https://shattered-skies.revision.site/balance.html) · [Playtest plan](cascade/balance/NEXT.md)
 
-**The Cascades** is a turn-based strategy game for a shared screen. Rival kingdoms fight over a chain of floating islands. Descend waterfalls to claim foundries, invest in the highlands, or open a lift and give everyone a route back up. A lead can disappear when two rivals decide to help each other.
+**The Cascades** is a turn-based strategy game for a shared screen. Rival kingdoms fight over a chain of floating islands. Descend waterfalls to claim foundries, invest in the highlands, or ride a rising current back up through the clouds. A lead can disappear when two rivals decide to help each other.
 
 ![Aiming across the islands](cascade/pad-aim.png)
 
@@ -14,7 +14,9 @@ Each player starts with two orders. Choose **Extra order** to donate 4 ore to th
 
 ## Fly the isles
 
-At the final score, press **A**, **OK** or **Enter** to follow the bridges and falls of your finished world. The flight keeps exploring until you press **B**, **Back** or **Escape**. Left and right adjust speed. Press A or OK in flight to toggle route names. On the score screen, use left or right to switch between the tour and Next world.
+Choose **Fly the Isles** from the title to tour the saved world or opening scenery without spending a turn. Enable wind, leaves and creaking bridges in **Settings → Island ambience**.
+
+At the final score, press **A**, **OK** or **Enter** to follow the bridges and falls of your finished world. The postgame flight plays [Above the Isles](cascade/sound/victory.mp3) once if **Victory music** is enabled. The flight keeps exploring until you press **B**, **Back** or **Escape**. Left and right adjust speed. Press A or OK in flight to toggle route names. On the score screen, use left or right to switch between the tour and Next world.
 
 ## Run locally
 

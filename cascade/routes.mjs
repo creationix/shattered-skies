@@ -1,5 +1,13 @@
+import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures } from "./cultures.mjs";
-import { plans, total, conflict, armorBonus, strength } from "./plots.mjs";
+import {
+	plans,
+	holdsClock,
+	total,
+	conflict,
+	armorBonus,
+	strength,
+} from "./plots.mjs";
 // No rendering dependencies. The seed controls both geography and the transport graph.
 export const bands = ["Highlands", "Midlands", "Lowlands"];
 export const maxPlayers = cultures.length;
@@ -17,13 +25,23 @@ export const value = (n) =>
 	(n.kind === "Foundry" ? 3 : n.kind === "Keep" ? 2 : 1) +
 	total(n, "Keep") * 2 +
 	total(n, "Depot");
-export const bonus = {
-	Keep: "+1 troop here each turn",
-	Farm: "+1 troop here each turn",
-	Mine: "+1 ore each turn",
-	Foundry: "3 points · no ore",
-	Harbor: "Worth 1 point",
-};
+// A capital is a settled island. A Keep built later only adds prestige.
+export const landmarkName = (n) =>
+	n.kind === "Keep" ? "Capital" : n.kind === "Harbor" ? "Sky Harbor" : n.kind;
+export const troopIncome = (n) =>
+	Number(n.kind === "Farm" || n.kind === "Keep") + total(n, "Farm");
+export function islandYield(n) {
+	const ore = Number(n.kind === "Mine") + total(n, "Factory");
+	const troops = troopIncome(n);
+	return [
+		value(n) + (value(n) === 1 ? " pt" : " pts"),
+		total(n, "Clock") && "Grand Clock",
+		ore && "+" + ore + " ore",
+		troops && "+" + troops + (troops === 1 ? " troop" : " troops"),
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
 export function islandCount(players) {
 	if (!Number.isInteger(players) || players < 2 || players > maxPlayers)
 		throw RangeError("Choose 2–" + maxPlayers + " players");
@@ -70,7 +88,7 @@ export function generateMap(seed, players = 4, attempt = 0) {
 		return id;
 	}
 	function link(a, b, kind = "bridge") {
-		edges.push({ a, b, kind, lift: false });
+		edges.push({ a, b, kind });
 	}
 	const starts = [
 		"Lark",
@@ -394,6 +412,24 @@ export function generateMap(seed, players = 4, attempt = 0) {
 		if (attempt >= 64) throw Error("World too crowded");
 		return generateMap(seed, players, attempt + 1);
 	}
+	// Grow upstream and across the river into unused sky. Slide the center
+	// back by the extension so the waterfall still feeds the same spring.
+	for (const n of nodes) {
+		if (n.kind !== "Keep") continue;
+		const old = { ...n };
+		const back = Math.max(0.45, 5.65 - n.rx);
+		const widthGain = Math.max(0.45, 4.68 - n.rz);
+		for (let i = 8; i > 0; i--) {
+			const extend = (back * i) / 8;
+			n.rx = old.rx + extend;
+			n.rz = old.rz + (widthGain * i) / 8;
+			n.x = old.x - Math.cos(n.angle) * extend;
+			n.z = old.z - Math.sin(n.angle) * extend;
+			if (nodes.every((b) => b === n || b.tier !== n.tier || gap(n, b) >= 1.35))
+				break;
+			Object.assign(n, old);
+		}
+	}
 	for (const n of nodes)
 		n.name = starts[n.id] + ["crest", "vale", "port"][n.tier];
 	return seatMap({ seed, nodes, edges }, players);
@@ -465,22 +501,36 @@ export function seatMap(
 			g.ore[1]++;
 		}
 	}
-	return preset ? pair(g, preset) : g;
+	if (preset) pair(g, preset);
+	// Preserve surveyed landings so either bank can reopen a missing span.
+	if (variant === "v4")
+		for (const e of edges) {
+			const a = nodes[e.a],
+				b = nodes[e.b];
+			if (
+				e.kind === "bridge" &&
+				a.home &&
+				b.home &&
+				!allied(g, a.owner, b.owner)
+			)
+				e.broken = true;
+		}
+	return g;
 }
 export function owned(g, p = g.player) {
 	return g.nodes.filter((n) => n.owner === p);
 }
-// Natural Foundries can share the footprint of a Factory. Only structures
+// Foundries can share the footprint of an Ore Rig. Only structures
 // in the player-built list produce ore, including those inherited by capture.
 export function oreIncome(lands) {
 	const base = lands.length ? 1 : 0;
 	let mines = 0,
-		factories = 0;
+		rigs = 0;
 	for (const n of lands) {
 		if (n.kind === "Mine") mines++;
-		factories += total(n, "Factory");
+		rigs += total(n, "Factory");
 	}
-	return { base, mines, factories, income: base + mines + factories };
+	return { base, mines, rigs, income: base + mines + rigs };
 }
 export function points(g, p) {
 	return owned(g, p).reduce((s, n) => s + value(n), 0);
@@ -612,22 +662,20 @@ export function winners(g) {
 	const scores = g.ore.map((_, i) => teamPoints(g, i));
 	return scores.flatMap((s, i) => (s === Math.max(...scores) ? [i] : []));
 }
+// The first bank of a vertical link is always the higher island.
+export function travelKind(e, from) {
+	if (e.broken) return "blocked";
+	if (e.kind === "bridge") return "bridge";
+	if (from === e.a) return e.kind === "falls" ? "falls" : "blocked";
+	return e.updraft ? "updraft" : "blocked";
+}
 export function routes(g, id) {
 	const result = [];
 	for (let i = 0; i < g.edges.length; i++) {
 		const e = g.edges[i];
 		if (e.a !== id && e.b !== id) continue;
 		const to = e.a === id ? e.b : e.a;
-		const kind = e.lift
-			? "lift"
-			: e.updraft && g.nodes[id].tier > g.nodes[to].tier
-				? "updraft"
-				: e.kind === "bridge"
-					? "bridge"
-					: e.kind === "falls" && id === e.a
-						? "falls"
-						: "blocked";
-		result.push({ to, kind, edge: i });
+		result.push({ to, kind: travelKind(e, id), edge: i });
 	}
 	return result;
 }
@@ -642,7 +690,8 @@ function revivalOrders(g) {
 	);
 }
 export const donationCosts = [4, 6];
-export const maxActions = 2 + 2 * donationCosts.length; // Each gift and the order it buys.
+export const maxBaseOrders = 3;
+export const maxActions = maxBaseOrders + 2 * donationCosts.length; // Each gift and the order it buys.
 export function donation(g) {
 	const cost = donationCosts[g.donations ?? 0];
 	if (!cost || g.done || !g.orders) return;
@@ -662,27 +711,27 @@ export function donation(g) {
 	}
 	if (recipient !== undefined) return { type: "donate", recipient, cost };
 }
+export const bridgeCosts = { cut: 2, repair: 1 };
 export function choices(g, id, includeDonation = true) {
 	if (g.lastOrder || g.done || g.nodes[id]?.owner !== g.player) return [];
 	const offer = includeDonation && donation(g);
 	const moves = [],
-		build = [];
+		spans = [];
 	for (const r of routes(g, id)) {
+		const e = g.edges[r.edge];
+		if (e.kind === "bridge")
+			spans.push({ ...r, type: e.broken ? "repair" : "cut" });
+		if (e.broken) continue;
 		if (r.kind !== "blocked") moves.push({ ...r, type: "move" });
-		if (
-			["falls", "blocked"].includes(r.kind) &&
-			!(g.edges[r.edge].updraft && g.edges[r.edge].kind === "falls")
-		)
-			build.push({ ...r, type: "lift" });
 	}
 	return [
 		...moves,
-		...build,
 		{ type: "recruit" },
 		...revivalOrders(g),
 		{ type: "end" },
 		{ type: "build" },
 		...(offer ? [offer] : []),
+		...spans,
 	];
 }
 // Symmetric odds. Extra strength matters more than a linear lottery, but
@@ -697,8 +746,8 @@ export function percent(chance) {
 	if (chance >= 0.995) return ">99%";
 	return Math.round(100 * chance) + "%";
 }
-function roll(g) {
-	let x = (g.rollState = ((g.rollState ?? g.seed) + 0x9e3779b9) >>> 0);
+function roll(g, stream = "rollState") {
+	let x = (g[stream] = ((g[stream] ?? g.seed) + 0x9e3779b9) >>> 0);
 	x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
 	x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
 	return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
@@ -735,6 +784,8 @@ export function preview(g, id, order, count) {
 	if (order.type === "build") {
 		const error = conflict(a, order.plan);
 		if (error) return fail(error);
+		if (order.plan.kind === "Clock" && holdsClock(owned(g)))
+			return fail("Already hold a Grand Clock");
 		const { cost, benefit } = plans[order.plan.kind];
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
@@ -742,22 +793,26 @@ export function preview(g, id, order, count) {
 	}
 	if (order.type === "revive")
 		return { cost: 0, text: "Revive " + kingdom(g, order.recipient) };
-	if (order.type === "end") return { text: "Pass to the next player", cost: 0 };
-	if (order.type !== "move") {
-		const cost = order.type === "lift" ? 3 : 2;
+	if (order.type === "cut" || order.type === "repair") {
+		const cost = bridgeCosts[order.type];
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		return {
 			cost,
 			text:
-				order.type === "lift"
-					? "Both banks can use this route"
-					: "Add 3 troops here",
+				order.type === "cut" ? "Either bank can rebuild" : "Open to both sides",
 		};
+	}
+	if (order.type === "end") return { text: "Pass to the next player", cost: 0 };
+	if (order.type === "recruit") {
+		const cost = 2;
+		if (g.ore[g.player] < cost)
+			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
+		return { cost, text: "Add 3 troops here" };
 	}
 	const b = g.nodes[order.to],
 		max = a.units - 1;
-	if (protectedKeep(g, b)) return fail("Keeps protected this round");
+	if (protectedKeep(g, b)) return fail("Capitals protected this round");
 	if (max < 1) return fail("Leave one troop behind");
 	if (count == null) count = max;
 	if (!Number.isInteger(count) || count < 1 || count > max)
@@ -801,6 +856,7 @@ export function finishFallenTurn(g) {
 	advance(g);
 }
 function advance(g) {
+	delete g.wildWeather;
 	g.donations = 0;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
 	const calendar = weatherEnabled(g) ? g.ore.map((_, i) => i) : alive;
@@ -813,6 +869,18 @@ function advance(g) {
 		return;
 	}
 	if (next === undefined) {
+		// Only between rounds, after all weather choices (including Pass) and
+		// before the next income tick. A newly fallen seat takes precedence too.
+		if (
+			g.secondChances &&
+			g.autoWeather !== false &&
+			(!weatherEnabled(g) || alive.length === g.players) &&
+			(g.stormTurn ?? -1) < (g.round - 1) * g.players
+		) {
+			g.weatherState ??= (g.seed ^ 0x5805ab6d) >>> 0;
+			const event = naturalWeather(g, () => roll(g, "weatherState"));
+			if (event) g.wildWeather = event;
+		}
 		g.round++;
 		g.standings = g.ore.map((_, i) => teamPoints(g, i));
 	}
@@ -821,14 +889,11 @@ function advance(g) {
 		g.orders = 0;
 		return;
 	}
-	g.orders = 2;
-	if (g.round === 1) return;
 	const lands = owned(g);
+	g.orders = holdsClock(lands) ? maxBaseOrders : 2;
+	if (g.round === 1) return;
 	g.ore[g.player] += oreIncome(lands).income;
-	for (const n of lands) {
-		n.units += total(n, "Farm");
-		if (n.kind === "Farm" || n.kind === "Keep") n.units++;
-	}
+	for (const n of lands) n.units += troopIncome(n);
 }
 // Hold a local human's last order before the next income tick. The saved
 // outcome is already applied. Continuing only advances the turn.
@@ -859,11 +924,9 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		a.owner = order.recipient;
 		(g.revived ??= [])[order.recipient] = true;
 	}
+	if (order.type === "cut") g.edges[order.edge].broken = true;
+	if (order.type === "repair") delete g.edges[order.edge].broken;
 	if (order.type === "build") (a.built ??= []).push({ ...order.plan });
-	if (order.type === "lift") {
-		g.edges[order.edge].lift = true;
-		delete g.edges[order.edge].updraft;
-	}
 	if (order.type === "recruit") a.units += 3;
 	if (order.type === "move") {
 		if (result.chance !== undefined) {

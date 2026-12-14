@@ -42,7 +42,7 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         if checking {
             config.websiteDataStore = .nonPersistent()
             config.userContentController.addUserScript(WKUserScript(
-                source: "localStorage.setItem('sky-music','off'); localStorage.setItem('sky-effects','off')",
+                source: "localStorage.setItem('sky-effects','off')",
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         game = WKWebView(frame: bounds, configuration: config)
@@ -90,7 +90,7 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 window.tvAction('right');
                 window.tvAction('right');
                 const tower = document.getElementById('order').textContent;
-                if (!tower.includes('Watchtower') || !tower.includes('+1 defense')) throw Error(tower);
+                if (!tower.includes('Watchtower') || !tower.includes('+2 defense')) throw Error(tower);
                 window.tvAction('back');
                 const pad = (...actions) => actions.forEach(k => window.tvAction(k, true));
                 const result = () => document.getElementById('order').textContent;

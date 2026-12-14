@@ -29,13 +29,16 @@ export function controls([
 }
 
 // Pick a route in screen space. Keep the current target through small hand
-// tremors. A descent and a proposed lift can share the same destination.
+// tremors. Movement and repairs follow the route under the stick. Breaking
+// a bridge shares a destination with movement and must be chosen explicitly.
 export function aimOrder(options, project, x, y, current) {
 	let best = 0.42,
 		result = -1;
+	const breaking = options[current]?.type === "cut";
 	const seen = new Set();
 	for (let i = 0; i < options.length; i++) {
-		const { to } = options[i];
+		const { to, type } = options[i];
+		if ((type === "cut") !== breaking) continue;
 		if (to == null || seen.has(to)) continue;
 		seen.add(to);
 		const [dx, dy] = project(to);

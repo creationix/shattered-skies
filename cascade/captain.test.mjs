@@ -15,8 +15,73 @@ import {
 	preview,
 	choices,
 } from "./routes.mjs";
-import { decide } from "./captain.mjs";
+import { captains, decide } from "./captain.mjs";
 import { init, world } from "./balance/match.mjs";
+// A rival can send two more troops than the garrison. One tower forces a tie.
+{
+	const game = newMatch(724, 4);
+	game.round = 4;
+	game.ore[0] = 1;
+	const home = owned(game)[0];
+	const rival = owned(game, 1)[0];
+	game.edges = [{ a: home.id, b: rival.id, kind: "bridge" }];
+	home.lots = ["0,0"];
+	rival.units = home.units + 3;
+	for (const style of Object.keys(captains))
+		assert.equal(decide(game, style).order.plan?.kind, "Watchtower", style);
+}
+// A final Keep wins outright. The Foundry would win too, but only on a
+// successful roll. Changing the hidden dice stream cannot change the choice.
+{
+	const game = newMatch(724, 2);
+	game.player = 1;
+	game.round = game.roundLimit;
+	game.orders = 1;
+	game.chance = true;
+	const home = owned(game)[0],
+		enemy = owned(game, 0)[0];
+	home.lots = ["0,0", "0,1", "1,0", "1,1"];
+	home.units = 9;
+	enemy.units = 5;
+	enemy.kind = "Foundry";
+	game.edges = [{ a: home.id, b: enemy.id, kind: "bridge" }];
+	for (const seed of [0, 6, 991]) {
+		game.rollState = seed;
+		const choice = decide(game);
+		assert.equal(choice.order.plan?.kind, "Keep");
+		assert.equal(game.rollState, seed);
+	}
+	const action = decide(game);
+	issue(game, action.id, action.order);
+	assert.deepEqual(winners(game), [1]);
+}
+// A lone link through neutral terrain reaches a Foundry this turn.
+// A blocked or reversed waterfall must never earn that bonus.
+{
+	const game = newMatch(725, 2);
+	game.round = 4;
+	game.ore[0] = 0;
+	const home = owned(game)[0],
+		enemy = owned(game, 1)[0];
+	const [near, via] = game.nodes.filter((n) => n.owner === neutral);
+	for (const n of [near, via]) {
+		n.units = 1;
+		n.kind = "Farm";
+	}
+	enemy.units = 2;
+	enemy.kind = "Foundry";
+	const path = { a: via.id, b: enemy.id, kind: "falls" };
+	game.edges = [
+		{ a: home.id, b: near.id, kind: "bridge" },
+		{ a: home.id, b: via.id, kind: "bridge" },
+		path,
+	];
+	const plan = decide(game);
+	assert.equal(plan.order.to, via.id);
+	assert.equal(plan.stance, "Chain captures");
+	[path.a, path.b] = [path.b, path.a];
+	assert.equal(decide(game).order.to, near.id);
+}
 const maps = Array.from({ length: 30 }, (_, i) => world(720 + i));
 const count = {};
 for (const preset of Object.keys(versus)) {

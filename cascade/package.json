@@ -6,9 +6,11 @@
 		"balance": "node balance/run.mjs",
 		"league": "sh balance/tournament.sh",
 		"build": "node pack.cjs",
-		"test": "node sticks.test.mjs && node routes.test.mjs && node captain.test.mjs && node balance/check.mjs && node balance/weather.test.mjs && node storms.test.mjs && node kingdoms.test.mjs && node flyover.test.mjs && node pack.cjs && node check.cjs && node play.cjs && node storm-play.cjs && node sky-play.cjs && node tour-play.cjs && node browser-pad.test.cjs && node touch-play.cjs && node guide-play.cjs && node launch-play.cjs"
+		"encantis": "node encantis/build.mjs",
+		"test": "node encantis/terrain.test.mjs && node encantis/town.test.mjs && node encantis/bridges.test.mjs && node sticks.test.mjs && node routes.test.mjs && node captain.test.mjs && node balance/check.mjs && node balance/weather.test.mjs && node storms.test.mjs && node kingdoms.test.mjs && node flyover.test.mjs && node pack.cjs && node audio.test.cjs && node check.cjs && node play.cjs && node storm-play.cjs && node sky-play.cjs && node tour-play.cjs && node browser-pad.test.cjs && node mouse-play.cjs && node touch-play.cjs && node guide-play.cjs && node launch-play.cjs && node daylight-play.cjs && node bloom-play.cjs && node lens-play.cjs && node shadows-play.cjs && node particles-play.cjs"
 	},
 	"devDependencies": {
+    "@breezystack/lamejs": "1.2.7",
 		"esbuild": "0.28.2",
 		"playwright": "1.63.0"
 	}

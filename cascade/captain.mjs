@@ -1,9 +1,11 @@
+import { instantiate } from "./encantis/module.js";
+import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
 import {
 	owned,
+	travelKind,
 	donation,
 	donationCosts,
-	odds,
 	protectedKeep,
 	team,
 	teamPoints,
@@ -16,12 +18,16 @@ import {
 } from "./routes.mjs";
 import {
 	fit,
+	holdsClock,
 	total,
 	plans,
 	armorBonus,
 	armoryDefense,
+	watchtowerDefense,
 	strength as defense,
 } from "./plots.mjs";
+
+const tactics = instantiate(tacticsBinary);
 
 // Reuse the first valid plan until an island changes. Surveyed plots are
 // immutable during play and the only change to a town is appending a building.
@@ -49,10 +55,7 @@ export const captains = {
 		"Raider",
 		"Pushes across bridges and goes after valuable enemy islands.",
 	],
-	builder: [
-		"Builder",
-		"Invests in farms and factories, then races for points.",
-	],
+	builder: ["Builder", "Invests in farms and ore rigs, then races for points."],
 	warden: ["Warden", "Protects border towns and reinforces islands in danger."],
 	opportunist: [
 		"Opportunist",
@@ -73,8 +76,19 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		remaining = roundLimit(g) - g.round;
 	const holdings = owned(g);
 	// Spend a surplus just before the last order. Keep enough for a useful follow-up.
+	const canInvest =
+		style !== "classic" && remaining >= 4 && !holdsClock(holdings);
+	const saving =
+		canInvest &&
+		ore >= plans.Clock.cost - 3 &&
+		holdings.some((n) => n.lots && site(n, "Clock"));
 	const cost = donationCosts[g.donations ?? 0];
-	if (g.orders === 1 && cost && ore >= cost + (remaining === 0 ? 1 : 3)) {
+	if (
+		!saving &&
+		g.orders === 1 &&
+		cost &&
+		ore >= cost + (remaining === 0 ? 1 : 3)
+	) {
 		const order = donation(g);
 		if (order)
 			return {
@@ -94,8 +108,8 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		if (rival(x)) threat[to] = Math.max(threat[to], x.units - 1);
 	}
 	for (const e of g.edges) {
-		if (e.kind !== "pass" || e.lift) link(e.a, e.b);
-		if (e.kind === "bridge" || e.lift || e.updraft) link(e.b, e.a);
+		if (travelKind(e, e.a) !== "blocked") link(e.a, e.b);
+		if (travelKind(e, e.b) !== "blocked") link(e.b, e.a);
 	}
 	if (style !== "classic")
 		return strategy(g, style, {
@@ -120,7 +134,15 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		};
 		for (const o of choices(g, a.id, false)) {
 			const b = g.nodes[o.to];
-			if (o.type === "move" && !friend(b)) {
+			if (
+				o.type === "repair" &&
+				!friend(b) &&
+				g.orders > 1 &&
+				a.units > defense(b) + 1 &&
+				!protectedKeep(g, b)
+			)
+				consider(o, 8 + value(b));
+			else if (o.type === "move" && !friend(b)) {
 				const need = defense(b) + 1;
 				if (a.units <= need) continue;
 				const reserve = Math.max(1, exposed - armorBonus(a));
@@ -171,14 +193,6 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 					o,
 					danger ? 10 + value(a) : opens ? 9 : frontier.length ? 4 : 1,
 				);
-			} else if (
-				o.type === "lift" &&
-				o.kind === "blocked" &&
-				!friend(b) &&
-				a.units > defense(b) + 1 &&
-				g.orders > 1
-			) {
-				consider(o, 8 + value(b));
 			}
 		}
 		if (!a.lots?.length) continue;
@@ -197,7 +211,8 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 			!total(a, "Armory")
 		)
 			build("Armory", 8);
-		if (exposed === defense(a) + 1) build("Watchtower", 7.9);
+		if (danger && exposed <= defense(a) + watchtowerDefense)
+			build("Watchtower", 7.9);
 		const safe = danger ? -4 : 0;
 		build("Keep", (remaining <= 1 ? 12 : remaining <= 3 ? 7 : 3) + safe);
 		build("Depot", (remaining <= 1 ? 8 : remaining <= 3 ? 5 : 1.5) + safe);
@@ -213,6 +228,7 @@ function strategy(
 	{ player, ore, remaining, holdings, friend, rival, defense, exits, threat },
 ) {
 	const mine = team(g, player);
+	const hasClock = holdsClock(holdings);
 	const scores = g.ore.map(() => 0);
 	for (const n of g.nodes)
 		if (n.owner !== neutral) scores[team(g, n.owner)] += value(n);
@@ -291,29 +307,61 @@ function strategy(
 								: "Expand"
 							: "Contest borders";
 	let best = { id: holdings[0].id, order: { type: "end" }, score: 0, stance };
-	// Evaluate the swing for both sides. Land with a built Keep can be
-	// worth more than a Foundry, particularly on the final turn.
-	function prize(n) {
+	// Give the planner only public information. A rival who already took their
+	// final turn cannot retaliate. Keep the personality's truce on both steps.
+	tactics.begin(
+		g.nodes.length,
+		remaining,
+		g.orders,
+		+!!g.chance,
+		+!!bold,
+		+!!cautious,
+		+!ahead,
+	);
+	const finalOrder =
+		remaining === 0 &&
+		g.orders === 1 &&
+		!g.nodes.some((n) => n.owner !== neutral && n.owner > player);
+	if (!remaining) {
+		tactics.standings(scores.length, mine);
+		scores.forEach((points, side) => tactics.score_for(side, points));
+	}
+	const buildFinish = (points) =>
+		remaining ? 0 : tactics.finish(neutral, points, 1, 0, +finalOrder);
+	for (const n of g.nodes) {
 		const enemy = rival(n);
 		const production =
-			remaining >= 3
-				? n.kind === "Mine"
-					? ore < 3
-						? 3
-						: 1
-					: n.kind === "Farm" || n.kind === "Keep"
-						? 2
-						: 0
+			n.kind === "Mine"
+				? ore < 3
+					? 3
+					: 1
+				: n.kind === "Farm" || n.kind === "Keep"
+					? 2
+					: 0;
+		const clock =
+			total(n, "Clock") && remaining
+				? hasClock
+					? 3
+					: Math.min(17, remaining * 3)
 				: 0;
-		return (
-			value(n) * (enemy ? (late ? 7 : 5) : 3) +
-			production +
-			(enemy ? (rush ? 5 : 1) : 0) +
-			(target(n) ? 10 : unite && enemy ? -6 : 0)
+		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock;
+		tactics.island(
+			n.id,
+			n.units,
+			armorBonus(n),
+			value(n),
+			+enemy,
+			+(!friend(n) && !protectedKeep(g, n) && !waitForOpening(n)),
+			+(enemy && (remaining > 0 || n.owner > player)),
+			production,
+			pressure,
+			+!!rush,
 		);
 	}
+	for (const a of g.nodes)
+		for (const b of exits[a.id]) tactics.link(a.id, b.id);
 	for (const a of holdings) {
-		const exposed = threat[a.id];
+		const exposed = tactics.danger(a.id);
 		const danger = exposed > defense(a);
 		const reserve = Math.max(1, exposed - armorBonus(a));
 		const frontier = exits[a.id].filter((n) => !friend(n));
@@ -335,24 +383,37 @@ function strategy(
 						: why,
 			};
 		};
-		const setupValue = (n, units) =>
-			Math.max(
-				0,
-				...exits[n.id]
-					.filter(
-						(x) =>
-							!friend(x) &&
-							!waitForOpening(x) &&
-							!protectedKeep(g, x) &&
-							n.units <= defense(x) + 1 &&
-							units > defense(x) + 1,
-					)
-					.map(prize),
-			);
 		for (const o of choices(g, a.id, false)) {
 			const b = g.nodes[o.to];
-			if (o.type === "move" && !friend(b)) {
-				const need = defense(b) + 1;
+			if (o.type === "repair") {
+				if (
+					g.orders >= 2 &&
+					!friend(b) &&
+					!protectedKeep(g, b) &&
+					!waitForOpening(b) &&
+					a.units > defense(b) + 1
+				)
+					consider(
+						o,
+						6 + tactics.prize(b.id) * 0.85,
+						undefined,
+						"Open a front",
+					);
+			} else if (o.type === "cut") {
+				if (
+					rival(b) &&
+					!protectedKeep(g, a) &&
+					b.units - 1 > defense(a) &&
+					b.units - 1 === exposed &&
+					(remaining || b.owner > player)
+				)
+					consider(
+						o,
+						5 + value(a) * (guard ? 4 : 2) + (exposed > defense(a) + 3 ? 4 : 0),
+						undefined,
+						"Close the border",
+					);
+			} else if (o.type === "move" && !friend(b)) {
 				// A temporary ally can keep a valuable island out of the leader's hands.
 				// Only send enough to hold, without exposing our own source or gifting
 				// the lead to a near-equal opponent.
@@ -378,53 +439,33 @@ function strategy(
 							"Aid vs " + kingdom(g, threatLeader),
 						);
 				}
-				if (protectedKeep(g, b) || waitForOpening(b)) continue;
-				if (a.units <= need) {
-					if (g.chance && a.units >= 2) {
-						const count = a.units - 1,
-							prob = odds(count, defense(b));
-						const desperate = remaining === 0 && !ahead;
-						if (
-							prob >= (desperate ? 0 : bold ? 0.24 : cautious ? 0.49 : 0.38)
-						) {
-							const utility =
-								prob * (9 + prize(b)) +
-								(desperate ? 4 : 0) -
-								(reserve > 1 && !desperate ? 3 : 0);
-							consider(o, utility, count, desperate ? "Last chance" : stance);
-						}
-					}
-					continue;
-				}
-				const count = Math.max(need, a.units - reserve);
-				const risk =
-					a.units - count < reserve
-						? value(a) * (bold ? 1 : cautious ? 6 : 3)
-						: 0;
-				const follow =
-					g.orders > 1 &&
-					exits[b.id].some(
-						(n) => !friend(n) && count - defense(b) > defense(n) + 1,
+				let score = tactics.attack(a.id, b.id);
+				const count = tactics.troops();
+				if (!remaining && count)
+					score += tactics.finish(
+						team(g, b.owner),
+						value(b),
+						count,
+						defense(b),
+						+finalOrder,
 					);
-				const counter = threat[b.id] > count - defense(b) && remaining > 0;
-				consider(
-					o,
-					(7 + prize(b) + (follow ? 3 : 0)) *
-						(g.chance ? 0.35 + 0.65 * odds(count, defense(b)) : 1) -
-						risk -
-						(counter && !bold ? 3 : 0) -
-						need * 0.14,
-					count,
-				);
+				if (score > 0)
+					consider(
+						o,
+						score,
+						count,
+						tactics.has_followup() ? "Chain captures" : stance,
+					);
 			} else if (o.type === "move") {
 				const spare = a.units - reserve;
 				if (spare < 1) continue;
 				const save =
-					threat[b.id] > defense(b) && defense(b) + spare >= threat[b.id];
+					tactics.danger(b.id) > defense(b) &&
+					defense(b) + spare >= tactics.danger(b.id);
 				if (save)
 					consider(o, 9 + value(b) * (cautious ? 4 : 2), spare, "Reinforce");
 				if (b.owner === player) {
-					const opens = setupValue(b, b.units + spare);
+					const opens = tactics.opening(b.id, b.units + spare);
 					if (opens) consider(o, (g.orders > 1 ? 6 : 3) + opens * 0.74, spare);
 					else if (
 						remaining > 0 &&
@@ -434,7 +475,7 @@ function strategy(
 						consider(o, 4, spare);
 				}
 			} else if (o.type === "recruit" && ore >= 2) {
-				const opens = setupValue(a, a.units + 3);
+				const opens = tactics.opening(a.id, a.units + 3);
 				if (g.orders >= 2 && opens)
 					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0));
 				if (danger && defense(a) + 3 >= exposed)
@@ -449,15 +490,6 @@ function strategy(
 						o,
 						(opens ? 7 + opens * 0.28 : near ? 5 : 3) + (rush ? 2 : 0),
 					);
-			} else if (
-				o.type === "lift" &&
-				o.kind === "blocked" &&
-				ore >= 3 &&
-				!friend(b) &&
-				g.orders >= 2 &&
-				a.units > defense(b) + 1
-			) {
-				consider(o, 6 + prize(b) * 0.85);
 			}
 		}
 		if (!a.lots?.length) continue;
@@ -466,6 +498,11 @@ function strategy(
 			const plan = site(a, kind);
 			if (plan) consider({ type: "build", plan }, score);
 		}
+		if (!hasClock && remaining >= 4 && !danger)
+			build(
+				"Clock",
+				Math.min(27, 9 + remaining * 2) + (grow ? 4 : 0) - (near ? 4 : 0),
+			);
 		if (remaining >= 4 && !danger) {
 			if (frontier.length && !total(a, "Farm"))
 				build("Farm", (near ? 10 : 8) + (grow ? 4 : 0) - (rush ? 3 : 0));
@@ -480,11 +517,17 @@ function strategy(
 			!total(a, "Armory")
 		)
 			build("Armory", 8 + value(a) + (guard ? 6 : 0));
-		if (exposed === defense(a) + 1)
+		if (danger && exposed <= defense(a) + watchtowerDefense)
 			build("Watchtower", 7 + value(a) + (guard ? 6 : 0));
 		const safe = (exposed ? 1 : 0) + dangerCost;
-		build("Keep", (remaining === 0 ? 13 : late ? 10 : grow ? 7 : 4) - safe);
-		build("Depot", (remaining === 0 ? 9 : late ? 6 : grow ? 4 : 1.5) - safe);
+		build(
+			"Keep",
+			(remaining === 0 ? 13 : late ? 10 : grow ? 7 : 4) - safe + buildFinish(2),
+		);
+		build(
+			"Depot",
+			(remaining === 0 ? 9 : late ? 6 : grow ? 4 : 1.5) - safe + buildFinish(1),
+		);
 	}
 	return best;
 }

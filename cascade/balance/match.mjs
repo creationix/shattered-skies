@@ -88,7 +88,6 @@ export function simulate(
 		first: "",
 		stances: {},
 		builds: {},
-		lifts: 0,
 		recruits: 0,
 		donations: 0,
 		oreGiven: 0,
@@ -184,7 +183,6 @@ export function simulate(
 			seats[o.recipient].oreReceived += v.cost;
 		}
 		if (action === "recruit") stats.recruits++;
-		if (action === "lift") stats.lifts++;
 		if (action === "end") stats.missed += before;
 		if (action === "aid" || (action === "transfer" && p !== owner)) stats.aid++;
 		if (action === "claim" && v.wins) stats.claims++;

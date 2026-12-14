@@ -17,6 +17,19 @@ assert.equal(pick(1, -1), 1);
 assert.equal(pick(1, -1, 3), 1);
 assert.equal(pick(1, 0), 2);
 assert.equal(pick(-1, 0), -1);
+const crossings = [
+	{ type: "move", to: 1 },
+	{ type: "move", to: 2 },
+	{ type: "repair", to: 3 },
+	{ type: "cut", to: 1 },
+	{ type: "cut", to: 2 },
+];
+const aimAt = (id, current) =>
+	aimOrder(crossings, (to) => positions[to], ...positions[id], current);
+assert.equal(aimAt(3, 0), 2);
+assert.equal(aimAt(1, 2), 0);
+assert.equal(aimAt(2, 2), 1);
+assert.equal(aimAt(2, 3), 4);
 const s = stepper();
 assert.deepEqual(s.step(0, 1, -1, true), [1, -1]);
 assert.equal(s.step(100, 1, -1, true), undefined);

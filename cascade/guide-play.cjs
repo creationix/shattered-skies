@@ -118,6 +118,11 @@ const assert = require("node:assert/strict");
 				return all;
 			}, kind);
 			const all = pages.join("\n");
+			assert.match(pages[4], /Ore Rig/);
+			assert.match(pages[4], /Guildhall/);
+			assert.match(pages[4], /Grand Clock/);
+			assert.match(pages[5], /Capital/);
+			assert.doesNotMatch(all, /\b(factory|factories|depot)\b/i);
 			if (kind !== "TV remote") assert.doesNotMatch(all, /\bOK\b|\bremote\b/i);
 			if (kind !== "Gamepad")
 				assert.doesNotMatch(all, /D-pad|\bLB\b|\bRB\b|\bLT\b|\bRT\b/);

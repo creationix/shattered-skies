@@ -57,7 +57,15 @@ const fresh = () => init(map, "rivals");
 	a.units = 5;
 	assert.equal(position(g).stuck, true);
 	g.ore[0] = 3;
-	assert.equal(position(g).probability, 1); // Lift, then move.
+	assert.equal(position(g).probability, 0); // Ore cannot open a pass.
+	b.tier = 1;
+	g.edges[0].updraft = true;
+	assert.equal(position(g).probability, 0); // Wind never goes downhill.
+	a.tier = 1;
+	b.tier = 0;
+	g.edges[0].a = b.id;
+	g.edges[0].b = a.id;
+	assert.equal(position(g).probability, 1);
 	g.round = 2;
 	assert.equal(position(g).stuck, true);
 	a.lots = ["0,0", "1,0"];
@@ -148,8 +156,9 @@ function ready() {
 	assert.equal(n.units, 4);
 	assert.equal(points(g, 1), score);
 }
-const story = play(world(11092), roster, "fixed", "harbor");
-assert.deepEqual(story.revivals, [3, 2]);
+// Regression map for the current routes. The second of two revived seats wins.
+const story = play(world(11338), roster, "fixed", "harbor");
+assert.deepEqual(story.revivals, [2, 3]);
 assert.equal(story.win.length, 1);
 assert.ok(story.revivals.includes(story.win[0]), "A revived player can win");
 console.log(

@@ -134,6 +134,9 @@ const assert = require("node:assert/strict");
 		await press("right");
 		await snap("watchtower");
 		assert.match(await p.locator("#order").innerText(), /Watchtower/i);
+		assert.match(await p.locator("#order").innerText(), /\+2 defense/i);
+		await press("right");
+		assert.match(await p.locator("#order").innerText(), /Grand Clock/i);
 		await press(
 			"right",
 			"right",
@@ -156,6 +159,7 @@ const assert = require("node:assert/strict");
 		);
 		assert.equal(city.mode, "result");
 		assert.equal(city.g.lastOrder.kind, "Depot");
+		assert.match(await p.locator("#order").innerText(), /Guildhall built/i);
 		await press("tour");
 		assert.equal((await stateOf()).mode, "pass");
 		await snap("settlement");
@@ -202,22 +206,25 @@ const assert = require("node:assert/strict");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 3);
 		await pad("map", "rb", "rb", "tour");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 4);
-		assert.ok(landingIndex > 0);
+		assert.equal(landingIndex, 0);
 		await press("up", "up");
 		assert.match(await p.locator("#orders .chosen").innerText(), /Extra order/);
 		await press("up");
-		assert.match(await p.locator("#orders .chosen").innerText(), /Build lift/);
-
-		await press("tour", "tour");
-		await snap("lift");
+		assert.match(
+			await p.locator("#orders .chosen").innerText(),
+			/Break bridge/,
+		);
+		await press("up");
+		assert.match(await p.locator("#orders .chosen").innerText(), /Island map/);
+		await press("down", "tour", "tour");
 		assert.equal((await stateOf()).mode, "result");
-		assert.equal((await stateOf()).g.lastOrder.type, "lift");
+		assert.equal((await stateOf()).g.lastOrder.type, "cut");
 		await press("tour");
-		const state = await p.evaluate(() => inspectMatch());
+		const state = await stateOf();
 		assert.equal(state.mode, "pass");
-		assert.equal(state.g.ore[0], 0);
+		assert.equal(state.g.ore[0], 1);
 		assert.equal(state.g.player, 1);
-		assert.ok(state.g.edges.find((e) => e.a === 3 && e.b === 4).lift);
+		assert.ok(state.g.edges.some((e) => e.broken));
 		await press("tour", "back", "down", "down", "tour");
 		await snap("rules");
 		await press(
@@ -262,6 +269,11 @@ const assert = require("node:assert/strict");
 			await pad("tour", "up");
 			assert.match(await p.locator("#orders .chosen").innerText(), /End turn/);
 			await pad("tour", "tour");
+			if (turn % 2 === 1 && turn < 19) {
+				assert.equal((await stateOf()).mode, "casting");
+				assert.match(await p.locator("#order").innerText(), /Wild weather/i);
+				await p.waitForFunction(() => inspectMatch().mode === "pass");
+			}
 		}
 		assert.equal((await stateOf()).mode, "done");
 		assert.match(await p.locator("#order").innerText(), /Ember wins/);
@@ -286,6 +298,10 @@ const assert = require("node:assert/strict");
 			if (s.mode === "done") break;
 			if (s.mode === "pass") {
 				await pad("tour");
+				continue;
+			}
+			if (s.mode === "casting") {
+				await p.waitForFunction(() => inspectMatch().mode !== "casting");
 				continue;
 			}
 			if (s.mode === "storm" && s.g.player < 2) {
@@ -337,7 +353,7 @@ const assert = require("node:assert/strict");
 		await snap("chance-upset");
 		await pad("tour");
 		assert.equal((await stateOf()).g.orders, 1);
-		// Measure the actual music and effects signals without playing through speakers.
+		// Measure the effects signal without playing through speakers.
 		await p.addInitScript(() => {
 			const connect = AudioNode.prototype.connect;
 			window.meters = [];
@@ -377,27 +393,20 @@ const assert = require("node:assert/strict");
 		assert.equal(await p.locator(".guide:visible").count(), 0);
 		await pad("up", "tour", "up", "tour", "back");
 		await p.waitForFunction(
-			() => levels().length === 2 && levels().every((n) => n > 0.0001),
+			() => levels().length === 1 && levels().every((n) => n > 0.0001),
 			null,
 			{ timeout: 2200 },
 		);
 		await snap("pad-options");
-		await pad("up", "up", "tour", "down", "down", "tour");
-		assert.match(
-			await p.locator("#modal .selected").innerText(),
-			/Music\s+.*Off/,
-		);
-		await pad("down", "tour");
+		await pad("up", "up", "tour", "down", "tour");
 		assert.match(
 			await p.locator("#modal .selected").innerText(),
 			/Sound effects\s+.*Off/,
 		);
 		await p.waitForTimeout(800);
 		assert.ok(await p.evaluate(() => levels().every((n) => n < 0.0001)));
-		await pad("tour", "up", "tour", "back", "back");
-		console.log(
-			"Illustrated guide, music, effects, and separate mute controls passed",
-		);
+		await pad("tour", "back", "back");
+		console.log("Illustrated guide, sound effects and mute control passed");
 		await p.keyboard.press("b");
 		// The balanced four-player start is Duskcrest. The armory fits here.
 		await p.keyboard.press("ArrowRight");
@@ -421,15 +430,12 @@ const assert = require("node:assert/strict");
 		await press("build");
 		for (
 			let n = 0;
-			n < 6 && !(await p.locator("#order").innerText()).includes("Factory");
+			n < 7 && !(await p.locator("#order").innerText()).includes("Ore Rig");
 			n++
 		)
 			await press("right");
-		assert.match(await p.locator("#order").innerText(), /Factory/);
-		assert.match(
-			await p.locator("#order").innerText(),
-			/No fit · Try Watchtower/,
-		);
+		assert.match(await p.locator("#order").innerText(), /Ore Rig/);
+		assert.match(await p.locator("#order").innerText(), /Need more ore/);
 		await press(
 			"back",
 			"back",

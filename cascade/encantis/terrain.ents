@@ -1,0 +1,303 @@
+// Shared surface queries keep water, building pads and the visible mesh aligned.
+import "math" (
+  "sin" func sin(x: f64) -> f64
+  "cos" func cos(x: f64) -> f64
+  "exp" func exp(x: f64) -> f64
+  "atan2" func atan2(y: f64, x: f64) -> f64
+)
+export memory
+def tau = 6.283185307179586:f64
+type V = (x: f64, y: f64, z: f64)
+type RGB = (r: f64, g: f64, b: f64)
+global ox: f64 = 0.0
+global oy: f64 = 0.0
+global oz: f64 = 0.0
+global rx: f64 = 1.0
+global rz: f64 = 1.0
+global spring: f64 = 0.0
+global river: bool = false
+global phase: f64 = 0.0
+global id: u32 = 0
+global state: u32 = 0
+func rand() -> f64 {
+  state = state * 1664525 + 1013904223
+  return (state as f64) / 4294967296.0
+}
+export func setup(seed: u32, index: u32, x: f64, y: f64, z: f64, w: f64, d: f64, wet: u32, pool: f64) -> f64 {
+  ox = x
+  oy = y
+  oz = z
+  rx = w
+  rz = d
+  river = wet != 0
+  spring = pool
+  id = index
+  state = seed
+  phase = rand() * tau
+  return phase
+}
+func sat(x: f64) -> f64 => min(1.0, max(0.0, x))
+export func stream(x: f64) -> f64 {
+  return 99.0 when !river
+  return (0.69 * sin((0.72 + 0.15 * cos(phase)) * x + phase) + 0.21 * cos(x * 1.34 + phase * 0.3)) *
+    (1.0 - sat((abs(x) / rx - 0.43) * 1.85)) + 0.15 * sin(0.64 * x)
+}
+export func width(x: f64) -> f64 {
+  let d = x - spring
+  let offset = x - (spring - 1.28)
+  return -5.0 when !river || offset < 0.0
+  return (0.5 + 0.14 * cos(x * 1.6 + phase) + 0.12 * sin(0.5 * x) + 0.7 * exp(-d * d / 1.1)) * sqrt(sat(offset * 1.25))
+}
+func radius(a: f64) -> f64 {
+  let mask = if river { min(1.0, abs(sin(a)) * 4.0) } else { 1.0 }
+  return 1.0 + ((0.09 + 0.071 * sin(phase)) * cos(3.0 * a + phase) +
+    0.124 * sin((4.0 + ((id % 4) as f64)) * a + phase * 0.6) +
+  0.065 * sin(9.0 * a - phase) + 0.023 * cos(14.0 * a + phase)) * mask
+}
+export func frac(x: f64, z: f64) -> f64 {
+  let u = x / rx
+  let v = z / rz
+  return sqrt(u * u + v * v) / radius(atan2(v, u))
+}
+export func hills(x: f64, z: f64) -> f64 {
+  let m = sin(0.9 * x + 0.7 * z + phase) * 0.2 + sin(z * 1.6 - phase) * 0.16 + 0.1 * sin(2.0 * x + z)
+  return max(0.0, (m + 0.56) * sat((-z / rz - 0.18) * 2.4) + 0.13 * sin(x * 0.8 + z * 0.2) + 0.07)
+}
+func level(x: f64, z: f64, f: f64, bank: f64, rise: f64) -> f64 {
+  return oy - 0.18 + sat((bank + 0.13) * 3.6) * (0.32 + rise * sat((1.08 - f) * 3.0) +
+    0.025 * sin(6.0 * x + 2.0 * z)) - 0.18 * sat((f - 0.93) * 13.0)
+}
+export func height(x: f64, z: f64) -> f64 =>
+  level(x, z, frac(x, z), abs(z - stream(x)) - width(x), hills(x, z))
+
+// Two contiguous ranges. The atlas can omit everything below the cliff lip.
+def split = 4096 * 9
+def capacity = 12288 * 9
+data pos = mut [0.0:f32; capacity]
+data tint = mut [0.0:f32; capacity]
+global base: u32 = 0
+global detail: u32 = 0
+export func positions() -> u32 => pos as u32
+export func colors() -> u32 => tint as u32
+export func tail() -> u32 => split
+export func main_size() -> u32 => base
+export func detail_size() -> u32 => detail - split
+func vertex(i: u32, p: V, c: RGB) {
+  let v = pos as [*]mut f32
+  let t = tint as [*]mut f32
+  v[i] = (ox + p.x) as f32
+  v[i + 1] = (oy + p.y) as f32
+  v[i + 2] = (oz + p.z) as f32
+  t[i] = c.r as f32
+  t[i + 1] = c.g as f32
+  t[i + 2] = c.b as f32
+}
+func tri(a: V, b: V, c: V, paint: RGB, near: bool) {
+  let i = base
+  if near {
+    i = detail
+    detail += 9
+    assert detail <= capacity
+  } else {
+    base += 9
+    assert base <= split
+  }
+  vertex(i, a, paint)
+  vertex(i + 3, b, paint)
+  vertex(i + 6, c, paint)
+}
+
+func mix(a: RGB, b: RGB, t: f64) -> RGB =>
+  RGB(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t)
+func light(c: RGB, f: f64) -> RGB => RGB(c.r * f, c.g * f, c.b * f)
+func add(p: V, x: f64, y: f64, z: f64) -> V => V(p.x + x, p.y + y, p.z + z)
+data sunny = [RGB(0.54, 0.57, 0.09), RGB(0.33, 0.54, 0.05), RGB(0.69, 0.44, 0.06),
+RGB(0.36, 0.54, 0.14), RGB(0.44, 0.56, 0.07), RGB(0.26, 0.57, 0.23), RGB(0.60, 0.48, 0.05)]
+data shade = [RGB(0.07, 0.27, 0.09), RGB(0.04, 0.28, 0.10), RGB(0.19, 0.29, 0.06),
+RGB(0.03, 0.24, 0.12), RGB(0.09, 0.28, 0.07), RGB(0.03, 0.22, 0.15), RGB(0.20, 0.29, 0.06)]
+// Sample each triangle at its centroid for cool damp hollows, dry ridges
+// and narrow alluvial banks.
+func meadow(a: V, b: V, c: V, lip: bool) {
+  let x = (a.x + b.x + c.x) / 3.0
+  let z = (a.z + b.z + c.z) / 3.0
+  let wet = sat(0.46 + 0.29 * cos(0.8 * x + phase) + 0.24 * sin(z * 0.74 + x * 0.4) + 0.11 * sin(2.3 * z - 1.8 * x))
+  let i = id % 7
+  let color = mix(sunny[i] ?? RGB(0.4, 0.5, 0.1), shade[i] ?? RGB(0.08, 0.2, 0.1), wet)
+  let bank = abs(z - stream(x)) - width(x)
+  let sand = if lip { 0.64 } else { 0.0 }
+  color = mix(color, RGB(0.76, 0.49, 0.19), max(sand, 0.88 * sat((0.34 - bank) * 3.2)))
+  color = mix(color, RGB(0.21, 0.23, 0.18), sat((hills(x, z) - 0.53) * 2.2))
+  tri(a, b, c, light(color, 0.91 + 0.17 * rand()), false)
+}
+data rim = mut [V(0.0, 0.0, 0.0); 84]
+data rings = mut [V(0.0, 0.0, 0.0); 168]
+export func edge() -> u32 => rim as u32
+func surface(n: u32, layers: u32) {
+  let border = rim as [*]mut V
+  let row = rings as [*]mut V
+  let prev = row
+  let inner = n
+  for k in (layers + 1) {
+    // Shorter rings near the central meadow avoid a starburst of sliver faces.
+    let count = if k * 6 <= layers { n / 4 } else { if k * 3 <= layers { n / 2 } else { n } }
+    let off = (k % 2) * n
+    row = (&(rings as [*]mut V)[off]) as [*]mut V
+    for j in count {
+      let a = j as f64
+      let t = k as f64
+      if k != 0 && k != layers {
+        a += (rand() - 0.5) * 0.24
+        t += (rand() - 0.5) * 0.39
+      }
+      a = a * tau / (count as f64)
+      t = t / (layers as f64)
+      // Fade the shoreline warp toward the center so widening rings cannot
+      // cut back across a narrower predecessor at a concave bend.
+      let coast = radius(a)
+      let r = (1.0 + (coast - 1.0) * min(1.0, 1.65 * t)) * t
+      let x = cos(a) * r * rx
+      let z = sin(a) * r * rz
+      row[j] = V(x, level(x, z, r / coast, abs(z - stream(x)) - width(x), hills(x, z)) - oy, z)
+      if k == layers { border[j] = row[j] }
+    }
+    if k > 0 {
+      let segments = if k == 1 { count } else { inner }
+      for i in segments {
+        let j = (i + 1) % segments
+        if segments != count {
+          let m = i * 2
+          meadow(prev[i], row[m + 1], row[m], false)
+          meadow(prev[i], prev[j], row[m + 1], false)
+          meadow(prev[j], row[j * 2], row[m + 1], false)
+          continue
+        }
+        // Cross the gentler diagonal on steep riverbanks to avoid pinching the channel.
+        if k > 1 && abs(prev[i].y - row[j].y) > abs(prev[j].y - row[i].y) {
+          meadow(prev[i], prev[j], row[i], k == layers)
+          meadow(row[i], prev[j], row[j], k == layers)
+        } else {
+          meadow(prev[i], row[j], row[i], k == layers)
+          if k > 1 { meadow(prev[i], prev[j], row[j], k == layers) }
+        }
+      }
+    }
+    inner = count
+    prev = row
+  }
+}
+
+// A chiseled, tapering pentagonal column. Two belts and two caps, 20 faces.
+func crag(p: V, w: f64, h: f64, paint: RGB, angle: f64) {
+  let high = add(p, -0.14 * w, h * 0.7, 0.0)
+  let tip = add(p, 0.21 * w, -h * 1.12, -w * 0.15)
+  let a = add(p, cos(angle) * w, h * 0.33, sin(angle) * w)
+  let b = add(p, cos(angle) * w * 0.75, -h * 0.61, sin(angle) * w * 0.75)
+  let first = a
+  let last = b
+  for i in 5 {
+    let t = angle + tau * ((i + 1) as f64) / 5.0
+    let u = if i == 4 { first } else { add(p, cos(t) * w, h * (0.33 + 0.13 * sin(t)), sin(t) * w) }
+    let v = if i == 4 { last } else { add(p, cos(t) * w * 0.75, -h * 0.61, sin(t) * w * 0.75) }
+    tri(high, u, a, light(paint, 1.24), true)
+    tri(a, u, b, paint, true)
+    tri(b, u, v, light(paint, 0.91), true)
+    tri(tip, b, v, light(paint, 0.62), true)
+    a = u
+    b = v
+  }
+}
+// Two tapered bends replace each box root. The loose end narrows to a point.
+func vine(p: V, l: f64, w: f64, c: RGB) {
+  let q = add(p, 0.05, -l * 0.46, -0.04)
+  let tip = add(p, 0.09, -l, 0.07)
+  let a = add(p, w, 0.0, 0.0)
+  let b = add(q, w * 0.64, 0.0, 0.0)
+  for i in 3 {
+    let x = if i == 2 { w } else { -0.5 * w }
+    let z = if i == 2 { 0.0 } else { if i == 0 { w } else { -w } }
+    let u = add(p, x, 0.0, z)
+    let v = add(q, x * 0.64, 0.0, z * 0.64)
+    tri(a, u, b, c, true)
+    tri(b, u, v, c, true)
+    tri(b, v, tip, light(c, 1.38), true)
+    a = u
+    b = v
+  }
+}
+
+data scale = [1.01:f64, 0.95, 0.79, 0.54, 0.25, 0.0]
+data depth = [0.065:f64, 0.22, 0.50, 0.72, 0.91, 1.0]
+func cliffs(n: u32) {
+  let prev = rim as [*]mut V
+  let deep = rx * (0.82 + 0.21 * cos(phase * 2.0))
+  let drift = sin(phase) * 1.25
+  let lean = -0.68 * cos(phase)
+  let warm = 0.5 + 0.5 * sin(phase + id as f64)
+  let basalt = mix(RGB(0.14, 0.10, 0.15), RGB(0.25, 0.125, 0.073), warm)
+  for k in 6 {
+    let d = depth[k] ?? 1.0
+    let size = scale[k] ?? 0.0
+    let row = (&(rings as [*]mut V)[(k % 2) * n]) as [*]mut V
+    for i in n {
+      let theta = (i as f64) * tau / (n as f64)
+      // A ridge continues through successive layers, then converges on one tip.
+      let fold = sin(5.0 * theta + phase) * 0.13 + cos(9.0 * theta - phase) * 0.09
+      let s = radius(theta) * size * (1.0 + d * (fold + (rand() - 0.5) * 0.30))
+      let dip = (1.0 - d) * (fold * 0.72 + (rand() - 0.5) * 0.22)
+      row[i] = V(cos(theta) * rx * s + drift * d, -deep * d * (1.0 + dip), sin(theta) * rz * s + lean * d)
+    }
+    for i in n {
+      let j = (i + 1) % n
+      let a = (i as f64) * tau / (n as f64)
+      let ledge = sin(a * 4.0 + phase + d * 3.0) * 0.5 + 0.5
+      let band = if k == 1 { 0.54 } else { if k == 3 { 0.31 } else { 0.08 } }
+      let color = mix(basalt, RGB(0.47, 0.26, 0.14), band * (0.32 + 0.68 * ledge))
+      color = mix(color, RGB(0.044, 0.039, 0.105), sat(0.1 + d * 0.86))
+      if k == 0 { color = mix(RGB(0.095, 0.20, 0.054), RGB(0.39, 0.43, 0.06), ledge) }
+      let bright = 0.85 + 0.29 * rand()
+      let low = 0.73 + 0.34 * rand()
+      tri(prev[i], prev[j], row[i], light(color, bright), k >= 2)
+      if k != 5 { tri(row[i], prev[j], row[j], light(color, low), k >= 2) }
+      let clear = !river || abs(sin(a)) > 0.24
+      let p = row[i]
+      if (k == 1 || k == 2) && rand() < 0.63 && clear {
+        let w = 0.18 + rand() * 0.47
+        let h = 0.34 + rand() * 0.92
+        let pigment = light(color, 0.69 + rand() * 0.56)
+        crag(p, w, h, pigment, rand() * 3.0)
+      }
+      if k == 0 && rand() < 0.54 && clear {
+        let widthMoss = 0.13 + rand() * 0.25
+        let heightMoss = 0.12 + rand() * 0.18
+        crag(p, widthMoss, heightMoss, RGB(0.087, 0.31, 0.064), rand() * 2.0)
+        for root in 3 {
+          let q = add(p, rand() * 0.18, -rand() * 0.18, rand() * 0.15)
+          let l = 0.35 + rand() * 0.98
+          let thickness = 0.025 + rand() * 0.037
+          let green = mix(RGB(0.026, 0.137, 0.04), RGB(0.23, 0.38, 0.05), rand())
+          vine(q, l, thickness, green)
+        }
+      }
+    }
+    prev = row
+  }
+  // Loose fragments share the parent rock's palette.
+  for chip in 20 {
+    let arc = rand() * tau
+    let span = 0.025 + rand() * 0.14
+    let center = V(rx * cos(arc) * (0.5 + rand() * 0.45), -deep * (0.5 + rand() * 0.61), rz * sin(arc) * (0.45 + 0.54 * rand()))
+    crag(center, span, span * (1.0 + rand() * 1.9), mix(basalt, RGB(0.06, 0.06, 0.14), 0.63), arc)
+  }
+}
+export func generate(n: u32, layers: u32) -> u32 {
+  assert n >= 12 && n <= 84 && n % 4 == 0 && layers >= 6 && layers <= 19
+  base = 0
+  detail = split
+  let begin = state
+  surface(n, layers)
+  // Separate the cliff and grove sequence from the chosen tessellation.
+  state = begin
+  for skip in (n * (4 * layers - 3)) { state = state * 1664525 + 1013904223 }
+  cliffs(n)
+  return state
+}

@@ -24,18 +24,24 @@ public class Main extends Activity {
   view.getSettings().setAllowContentAccess(false);
   view.setSoundEffectsEnabled(false);
   view.setSystemUiVisibility(5894);
-  view.setWebChromeClient(new WebChromeClient(){
-   public boolean onConsoleMessage(ConsoleMessage msg){
-    Log.i("Cascades",msg.message());return true;
-   }
-  });
-  setContentView(view);
   boolean paired = false;
   for (int id : InputDevice.getDeviceIds()) {
    InputDevice device = InputDevice.getDevice(id);
    if (device != null && device.supportsSource(InputDevice.SOURCE_JOYSTICK) && controller(device)) paired = true;
   }
-  if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl("file:///android_asset/kingdoms.html?tv&native"+(paired?"&pad":"")+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
+  String gameUrl = "file:///android_asset/kingdoms.html?tv&native" + (paired ? "&pad" : "");
+  boolean benchmark = getIntent().getBooleanExtra("benchmark",false);
+  view.setWebChromeClient(new WebChromeClient(){
+   public boolean onConsoleMessage(ConsoleMessage msg){
+    if (benchmark && "MapBench finished".equals(msg.message())) {
+     view.post(() -> view.loadUrl(gameUrl));
+    }
+    Log.i("Cascades",msg.message());return true;
+   }
+  });
+  setContentView(view);
+  if(benchmark)view.loadUrl(gameUrl+"&test&benchmark");
+  else if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl(gameUrl+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
   else view.loadUrl("file:///android_asset/index.html?tv"+(getIntent().getBooleanExtra("profile",false)?"&profile":"")+(getIntent().getBooleanExtra("compare",false)?"&compare":""));
  }
  private void send(String action, boolean pad) {
