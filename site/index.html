@@ -6,17 +6,17 @@
 			name="viewport"
 			content="width=device-width, initial-scale=1, viewport-fit=cover"
 		/>
-		<title>Shattered Skies · Turn-based strategy for one screen</title>
+		<title>Shattered Skies · A game of conquest for one couch</title>
 		<meta
 			name="description"
-			content="Conquer floating islands, cut bridges and call down storms. Play on one screen with friends or computer captains, with room for 2–10 kingdoms."
+			content="Fight over floating islands with up to ten players on one screen. Make alliances, gamble on a waterfall attack and call down Skyfire when your last island falls."
 		/>
 		<link rel="canonical" href="https://shattered-skies.revision.site/" />
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content="Shattered Skies" />
 		<meta
 			property="og:description"
-			content="Pass the controller. Make a pact. Cut the bridge before your ally changes their mind."
+			content="You took their last island. Now they control the weather. A turn-based game of conquest for one couch."
 		/>
 		<meta property="og:url" content="https://shattered-skies.revision.site/" />
 		<meta
@@ -46,7 +46,8 @@
 				const stamp = Number(sessionStorage.getItem("skies-update-v1"));
 				resuming =
 					performance.getEntriesByType("navigation")[0]?.type === "reload" &&
-					stamp > 0 && Date.now() - stamp < 120000;
+					stamp > 0 &&
+					Date.now() - stamp < 120000;
 			} catch {}
 			if (resuming || legacyGame)
 				location.replace("./play/" + location.search + location.hash);
@@ -193,7 +194,7 @@
 			h1,
 			h2,
 			h3 {
-				font: normal clamp(2.6rem, 4vw, 4.5rem)/1.06 Georgia;
+				font: normal clamp(2.35rem, 3.65vw, 4rem)/1.06 Georgia;
 				margin: 0;
 				letter-spacing: -0.035em;
 			}
@@ -223,9 +224,12 @@
 				margin: 1.1em 0 1.5em;
 			}
 			.intro p {
-				font-size: clamp(1.1rem, 1.4vw, 1.4rem);
-				color: #f3f3ee;
-				max-width: 36ch;
+				font:
+					clamp(1.25rem, 2.05vw, 2rem)/1.35 Georgia,
+					serif;
+				color: var(--paper);
+				text-wrap: balance;
+				margin-block: 1em 1.15em;
 			}
 			.cta {
 				display: inline-flex;
@@ -265,6 +269,19 @@
 			}
 			h2 {
 				margin: 0.35em 0 0.6em;
+				text-wrap: balance;
+			}
+			.story {
+				color: var(--paper);
+				font-size: 1.08rem;
+				margin-top: 0;
+			}
+			.offline {
+				margin-top: 1.6rem;
+				max-width: 31rem;
+			}
+			.offline summary {
+				font: 600 1rem system-ui;
 			}
 			details {
 				border-top: 1px solid var(--line);
@@ -417,7 +434,7 @@
 					font-size: 0.83rem;
 				}
 				h2 {
-					font-size: 2.2rem;
+					font-size: 2rem;
 				}
 			}
 		</style>
@@ -453,11 +470,11 @@
 				</nav>
 				<div class="wrap intro">
 					<div>
-						<div class="kicker">Turn-based strategy　◆　2–10 players</div>
+						<div class="kicker">Turn-based conquest　◆　2–10 players</div>
 						<h1>Shattered <span>SKIES</span></h1>
 						<p>
-							Pass the controller. Make a pact. Cut the bridge before your ally
-							changes their mind.
+							You took their last island.<br />
+							Now they control the weather.
 						</p>
 						<div class="links">
 							<a class="cta" href="./play/">Play in browser</a
@@ -468,41 +485,63 @@
 			</section>
 			<section class="chapter wrap" id="game">
 				<div>
-					<div class="kicker">Around one screen</div>
-					<h2>Two orders.<br />What’s your move?</h2>
+					<div class="kicker">One screen　◆　Two orders per turn</div>
+					<h2>You’re winning.<br />They’re whispering.</h2>
+					<p class="story">
+						Your friends helped you capture a foundry. Those three points put you in
+						the lead. You’ve got two orders before you hand one of them the
+						controller.
+					</p>
 					<details
 						name="choice"
 						open
 						data-src="images/crossing.jpg"
-						data-caption="A bridge connects two islands above the clouds."
+						data-caption="They can rebuild it. That’ll cost them one of their two orders."
+						data-alt="A wooden bridge between two floating islands."
 					>
 						<summary><small>01</small> Cut the bridge</summary>
 						<p>
-							Your neighbor has twice your troops. Break the crossing to buy a turn.
-							Check the waterfalls first. Soldiers can swim down from higher ground.
+							Your ally’s army is one bridge away from your capital. You promised you
+							wouldn’t attack. You never said anything about the bridge.
 						</p>
 					</details>
 					<details
 						name="choice"
 						data-src="images/build.jpg"
-						data-caption="Fitting an armory beside a river."
+						data-caption="Every building has to fit. The river gets first pick."
+						data-alt="An armory fits into a bend in the river on Duskcrest."
 					>
 						<summary><small>02</small> Fortify the island</summary>
 						<p>
-							Fit an armory on the riverbank for four extra defense, or save room for
-							a Grand Clock and earn an extra order every turn.
+							An armory adds four defense right now. A Grand Clock gives you an extra
+							order every turn. If your rival takes the island, they get the clock.
 						</p>
 					</details>
 					<details
 						name="choice"
 						data-src="images/odds.jpg"
-						data-caption="Check the odds before committing to a crossing."
+						data-caption="Soldiers can swim down a waterfall. Getting back up takes an updraft."
+						data-alt="One soldier at Dawncrest has a 26% chance of capturing Duskvale."
 					>
-						<summary><small>03</small> Risk the crossing</summary>
+						<summary><small>03</small> Risk the waterfall</summary>
 						<p>
-							In High Chance mode, even a tiny garrison can beat an army. Lose your
-							last island and you still get a turn. Call down a storm and make the
-							leader sweat.
+							One soldier has a 26% chance of taking Duskvale from two defenders in
+							High Chance mode. Send more and you leave Dawncrest exposed. How lucky
+							do you feel?
+						</p>
+					</details>
+					<details
+						name="choice"
+						data-src="images/skyfire.jpg"
+						data-caption="A rival can give you an island to bring you back. What’s a little peace and quiet worth?"
+						data-alt="Skyfire rains down on a garrison from above."
+					>
+						<summary><small>04</small> Settle a score</summary>
+						<p>
+							In a free-for-all with three or more players, losing your last island
+							gives you a weather turn every round. Drop Skyfire on the army that
+							beat you. Or send reinforcements to the friend who’s about to beat
+							them.
 						</p>
 					</details>
 				</div>
@@ -510,28 +549,37 @@
 					<img
 						loading="lazy"
 						src="images/crossing.jpg"
-						alt="A bridge connects two islands above the clouds."
+						alt="A wooden bridge between two floating islands."
 					/>
 					<figcaption aria-live="polite">
-						A bridge connects two islands above the clouds.
+						They can rebuild it. That’ll cost them one of their two orders.
 					</figcaption>
 				</figure>
 			</section>
 			<section class="get" id="install">
 				<div class="wrap">
-					<div class="kicker">One device　◆　Play offline</div>
-					<h2>Bring the whole couch.</h2>
+					<div class="kicker">A new map every game</div>
+					<h2>Same friends. New neighbors.</h2>
 					<p>
-						Pass a gamepad, share a touchscreen or use the keyboard. Fill empty seats
-						with computer captains. Every new map changes who your neighbors are.
+						Last game, the friend you betrayed was six islands away. This time, their
+						capital is right above yours.
+					</p>
+					<p>
+						Pass a gamepad around the couch, share a keyboard or take turns on a
+						tablet. Play solo against computer captains or fill the room with up to
+						ten players. When the last bell rings, the kingdom with the most
+						points takes the crown.
 					</p>
 					<a class="cta" href="./play/">Play in browser</a>
-					<p>
-						Choose <strong>Install</strong> in Chrome or
-						<strong>Share → Add to Home Screen</strong> in Safari. Open the installed
-						game online once. Look for <strong>Ready to play offline</strong> in
-						Settings.
-					</p>
+					<details class="offline">
+						<summary>How to play offline</summary>
+						<p>
+							Choose <strong>Install</strong> in Chrome or
+							<strong>Share → Add to Home Screen</strong> in Safari. Open the
+							installed game online once and check Settings for
+							<strong>Ready to play offline</strong>.
+						</p>
+					</details>
 					<!-- Replace this note with the store links as each edition launches. -->
 					<aside>
 						Native editions are planned for the App Store and Google Play.
@@ -590,13 +638,13 @@
 				animate();
 			}).observe(video);
 
-			for (const item of document.querySelectorAll("details"))
+			for (const item of document.querySelectorAll("details[data-src]"))
 				item.addEventListener("toggle", () => {
 					if (!item.open) return;
 					const image = document.querySelector("figure img");
 					image.src = item.dataset.src;
-					image.alt = document.querySelector("figcaption").textContent =
-						item.dataset.caption;
+					image.alt = item.dataset.alt;
+					document.querySelector("figcaption").textContent = item.dataset.caption;
 				});
 		</script>
 	</body>

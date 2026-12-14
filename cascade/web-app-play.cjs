@@ -39,7 +39,7 @@ const { pathToFileURL } = require("node:url");
 			});
 		if (url) {
 			await page.goto(new URL("/", url).href);
-			for (const choice of ["Fortify", "Risk", "Cut"]) {
+			for (const choice of ["Fortify", "Risk", "Settle", "Cut"]) {
 				await page.locator("summary").filter({ hasText: choice }).click();
 				await page.waitForFunction(
 					() =>
@@ -48,6 +48,8 @@ const { pathToFileURL } = require("node:url");
 				);
 				await page.locator("figure img").evaluate((image) => image.decode());
 			}
+			await page.locator(".offline summary").click();
+			await page.locator(".offline p").waitFor();
 			await page.locator(".intro .cta").click();
 			await page.waitForURL(url);
 		} else {
@@ -131,7 +133,9 @@ const { pathToFileURL } = require("node:url");
 			await shortcut.reload();
 			await shortcut.locator(".intro .cta").waitFor();
 			assert.equal(shortcut.url(), home);
-			console.log("Homepage, app launch, offline play, return to website and resume passed.");
+			console.log(
+				"Homepage, app launch, offline play, return to website and resume passed.",
+			);
 		} else {
 			await page.evaluate(() => {
 				window.setItem = Storage.prototype.setItem;
