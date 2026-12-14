@@ -1,3 +1,4 @@
+import { lockPageZoom } from "./web-app.js";
 import { mapBenchmark } from "./map-benchmark.js";
 import {
 	deviceControls,
@@ -90,6 +91,7 @@ const $ = (id) => document.getElementById(id),
 	tv = params.has("tv"),
 	device = deviceControls(params),
 	keysInput = tv ? remote : keyboard;
+lockPageZoom();
 // The launch scene is scenery until a player starts or resumes a match.
 let g = generateMap(724),
 	id = 3,
@@ -105,6 +107,9 @@ let demo = params.has("demo"),
 	previous = null,
 	handoff = null,
 	resultPad = false;
+const updates = persist && !demo ? window.appUpdate : null;
+const resumeKey = "skies-update-v1";
+let updating = false, updateError = "", offlineReady = false;
 function restore() {
 	if (!persist) return;
 	try {
@@ -134,16 +139,22 @@ function restore() {
 			id = data.id;
 			index = data.index ?? 0;
 			hasSave = true;
+			// Only the tab that explicitly saved for this reload should resume.
+			const stamp = sessionStorage.getItem(resumeKey);
+			sessionStorage.removeItem(resumeKey);
+			if (updates && stamp && stamp === data.updateStamp && Date.now() - Number(stamp) < 120000)
+				atTitle = false;
 		}
 	} catch {}
 }
-function save() {
+function save(updateStamp) {
 	if (persist && !demo && !atTitle)
 		try {
 			localStorage.setItem(
 				saveKey,
 				JSON.stringify({
 					version: 3,
+					updateStamp,
 					g,
 					id,
 					index,
@@ -159,9 +170,13 @@ function save() {
 							: undefined,
 				}),
 			);
+			if (updateStamp) sessionStorage.setItem(resumeKey, updateStamp);
+			return true;
 		} catch {}
+	return false;
 }
 if (!demo) restore();
+const resumeAfterUpdate = hasSave && !atTitle;
 g.secondChances = !demo;
 const view = landscape(tv);
 view.load(g);
@@ -242,6 +257,30 @@ const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
 const kind = (n) => bands[n.tier] + " · " + landmarkName(n);
 let menuPage = "main";
+// Revision can finish downloading while a player is choosing an order.
+// Only the idle title or an explicit command from the pause menu may reload.
+async function applyUpdate() {
+	if (!updates?.waiting || updating || demo) return;
+	if (!navigator.onLine) {
+		updateError = "Reconnect to update";
+	} else if (!atTitle && !save(String(Date.now()))) {
+		updateError = "Couldn’t save · update paused";
+	} else {
+		updating = true;
+		$("loading").textContent = "Updating Shattered Skies…";
+		$("loading").hidden = false;
+		try {
+			await updates.reload();
+			// A cached older version can make Revision decline a second reload.
+			await new Promise((resolve) => setTimeout(resolve, 3000));
+		} catch {}
+		updating = false;
+		$("loading").hidden = true;
+		try { sessionStorage.removeItem(resumeKey); } catch {}
+		updateError = "Update unavailable · try again later";
+	}
+	if (mode === "menu") drawModal();
+}
 function menu() {
 	if (menuPage === "settings")
 		return [
@@ -276,6 +315,7 @@ function menu() {
 		["new", "New match", "2–" + maxPlayers + " players"],
 		["settings", "Settings"],
 		["restart", "Restart map"],
+		...(updates?.waiting ? [["update", "Save &amp; update"]] : []),
 	];
 }
 function titlePanel() {
@@ -329,7 +369,9 @@ function menuPanel() {
 	const detail =
 		menuPage === "restart"
 			? "Replace this match and return to round one with the same players and map."
-			: "";
+			: menuPage === "settings" && offlineReady
+				? "Ready to play offline"
+				: menuPage === "main" ? updateError : "";
 	return (
 		"<small>" +
 		(menuPage === "main"
@@ -394,6 +436,9 @@ function menuKey(k, step, arrow) {
 				input = gamepad;
 			resetAxes();
 			drawUI(true);
+			return true;
+		case "update":
+			if (k === "tour") void applyUpdate();
 			return true;
 		case "resume":
 			resumeMatch();
@@ -1265,6 +1310,7 @@ function drawUI(snap = false) {
 		$("modal").classList.toggle("front", front);
 		if (snap) view.showcase();
 		drawModal();
+		if (front && !updateError) void applyUpdate();
 		return;
 	}
 	if (surprise) {
@@ -1939,6 +1985,7 @@ function moveBuilding(dx, dy) {
 	placement.z = clamp(placement.z + dy, n.rz);
 }
 function key(k, auto = false, fromPad = false) {
+	if (updating) return true;
 	if (mode === "flight") return flightKey(k);
 	if (surprise) {
 		if (k === "tour" || k === "back") dismiss(surprise);
@@ -2263,6 +2310,7 @@ document.onpointermove = () => {
 		flightHints();
 };
 document.onclick = (e) => {
+	if (updating) return;
 	if (mode === "help" && e.target.dataset.key) {
 		if (
 			device === touchscreen &&
@@ -2667,8 +2715,20 @@ const pollTouch =
 		gesture: view.gesture,
 		tap: tapIsland,
 	});
-drawUI(true);
+if (resumeAfterUpdate) openMenu();
 $("loading").hidden = true;
+updates?.addEventListener("updatefound", (event) => {
+	event.preventDefault();
+	updateError = "";
+	if (mode !== "menu" || menuPage !== "main" || demo) return;
+	if (atTitle) void applyUpdate();
+	else drawModal();
+});
+updates?.offlineReady?.then(() => {
+	offlineReady = true;
+	if (mode === "menu" && menuPage === "settings") drawModal();
+});
+drawUI(true);
 let t0 = performance.now(),
 	frames = 0;
 // Refresh an open guide when a controller appears or the last one leaves.

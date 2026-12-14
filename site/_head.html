@@ -1,0 +1,13 @@
+<meta name="theme-color" content="#182949">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shattered Skies">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/180.png">
+<link rel="icon" sizes="192x192" href="/icons/192.png">
+<script>
+if (window.appUpdate) {
+  navigator.serviceWorker?.register("/_revision/sw.js", { scope: "/" })
+    .catch(error => console.warn("Offline play unavailable", error));
+}
+</script>

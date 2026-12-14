@@ -22,9 +22,15 @@ node_modules/
 !/cascade/pad-place.png
 !/cascade/atlas.png
 !/cascade/blueprint.png
+!/cascade/buildings.png
 !/cascade/position.png
 !/cascade/rotate.png
 !/cascade/overview.png
 !/cascade/falls.png
 !/cascade/plan.png
 !/cascade/dusk.png
+
+!/AGENTS.md
+/agent.mjs
+!/code-budget.mjs
+!/code-budget.json

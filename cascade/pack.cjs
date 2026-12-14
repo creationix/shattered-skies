@@ -34,7 +34,7 @@ fs.writeFileSync(
 		.readFileSync("Kingdoms.html", "utf8")
 		.replace(
 			/<title>[^<]*<\/title>/,
-			"<title>Shattered Skies · The Cascades</title>",
+			'<meta name="app-update" content="manual">\n<title>Shattered Skies · The Cascades</title>',
 		),
 );
 fs.copyFileSync("balance/Results.html", "../site/balance.html");

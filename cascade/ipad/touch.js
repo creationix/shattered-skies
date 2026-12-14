@@ -2,9 +2,6 @@
 export function installTouch({ context, gesture, send, move, tap }) {
 	const style = document.createElement("style");
 	style.textContent = `
-		html{overscroll-behavior:none}
-		html,button,canvas{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none}
-		canvas{touch-action:none}
 		footer{pointer-events:none}
 		footer .box{pointer-events:auto}
 		.stick{--ink:#ffda87;position:fixed;z-index:6;pointer-events:none;left:0;top:0;
@@ -17,8 +14,8 @@ export function installTouch({ context, gesture, send, move, tap }) {
 		#touch{position:fixed;inset:0;pointer-events:none;z-index:12;--side:clamp(44px,4.55vw,70px)}
 		#touch section{position:absolute;bottom:max(3.5vh,env(safe-area-inset-bottom));display:grid;
 			grid-template-columns:repeat(3,var(--side));grid-template-rows:repeat(3,var(--side));gap:2px}
-		#touch section:first-child{left:1.8vw}
-		#touch section:last-child{right:1.8vw}
+		#touch section:first-child{left:max(1.8vw,env(safe-area-inset-left))}
+		#touch section:last-child{right:max(1.8vw,env(safe-area-inset-right))}
 		#touch button{pointer-events:auto;touch-action:none;font-weight:bold;background:#0a2036e6;
 			color:#ffdf98;border:1px solid #fdd8948c;border-radius:50%;font-size:1.32rem;
 			padding:0;box-shadow:0 2px 8px #0c1b3940;-webkit-tap-highlight-color:transparent}
@@ -87,20 +84,6 @@ export function installTouch({ context, gesture, send, move, tap }) {
 	}
 	document.body.append(pad);
 	const canvas = document.querySelector("canvas");
-	// The play surface owns pinch, but text and menu areas still scroll normally.
-	for (const type of ["gesturestart", "gesturechange", "gestureend"])
-		canvas.addEventListener(type, (e) => e.preventDefault(), {
-			passive: false,
-		});
-	canvas.addEventListener(
-		"touchmove",
-		(e) => {
-			if (e.touches.length > 1) e.preventDefault();
-		},
-		{ passive: false },
-	);
-	canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
 	const fingers = new Map();
 	const sticks = ["left", "right"].map((side) => {
 		const ring = document.createElement("div");
