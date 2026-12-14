@@ -82,7 +82,8 @@ const { pathToFileURL } = require("node:url");
 					(touch ? "" : "?tv&native&pad"),
 			);
 			await open();
-			assert.equal(await page.locator("nav button").count(), 4);
+			const web = !!process.env.PLAY_URL;
+			assert.equal(await page.locator("nav button").count(), web ? 5 : 4);
 			assert.equal(await page.locator("header").isVisible(), false);
 			assert.equal(await saved(), null);
 			await snap("launch");
@@ -127,7 +128,7 @@ const { pathToFileURL } = require("node:url");
 			assert.equal(g.orders, 2);
 			await keys("back");
 			await snap("pause");
-			assert.equal(await page.locator("[data-row]").count(), 6);
+			assert.equal(await page.locator("[data-row]").count(), web ? 7 : 6);
 			await choose("restart");
 			await keys("tour", "back");
 			assert.deepEqual((await saved()).g, g);

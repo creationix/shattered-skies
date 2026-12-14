@@ -101,6 +101,11 @@ const { pathToFileURL } = require("node:url");
 		const before = await saved();
 		await keys("back");
 		if (url) {
+			const home = new URL("/", url).href;
+			await choose("website");
+			await page.waitForURL(home);
+			await page.locator(".intro .cta").waitFor();
+			assert.deepEqual((await saved()).g, before.g);
 			await page.close();
 			const offline = await context.newPage();
 			await offline.goto(new URL("/", url).href, { waitUntil: "domcontentloaded" });
@@ -112,17 +117,21 @@ const { pathToFileURL } = require("node:url");
 				before,
 			);
 			assert.equal(await offline.locator("body.launch").count(), 0);
-			// An older home-screen shortcut still launches at the root.
+			// Even a standalone window can visit the website. Only opening
+			// the app through the manifest should start at /play/.
 			const shortcut = await context.newPage();
 			await shortcut.addInitScript(() =>
 				Object.defineProperty(navigator, "standalone", { value: true }),
 			);
-			await shortcut.goto(new URL("/", url).href, { waitUntil: "commit" });
-			await shortcut.waitForURL(url);
+			await shortcut.goto(url);
 			await shortcut.waitForSelector('[data-action="continue"]');
-			console.log(
-				"Homepage, installability, offline play, resume and original shortcut passed.",
-			);
+			await shortcut.locator('[data-action="website"]').tap();
+			await shortcut.waitForURL(home);
+			await shortcut.locator(".intro .cta").waitFor();
+			await shortcut.reload();
+			await shortcut.locator(".intro .cta").waitFor();
+			assert.equal(shortcut.url(), home);
+			console.log("Homepage, app launch, offline play, return to website and resume passed.");
 		} else {
 			await page.evaluate(() => {
 				window.setItem = Storage.prototype.setItem;

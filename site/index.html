@@ -29,11 +29,8 @@
 		/>
 		<meta name="twitter:card" content="summary_large_image" />
 		<script>
-			// Older installations and a game updating from the previous root URL should
-			// go directly to play. Keep legacy links to demos and controller modes working.
-			const installed =
-				navigator.standalone ||
-				matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+			// The manifest owns app launches. A visit to / always shows the site,
+			// except for explicit legacy game links or a pre-move Save & update.
 			const query = new URLSearchParams(location.search);
 			const legacyGame = [
 				"demo",
@@ -47,9 +44,11 @@
 			let resuming = false;
 			try {
 				const stamp = Number(sessionStorage.getItem("skies-update-v1"));
-				resuming = stamp > 0 && Date.now() - stamp < 120000;
+				resuming =
+					performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+					stamp > 0 && Date.now() - stamp < 120000;
 			} catch {}
-			if (installed || resuming || legacyGame)
+			if (resuming || legacyGame)
 				location.replace("./play/" + location.search + location.hash);
 		</script>
 		<style>

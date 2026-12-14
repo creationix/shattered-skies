@@ -256,6 +256,7 @@ const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
 const kind = (n) => bands[n.tier] + " · " + landmarkName(n);
+const website = /^https?:$/.test(location.protocol) && location.pathname.startsWith("/play/");
 let menuPage = "main";
 // Revision can finish downloading while a player is choosing an order.
 // Only the idle title or an explicit command from the pause menu may reload.
@@ -302,6 +303,7 @@ function menu() {
 			["help", "Story &amp; how to play"],
 			["fly", "Fly the Isles"],
 			["settings", "Settings"],
+			...(website ? [["website", "Back to website"]] : []),
 		];
 	if (menuPage === "restart")
 		return [
@@ -315,6 +317,7 @@ function menu() {
 		["new", "New match", "2–" + maxPlayers + " players"],
 		["settings", "Settings"],
 		["restart", "Restart map"],
+		...(website ? [["website", "Save &amp; return to website"]] : []),
 		...(updates?.waiting ? [["update", "Save &amp; update"]] : []),
 	];
 }
@@ -436,6 +439,14 @@ function menuKey(k, step, arrow) {
 				input = gamepad;
 			resetAxes();
 			drawUI(true);
+			return true;
+		case "website":
+			if (k !== "tour") return true;
+			if (atTitle || save()) location.assign("/");
+			else {
+				updateError = "Couldn’t save · still in game";
+				drawModal();
+			}
 			return true;
 		case "update":
 			if (k === "tour") void applyUpdate();
