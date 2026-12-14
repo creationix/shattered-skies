@@ -7,7 +7,7 @@
 <link rel="icon" sizes="192x192" href="/icons/192.png">
 <script>
 if (window.appUpdate) {
-  navigator.serviceWorker?.register("/_revision/sw.js", { scope: "/" })
+  navigator.serviceWorker?.register("/_revision/sw.js?skip=media/", { scope: "/" })
     .catch(error => console.warn("Offline play unavailable", error));
 }
 </script>

@@ -78,7 +78,7 @@ const { pathToFileURL } = require("node:url");
 			};
 			await page.goto(
 				(process.env.PLAY_URL ||
-					pathToFileURL(__dirname + "/../site/index.html").href) +
+					pathToFileURL(__dirname + "/../site/play/index.html").href) +
 					(touch ? "" : "?tv&native&pad"),
 			);
 			await open();

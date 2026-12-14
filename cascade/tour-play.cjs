@@ -54,7 +54,7 @@ const { pathToFileURL } = require("node:url");
 		}, save);
 		await page.goto(
 			process.env.PLAY_URL ||
-				pathToFileURL(__dirname + "/../site/index.html").href + "?tv&pad",
+				pathToFileURL(__dirname + "/../site/play/index.html").href + "?tv&pad",
 		);
 		await page.waitForFunction(() => !!window.tvAction);
 		const pad = async (...buttons) =>

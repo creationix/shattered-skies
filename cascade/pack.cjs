@@ -26,10 +26,10 @@ for (const [entry, template, out] of [
 	fs.writeFileSync(out, html);
 }
 
-// Publish the standalone campaign at the project root on revision.studio.
-fs.mkdirSync("../site", { recursive: true });
+// Publish only the campaign at /play/. The landing page is hand-authored.
+fs.mkdirSync("../site/play", { recursive: true });
 fs.writeFileSync(
-	"../site/index.html",
+	"../site/play/index.html",
 	fs
 		.readFileSync("Kingdoms.html", "utf8")
 		.replace(

@@ -161,7 +161,7 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
 ## Shattered Skies releases
 
 - Start the Revision preview from `cascade/` with `npm run preview` in a background terminal for this session. Check the log in the Git directory. Keep one preview agent per checkout.
-- For every all-device release, build the game once, verify the device bundles against `cascade/Kingdoms.html`, test, commit the source and generated pages on main, and run `npm run release` in `cascade/`. This publishes main to GitHub and Revision and waits for the hosted version. Verify the web build with `PLAY_URL=https://shattered-skies.revision.site/ node web-app-play.cjs`. Report any device or host that could not be verified. A single-device test does not publish a release.
-- The game behaves like a native app. Page zoom stays disabled and map pinch, pan and rotation stay in the game. The balance report is a document and keeps browser zoom.
+- For every all-device release, build the game once, verify the device bundles against `cascade/Kingdoms.html`, test, commit the source and generated pages on main, and run `npm run release` in `cascade/`. This publishes main to GitHub and Revision and waits for the hosted version. Verify the web build with `PLAY_URL=https://shattered-skies.revision.site/play/ node web-app-play.cjs`. Report any device or host that could not be verified. A single-device test does not publish a release.
+- The game behaves like a native app. Page zoom stays disabled and map pinch, pan and rotation stay in the game. The homepage and balance report keep browser zoom. The homepage lives at site/index.html. Never overwrite it with the game, which builds to site/play/index.html.
 - Preserve the manual update policy. Never reload during a turn, controller handoff, menu, animation or flight without an explicit player request. Keep the save and resume tests passing.
 - Ask before sending external feedback.

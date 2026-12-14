@@ -3,7 +3,7 @@
   "name": "Shattered Skies",
   "short_name": "Shattered Skies",
   "description": "A turn-based conquest game for two to ten players in a world of floating islands.",
-  "start_url": "/",
+  "start_url": "/play/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],

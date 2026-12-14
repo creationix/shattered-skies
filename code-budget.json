@@ -1,7 +1,8 @@
 {
   "include": [
     "cascade",
-    "site/_head.html"
+    "site/_head.html",
+    "site/index.html"
   ],
   "exclude": [
     "cascade/vendor",

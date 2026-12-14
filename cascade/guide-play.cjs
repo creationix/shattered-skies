@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 	});
 	const url =
 		process.env.PLAY_URL ||
-		pathToFileURL(__dirname + "/../site/index.html").href;
+		pathToFileURL(__dirname + "/../site/play/index.html").href;
 	try {
 		for (const [kind, query, tablet] of [
 			["Keyboard", "", false],

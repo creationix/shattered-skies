@@ -19,7 +19,7 @@ const assert = require("node:assert/strict");
 		});
 		const url =
 			process.env.PLAY_URL ||
-			pathToFileURL(__dirname + "/../site/index.html").href;
+			pathToFileURL(__dirname + "/../site/play/index.html").href;
 		const cdp = await page.context().newCDPSession(page);
 		const at = (x, y, id = 1) => ({ x, y, id });
 		const state = () => page.evaluate(() => inspectMatch());

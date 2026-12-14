@@ -14,7 +14,7 @@ const { pathToFileURL } = require("node:url");
 		const page = await context.newPage();
 		const errors = [];
 		page.on("pageerror", (e) => errors.push(e.message));
-		const url = process.env.PLAY_URL;
+		const url = process.env.PLAY_URL && new URL("/play/", process.env.PLAY_URL).href;
 		if (!url)
 			await page.addInitScript(() => {
 				window.appUpdate = Object.assign(new EventTarget(), {
@@ -37,7 +37,22 @@ const { pathToFileURL } = require("node:url");
 				appUpdate.waiting = "next";
 				appUpdate.dispatchEvent(new Event("updatefound", { cancelable: true }));
 			});
-		await page.goto(url || pathToFileURL(__dirname + "/../site/index.html").href);
+		if (url) {
+			await page.goto(new URL("/", url).href);
+			for (const choice of ["Fortify", "Risk", "Cut"]) {
+				await page.locator("summary").filter({ hasText: choice }).click();
+				await page.waitForFunction(
+					() =>
+						document.querySelector("details[open]")?.dataset.src ===
+						document.querySelector("figure img")?.getAttribute("src"),
+				);
+				await page.locator("figure img").evaluate((image) => image.decode());
+			}
+			await page.locator(".intro .cta").click();
+			await page.waitForURL(url);
+		} else {
+			await page.goto(pathToFileURL(__dirname + "/../site/play/index.html").href);
+		}
 		await ready();
 		assert.equal(
 			await page.locator('meta[name="app-update"]').getAttribute("content"),
@@ -62,7 +77,10 @@ const { pathToFileURL } = require("node:url");
 			const client = await page.context().newCDPSession(page);
 			await client.send("Page.enable");
 			const manifest = await client.send("Page.getAppManifest");
-			assert.equal(JSON.parse(manifest.data).name, "Shattered Skies");
+			const app = JSON.parse(manifest.data);
+			assert.equal(app.name, "Shattered Skies");
+			assert.equal(app.id, "/");
+			assert.equal(new URL(app.start_url, url).href, url);
 			assert.deepEqual(manifest.errors, []);
 			await choose("settings");
 			await page.getByText("Ready to play offline").waitFor({ timeout: 90000 });
@@ -85,15 +103,25 @@ const { pathToFileURL } = require("node:url");
 		if (url) {
 			await page.close();
 			const offline = await context.newPage();
-			await offline.goto(url, { waitUntil: "domcontentloaded" });
+			await offline.goto(new URL("/", url).href, { waitUntil: "domcontentloaded" });
+			await offline.locator("nav a[href='./play/']").click();
+			await offline.waitForURL(url);
 			await offline.locator('[data-action="continue"]').click();
 			assert.deepEqual(
 				await offline.evaluate(() => JSON.parse(localStorage["cascades-match-v1"])),
 				before,
 			);
 			assert.equal(await offline.locator("body.launch").count(), 0);
+			// An older home-screen shortcut still launches at the root.
+			const shortcut = await context.newPage();
+			await shortcut.addInitScript(() =>
+				Object.defineProperty(navigator, "standalone", { value: true }),
+			);
+			await shortcut.goto(new URL("/", url).href, { waitUntil: "commit" });
+			await shortcut.waitForURL(url);
+			await shortcut.waitForSelector('[data-action="continue"]');
 			console.log(
-				"Installability, offline launch, new game and offline resume passed.",
+				"Homepage, installability, offline play, resume and original shortcut passed.",
 			);
 		} else {
 			await page.evaluate(() => {
