@@ -34,3 +34,4 @@ node_modules/
 /agent.mjs
 !/code-budget.mjs
 !/code-budget.json
+!/db/

@@ -10,6 +10,8 @@
     "cascade/Cascades.html",
     "cascade/Kingdoms.html",
     "cascade/sound/instruments.js",
+    "cascade/match-log.test.mjs",
+    "cascade/match-log-play.cjs",
     "cascade/audio.test.cjs",
     "cascade/bloom-play.cjs",
     "cascade/browser-pad.test.cjs",
@@ -47,6 +49,6 @@
     "cascade/sound/render.mjs",
     "cascade/sound/victory.mjs"
   ],
-  "tokens": 82402,
-  "decisions": 2698
+  "tokens": 84598,
+  "decisions": 2789
 }

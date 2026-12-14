@@ -42,6 +42,21 @@ Run `npm run build` from that folder after editing the source. The build writes 
 
 From `cascade/`, run `npm run preview` in a separate terminal to start the Revision Studio agent. After testing and committing the device build and generated pages on main, run `npm run release`. It checks that rebuilding leaves the tree clean, checks the code budget, pushes main to GitHub and Revision, and waits for the web deployment. Repeating the command safely retries an interrupted publish. Check installation and offline play in Chrome with `PLAY_URL=https://shattered-skies.revision.site/play/ node web-app-play.cjs`.
 
+## Web match reports
+
+The hosted game records confirmed human and CPU orders, rule and roster changes, weather, battle outcomes and the final scores. It sends a game to Revision when play ends, including a draw. Each match has a random ID. The log contains no names or contact details. A game already in progress before this feature is marked `partial`. Standalone local files, native packages, tests and demos do not submit games.
+
+At the final score, tap **Yes**, **So-so** or **No**, or press Up, choose with Left or Right and confirm. Down or Back cancels. You can ignore the question and fly or play again. One optional rating is stored per shared game. The browser queues finished matches and ratings locally while offline and retries on reconnect or next launch. Clearing site data also clears unsent games.
+
+From the repository root the project owner can read the latest 100 games, then a game by ID. Player numbers in these reports start at zero. A turn groups the actions taken by one seat in a round. Any wild weather between rounds appears under `wild` on the preceding turn.
+
+~~~sh
+node agent.mjs --server https://revision.studio --sql shattered-skies read-matches '{}'
+node agent.mjs --server https://revision.studio --sql shattered-skies read-match '{"id":"MATCH_ID"}'
+~~~
+
+Run `node match-log.test.mjs` in `cascade/` to replay simulations. For a full browser test, set `PLAY_URL` to a Revision preview session’s `/play/` URL and run `node match-log-play.cjs` there. Set `OFFLINE=1` to finish and rate offline before reconnecting. Those tests write to the preview database only.
+
 ## Test the balance
 
 The [offline lab](cascade/balance/README.md) runs the same terrain, building and combat rules as the game. It records each order type, tracks who loses ground, and compares strategies on the same maps. Open the [interactive report](https://shattered-skies.revision.site/balance.html) to explore 812,000 simulated games and replay selected matches.

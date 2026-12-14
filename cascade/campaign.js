@@ -1,3 +1,11 @@
+import {
+	newLog,
+	turn,
+	record,
+	orderEvent,
+	finishLog,
+	reports,
+} from "./match-log.mjs";
 import { lockPageZoom } from "./web-app.js";
 import { mapBenchmark } from "./map-benchmark.js";
 import {
@@ -108,8 +116,20 @@ let demo = params.has("demo"),
 	handoff = null,
 	resultPad = false;
 const updates = persist && !demo ? window.appUpdate : null;
+const website =
+	/^https?:$/.test(location.protocol) && location.pathname.startsWith("/play/");
+// The desktop, TV and tablet packages, demos and test boards never send games.
+const submit =
+	website && updates && !params.has("native") && !params.has("benchmark")
+		? reports()
+		: null;
+let journal,
+	rating = null,
+	vote = -1;
 const resumeKey = "skies-update-v1";
-let updating = false, updateError = "", offlineReady = false;
+let updating = false,
+	updateError = "",
+	offlineReady = false;
 function restore() {
 	if (!persist) return;
 	try {
@@ -139,40 +159,60 @@ function restore() {
 			id = data.id;
 			index = data.index ?? 0;
 			hasSave = true;
+			if (submit) {
+				journal =
+					data.journal ?? (!g.done ? newLog(g, updates.current, true) : null);
+				rating = data.rating ?? null;
+			}
 			// Only the tab that explicitly saved for this reload should resume.
 			const stamp = sessionStorage.getItem(resumeKey);
 			sessionStorage.removeItem(resumeKey);
-			if (updates && stamp && stamp === data.updateStamp && Date.now() - Number(stamp) < 120000)
+			if (
+				updates &&
+				stamp &&
+				stamp === data.updateStamp &&
+				Date.now() - Number(stamp) < 120000
+			)
 				atTitle = false;
 		}
 	} catch {}
 }
 function save(updateStamp) {
-	if (persist && !demo && !atTitle)
-		try {
-			localStorage.setItem(
-				saveKey,
-				JSON.stringify({
-					version: 3,
-					updateStamp,
-					g,
-					id,
-					index,
-					resultPad: g.lastOrder ? input.pad : undefined,
-					handoff:
-						(mode === "pass" || pausedHandoff) && !cpu(g)
-							? {
-									from: previous.a.id,
-									to: previous.b?.id,
-									report,
-									pad: pausedHandoff?.pad ?? input.pad,
-								}
-							: undefined,
-				}),
-			);
-			if (updateStamp) sessionStorage.setItem(resumeKey, updateStamp);
-			return true;
-		} catch {}
+	if (!persist || demo || atTitle) return false;
+	if (submit && journal && !journal.finish && journal.turns.length) {
+		const last = journal.turns.at(-1);
+		if (g.wildWeather) last.wild = g.wildWeather;
+		if (g.done) {
+			finishLog(journal, g);
+			submit(journal);
+		}
+	}
+	try {
+		localStorage.setItem(
+			saveKey,
+			JSON.stringify({
+				version: 3,
+				updateStamp,
+				journal,
+				rating: rating ?? undefined,
+				g,
+				id,
+				index,
+				resultPad: g.lastOrder ? input.pad : undefined,
+				handoff:
+					(mode === "pass" || pausedHandoff) && !cpu(g)
+						? {
+								from: previous.a.id,
+								to: previous.b?.id,
+								report,
+								pad: pausedHandoff?.pad ?? input.pad,
+							}
+						: undefined,
+			}),
+		);
+		if (updateStamp) sessionStorage.setItem(resumeKey, updateStamp);
+		return true;
+	} catch {}
 	return false;
 }
 if (!demo) restore();
@@ -256,7 +296,6 @@ const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
 const kind = (n) => bands[n.tier] + " · " + landmarkName(n);
-const website = /^https?:$/.test(location.protocol) && location.pathname.startsWith("/play/");
 let menuPage = "main";
 // Revision can finish downloading while a player is choosing an order.
 // Only the idle title or an explicit command from the pause menu may reload.
@@ -474,6 +513,12 @@ function menuKey(k, step, arrow) {
 		case "combat":
 			g.chance = !g.chance;
 			g.rollState ??= randomBattleSeed();
+			if (journal)
+				record(journal, turn(g), {
+					type: "combat",
+					chance: g.chance,
+					rollState: g.rollState,
+				});
 			save();
 			break;
 		case "ambience":
@@ -487,6 +532,7 @@ function menuKey(k, step, arrow) {
 			break;
 		case "split":
 			dissolve(g);
+			if (journal) record(journal, turn(g), { type: "split", preset: g.preset });
 			resumeMatch();
 			save();
 			break;
@@ -517,6 +563,7 @@ function resumeMatch() {
 function applyRoster() {
 	const wasCPU = cpu(g);
 	g.computers = draftRoster.computers.slice();
+	if (journal) record(journal, turn(g), { type: "roster", computers: g.computers });
 	if (wasCPU !== cpu(g)) {
 		index = count = 0;
 		id = owned(g)[0]?.id ?? id;
@@ -878,7 +925,16 @@ function castStorm() {
 		" · " +
 		weatherName(choice.kind) +
 		(choice.kind === "skip" ? "" : " at " + a.name);
+	const before = journal && turn(g);
 	resolveStorm(g, choice, { pauseAfterOrder: true });
+	if (before)
+		record(journal, before, {
+			type: "weather",
+			kind: choice.kind,
+			id: choice.id,
+			edge: choice.edge,
+			to: choice.to,
+		});
 	if (choice.kind === "updraft" || choice.kind === "quake") view.sync();
 	if (g.lastOrder) {
 		g.lastOrder.report = report;
@@ -1189,6 +1245,42 @@ function continueAfterOrder() {
 	save();
 	drawUI();
 }
+// The normal victory controls stay active until someone chooses to rate.
+const ratings = ["yes", "mixed", "no"];
+function ratingPanel() {
+	if (rating) return cell("Match feedback", "Thanks for playing!");
+	return (
+		'<div class="rating"><small>Was this a good game? · Optional</small>' +
+		ratings
+			.map(
+				(value, i) =>
+					'<button data-key="rate-' +
+					value +
+					'" class="' +
+					(vote === i ? "selected" : "") +
+					'">' +
+					["Yes", "So-so", "No"][i] +
+					"</button>",
+			)
+			.join("") +
+		"</div>"
+	);
+}
+function rateMatch(k) {
+	if (!journal?.finish || rating) return false;
+	const choice = ratings.find((value) => k === "rate-" + value);
+	if (choice || (vote >= 0 && k === "tour")) {
+		rating = choice || ratings[vote];
+		vote = -1;
+		save();
+		submit(journal, rating);
+	} else if (k === "up") vote = 0;
+	else if (vote < 0) return false;
+	else if (k === "left" || k === "right")
+		vote = wrap(vote + (k === "left" ? -1 : 1), ratings.length);
+	else if (k === "back" || k === "down") vote = -1;
+	return true;
+}
 let nextWorld = false;
 const speeds = [0.6, 1, 1.5, 2];
 let speed = 1,
@@ -1296,6 +1388,13 @@ function drawModal() {
 			input,
 			!atTitle || hasSave,
 		);
+		if (submit) {
+			const note = document.createElement("p");
+			note.className = "matchNote";
+			note.textContent =
+				"When the game ends, we send turns and scores to the developer for balancing. Rating the game is optional.";
+			modal.querySelector(".banner").append(note);
+		}
 		$("keys").hidden = true;
 	}
 	if (mode === "roster") {
@@ -1561,6 +1660,7 @@ function drawUI(snap = false) {
 		];
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel());
+		if (journal?.finish) bar += ratingPanel();
 		buttons = [
 			["left", "◀"],
 			[
@@ -1570,6 +1670,14 @@ function drawUI(snap = false) {
 			["right", "▶"],
 			["back", input.cancel + "  Menu"],
 		];
+		if (vote >= 0)
+			buttons = [
+				["left", "◀"],
+				["tour", input.confirm + "  Send rating"],
+				["right", "▶"],
+				["back", input.cancel + "  Cancel"],
+			];
+		else if (journal?.finish && !rating) buttons.push(["up", "▲  Rate game"]);
 	}
 	if (wide && !g.done) {
 		bar =
@@ -1888,6 +1996,9 @@ function start(seed, preset = g.preset, options = g) {
 	if (options.computers) g.computers = options.computers.slice();
 	pausedHandoff = null;
 	if (options.palette) g.palette = options.palette;
+	journal = submit ? newLog(g, updates.current) : null;
+	rating = null;
+	vote = -1;
 	$("battle").hidden = true;
 	fast = false;
 	decision = null;
@@ -1907,9 +2018,11 @@ function commit(build = null) {
 		o = build || current(),
 		b = g.nodes[o.to],
 		p = g.player;
-	const owner = b?.owner;
+	const owner = b?.owner,
+		before = !demo && journal && turn(g);
 	const r = issue(g, id, o, count || undefined, { pauseAfterOrder: !demo });
 	if (r.error) return;
+	if (before) record(journal, before, orderEvent(id, o, r, owner));
 	if (g.lastOrder) clearTimeout(noticeTimer);
 	if (!demo && r.chance !== undefined)
 		announce(r, a, { name: b.name, owner }, o.kind);
@@ -2176,6 +2289,10 @@ function key(k, auto = false, fromPad = false) {
 		else if (arrow || ok)
 			page = Math.min(chapters.length - 1, Math.max(0, page + step));
 	} else if (mode === "done") {
+		if (rateMatch(k)) {
+			drawUI();
+			return true;
+		}
 		if (ok) {
 			if (nextWorld) start(g.seed + 1);
 			else takeOff();
