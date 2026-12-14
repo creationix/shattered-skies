@@ -48,14 +48,38 @@ The hosted game records confirmed human and CPU orders, rule and roster changes,
 
 At the final score, tap **Yes**, **So-so** or **No**, or press Up, choose with Left or Right and confirm. Down or Back cancels. You can ignore the question and fly or play again. One optional rating is stored per shared game. The browser queues finished matches and ratings locally while offline and retries on reconnect or next launch. Clearing site data also clears unsent games.
 
-From the repository root the project owner can read the latest 100 games, then a game by ID. Player numbers in these reports start at zero. A turn groups the actions taken by one seat in a round. Any wild weather between rounds appears under `wild` on the preceding turn.
+### Read match feedback
+
+Only the project owner can read reports. On a fresh checkout, run `npm run preview` in `cascade/` to download the Revision agent. If sign-in is needed, follow the link in `.git/revision-agent.log`. Run the queries below from the **repository root** in a second terminal.
+
+[read-matches](db/actions/read-matches.sql) returns the 100 most recently received games, newest first. Each row includes the match ID, receipt time in UTC, rating, map seed, player count, rounds, turns, winners and scores.
 
 ~~~sh
-node agent.mjs --server https://revision.studio --sql shattered-skies read-matches '{}'
-node agent.mjs --server https://revision.studio --sql shattered-skies read-match '{"id":"MATCH_ID"}'
+project=shattered-skies
+node agent.mjs --server https://revision.studio --sql "$project" read-matches '{}'
 ~~~
 
-Run `node match-log.test.mjs` in `cascade/` to replay simulations. For a full browser test, set `PLAY_URL` to a Revision preview session’s `/play/` URL and run `node match-log-play.cjs` there. Set `OFFLINE=1` to finish and rate offline before reconnecting. Those tests write to the preview database only.
+To tally that same window with `jq`, count **So-so** as `mixed` and keep missing ratings (`null`) separate from **No**.
+
+~~~sh
+node agent.mjs --server https://revision.studio --sql "$project" read-matches '{}' |
+  jq 'reduce .rows[] as $m ({yes:0, mixed:0, no:0, unrated:0}; .[$m.rating // "unrated"] += 1)'
+~~~
+
+To inspect a game, replace `MATCH_ID` with an `id` from the list. [read-match](db/actions/read-match.sql) returns the turn history as a JSON string that `jq` decodes below.
+
+~~~sh
+node agent.mjs --server https://revision.studio --sql "$project" read-match '{"id":"MATCH_ID"}' |
+  jq '.rows[] | {received, rating, game: (.game | fromjson)}'
+~~~
+
+In `game.turns`, each entry groups one player's actions in one round. Player `0` is P1. Wild weather between rounds appears under `wild` on the preceding turn. Check `game.finish` for final scores and winners. If `game.partial` is true, the history starts when an older save was resumed.
+
+### Test reports in a preview
+
+Revision keeps preview reports separate from live games. Find the **live at** URL in `.git/revision-agent.log`. For a URL like `https://shattered-skies---SESSION.revision.site/`, set `project=shattered-skies---SESSION` using the actual session ID and rerun the queries above. Set `project=shattered-skies` to return to live reports.
+
+Run `node match-log.test.mjs` in `cascade/` to replay simulations locally. For a browser test, set `PLAY_URL` to the preview session's `/play/` URL and run `node match-log-play.cjs` there. Set `OFFLINE=1` to finish and rate offline before reconnecting. The browser test writes a synthetic match to the preview database.
 
 ## Test the balance
 
