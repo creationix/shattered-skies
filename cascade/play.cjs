@@ -46,6 +46,18 @@ const assert = require("node:assert/strict");
 			await axes();
 			await p.waitForTimeout(90);
 		};
+		const watch = async () => {
+			const before = await stateOf();
+			await axes(90, 0, 80, -35, 0, 80);
+			await p.waitForFunction(() => inspectMatch().camera.zoom < 1, null, { timeout: 1200 });
+			await axes();
+			const after = await stateOf();
+			assert.ok(after.camera.yaw > before.camera.yaw);
+			assert.equal(after.mode, before.mode);
+			assert.deepEqual(after.g, before.g);
+			await pad("recenter");
+			assert.equal((await stateOf()).camera.yaw, 0);
+		};
 		await axes(8, -8, 9, 6, 4, 0);
 		await p.waitForTimeout(100);
 		assert.deepEqual((await stateOf()).camera, {
@@ -158,10 +170,12 @@ const assert = require("node:assert/strict");
 			["Farm", "Depot"],
 		);
 		assert.equal(city.mode, "result");
+		await watch();
 		assert.equal(city.g.lastOrder.kind, "Depot");
 		assert.match(await p.locator("#order").innerText(), /Guildhall built/i);
 		await press("tour");
 		assert.equal((await stateOf()).mode, "pass");
+		await watch();
 		await snap("settlement");
 		await p.reload();
 		await p.waitForFunction(() => window.tvAction);
@@ -293,6 +307,7 @@ const assert = require("node:assert/strict");
 			"warden",
 		]);
 		assert.equal((await stateOf()).g.preset, undefined);
+		let watched = false;
 		for (let turns = 0; turns < 90; turns++) {
 			const s = await stateOf();
 			if (s.mode === "done") break;
@@ -313,12 +328,18 @@ const assert = require("node:assert/strict");
 				continue;
 			}
 			assert.ok(["storm", "cpu", "casting"].includes(s.mode));
+			if (!watched && s.mode === "cpu") {
+				await watch();
+				watched = true;
+			}
 			await pad("tour");
 			await p.waitForFunction(() =>
 				["pass", "done"].includes(inspectMatch().mode),
 			);
 		}
 		assert.equal((await stateOf()).mode, "done");
+		assert.ok(watched);
+		await watch();
 		assert.match(await p.locator("#order").innerText(), /wins|tie/);
 		console.log(
 			"Free-for-all gamepad match with two CPUs passed through final scoring",

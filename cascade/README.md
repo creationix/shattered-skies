@@ -94,6 +94,8 @@ In Chrome, focus the game, press and release a button to connect a standard game
 
 Use the right stick to orbit and tilt on the board, or to pan on the world map and construction grid. Squeeze RT to zoom in or LT to zoom out. Click the right stick to restore the default view. The amount of stick or trigger travel controls speed.
 
+You can orbit during computer turns, troop movements, weather, order results and controller handoffs. During a computer turn, the remote arrows also turn and tilt the view. The camera checks both islands and the crossing for obstructions. Click the right stick, press 0 on a keyboard or double-tap empty sky to return to the automatic angle. A new human turn starts with a fresh view.
+
 On the world map, point toward a holding and press A to jump to it. B returns to the original island. In construction, select a design with A, move diagonally with the left stick or step with the D-pad, then press A again to build. [Aiming](pad-aim.png) · [Map controls](pad-map.png) · [Rotating a building](pad-place.png)
 
 ### Building costs

@@ -345,7 +345,7 @@ const lessons = new Map([
 			keyboardDiagram,
 			[
 				"Mouse or trackpad",
-				"Drag to orbit. Scroll or pinch to zoom. Shift-drag to pan. Press 0 to reset. Click an island to select or inspect it.",
+				"Click an island to select or inspect. Drag to orbit on any turn. Scroll or pinch to zoom. Shift-drag to pan. 0 resets.",
 			],
 			[
 				"Enter · Select     Esc · Back",
@@ -367,7 +367,7 @@ const lessons = new Map([
 			],
 			[
 				"Right side · Camera",
-				"Drag on the right to orbit. Pinch to zoom or drag two fingers together to pan. Double-tap empty sky to reset.",
+				"Drag on the right to orbit during any turn. Pinch to zoom or pan with two fingers. Double-tap sky to reset.",
 			],
 			[
 				"A · Select     B · Back",
@@ -389,7 +389,7 @@ const lessons = new Map([
 			],
 			[
 				"Right stick · Camera",
-				"Orbit the board or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
+				"Orbit even during CPU turns, or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
 			],
 		],
 	],

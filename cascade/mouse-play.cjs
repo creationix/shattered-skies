@@ -90,6 +90,29 @@ const { pathToFileURL } = require("node:url");
 		assert.match(await p.locator("#keys").innerText(), /Esc/i);
 		await p.keyboard.press("Escape");
 		assert.deepEqual((await state()).g, initial.g);
+		await p.reload();
+		await p.waitForFunction(() => !!window.inspectMatch);
+		// Freeze the order timer while sending real pointer events. On a slow
+		// software renderer the computer can finish a farm during a drag.
+		await p.clock.install({ time: new Date(2026, 1, 1) });
+		await p.clock.pauseAt(new Date(2026, 1, 1, 0, 1));
+		await p.evaluate(() => {
+			inspectMatch().g.computers = [false, true, false, false];
+			for (const a of ["up", "tour", "tour"]) tvAction(a);
+		});
+		const waiting = await state();
+		assert.equal(waiting.mode, "cpu");
+		await drag(420, 310, 125, 0);
+		assert.ok(Math.abs((await camera()).yaw) > 0.5);
+		await reset();
+		await p.keyboard.press("ArrowLeft");
+		assert.ok((await camera()).yaw < 0);
+		assert.deepEqual((await state()).g, waiting.g);
+		await p.keyboard.press("Enter");
+		await p.clock.resume();
+		await p.waitForFunction(() => inspectMatch().mode === "pass");
+		assert.equal((await camera()).yaw, 0);
+		console.log("Mouse and arrow orbit during CPU play, fast forward and fresh handoff passed");
 		assert.deepEqual(errors, []);
 		console.log(
 			"Mouse orbit, scroll, pinch, reset, board/map/grid panning and island clicks passed",

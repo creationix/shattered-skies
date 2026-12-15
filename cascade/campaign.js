@@ -823,6 +823,7 @@ function scoreboard() {
 }
 function cpuButtons() {
 	return [
+		["", input.pad ? "RS  Orbit" : input === keyboard ? "Drag to orbit" : "◀ ▶  Orbit"],
 		...(fast ? [] : [["tour", input.confirm + "  Fast forward"]]),
 		["back", input.cancel + "  Menu"],
 	];
@@ -1067,7 +1068,7 @@ function drawStorm() {
 	if (review) {
 		$("labels").innerHTML =
 			token(n, "dest", n.name) + (b ? token(b, "source", b.name) : "");
-		view.cameraMode("auto");
+		view.cameraMode("board");
 		view.focus(n, b, b ? choice.kind : null, false, false);
 	} else {
 		const allowed = new Set(targets.map((o) => o.id));
@@ -1225,7 +1226,7 @@ function showOrderResult(snap) {
 	panel.hidden = !r.story;
 	panel.classList.remove("story");
 	if (r.story) panel.textContent = r.story;
-	view.cameraMode("auto");
+	view.cameraMode("board");
 	view.focus(target, pair ? b : null, null, false, snap);
 }
 function continueAfterOrder() {
@@ -1413,6 +1414,7 @@ function drawModal() {
 			atTitle && !hasSave ? null : roundLimit(g),
 		);
 }
+let cameraSeat;
 function drawUI(snap = false) {
 	if (mode === "flight") return;
 	if (mode === "casting") return;
@@ -1431,6 +1433,13 @@ function drawUI(snap = false) {
 		$("scores").innerHTML = scoreboard();
 		return;
 	}
+	// Carry a spectator's angle between computer orders, but give the next
+	// human a fresh view. Redrawing a handoff must not reset their camera.
+	const seat = g.done ? "score" : cpu(g) ? "cpu" : g.player;
+	if (cameraSeat !== seat) {
+		view.recenter();
+		cameraSeat = seat;
+	}
 	$("order").hidden = false;
 	// The engine has already applied the event. Consume the animation before
 	// playing it so a reload resumes the same handoff, without another draw.
@@ -1447,7 +1456,7 @@ function drawUI(snap = false) {
 			$("stock").hidden = $("title").hidden = true;
 			$("scores").innerHTML = scoreboard();
 			view.filter(-1);
-			view.cameraMode("auto");
+			view.cameraMode("board");
 			view.focus(a, b, null, false, snap);
 			return animateWeather(event, true);
 		}
@@ -1544,15 +1553,7 @@ function drawUI(snap = false) {
 				]
 			: null;
 	view.cameraMode(
-		wide || weatherPass
-			? "map"
-			: grid
-				? "grid"
-				: (input.pad || device === keyboard) &&
-						!demo &&
-						(passing || ["select", "review"].includes(mode))
-					? "board"
-					: "auto",
+		(wide && !g.done) || weatherPass ? "map" : grid ? "grid" : "board",
 	);
 	if (mode !== "select" || wide) $("indicator").hidden = true;
 	if (grid) return buildPanel(a);
@@ -1983,7 +1984,6 @@ function drawUI(snap = false) {
 	$("keys").hidden = !demo && !buttons.length;
 	drawModal();
 	if (mode === "travel") return;
-	if (mode === "pass") view.recenter();
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
 	else view.focus(a, b, o.kind, wide, snap, false, neighbors);
 }
@@ -2694,7 +2694,6 @@ function resetAxes() {
 }
 let axisInput;
 function sendAxes(values, source) {
-	if (mode === "pass" || mode === "result") return resetAxes();
 	if (!values.length || values.every((v) => Math.abs(v) <= 8))
 		return resetAxes();
 	axisInput = source;
@@ -2707,21 +2706,18 @@ function sendAxes(values, source) {
 window.tvAxes = (values) => sendAxes(values, gamepad);
 window.addEventListener("blur", resetAxes);
 function analogFrame(t) {
-	if (
-		mode === "pass" ||
-		mode === "result" ||
-		mode === "casting" ||
-		mode === "cpu" ||
-		(mode === "storm" && cpu(g)) ||
-		surprise
-	)
-		return;
 	const dt = Math.max(0, Math.min(0.065, (t - lastFrame) / 1000));
 	lastFrame = t;
-	if (!until) return;
+	if (!until || surprise) return;
 	if (t > until) return resetAxes();
 	const { x, y, u, v, zoom, hx, hy } = axes,
 		hat = hx || hy;
+	// Camera input must not redraw an order, cancel moving troops, change
+	// the handoff device or pass a left-stick command into the next turn.
+	if (watching()) {
+		if (u || v || zoom) view.adjust(u, v, zoom, dt);
+		return;
+	}
 	const strength = Math.hypot(x, y);
 	if (strength < 0.17) aimLocked = false;
 	const active = hat || strength > 0.32 || u || v || zoom;
@@ -2736,11 +2732,7 @@ function analogFrame(t) {
 		resetAxes();
 		return;
 	}
-	if (
-		(["select", "catalog", "place", "review", "inspect"].includes(mode) ||
-			(mode === "storm" && weatherStage === "target")) &&
-		(u || v || zoom)
-	) {
+	if ((u || v || zoom) && pointerContext()) {
 		view.adjust(u, v, zoom, dt);
 	}
 	if (
@@ -2797,6 +2789,18 @@ function analogFrame(t) {
 }
 function sendAction(action, source) {
 	const fromPad = source.pad;
+	if (action === "recenter" && pointerContext()) {
+		view.recenter();
+		return true;
+	}
+	if (!demo && !surprise && watching()) {
+		const dx = Number(action === "right") - Number(action === "left");
+		const dy = Number(action === "down") - Number(action === "up");
+		if (dx || dy) {
+			view.adjust(dx, dy, 0, 0.12);
+			return true;
+		}
+	}
 	if (mode === "casting") return true;
 	if (!demo && !surprise && (mode === "pass" || mode === "result")) {
 		if (mode === "pass" && (action === "back" || action === "menu")) {
@@ -2814,23 +2818,19 @@ function sendAction(action, source) {
 	steps.block();
 	aimLocked = Math.hypot(axes.x, axes.y) > 0.17;
 	indicator.hidden = true;
-	if (
-		action === "recenter" &&
-		mode !== "flight" &&
-		mode !== "travel" &&
-		mode !== "cpu"
-	) {
-		view.recenter();
-		drawUI();
-		return true;
-	}
 	return key(action);
 }
 window.tvAction = (action, fromPad = false) =>
 	sendAction(action, fromPad ? gamepad : keysInput);
+function watching() {
+	return ["cpu", "pass", "result", "travel", "casting"].includes(mode) ||
+		(mode === "storm" && cpu(g));
+}
 function pointerContext() {
-	if (demo || surprise || cpu(g)) return null;
-	if (mode === "storm") return weatherStage === "target" ? "weather" : null;
+	if (demo || surprise) return null;
+	if (watching()) return "watch";
+	if (mode === "done") return "score";
+	if (mode === "storm") return weatherStage === "choose" ? null : weatherStage;
 	if (!["select", "inspect", "review", "catalog", "place"].includes(mode))
 		return null;
 	return wide && mode !== "inspect" ? "map" : mode + id;
@@ -2865,8 +2865,7 @@ let t0 = performance.now(),
 // Refresh an open guide when a controller appears or the last one leaves.
 // The handoff and final-order locks still require the original confirm button.
 function padConnection(connected) {
-	if (["pass", "result", "casting", "travel"].includes(mode) || surprise)
-		return;
+	if (watching() || surprise) return;
 	const next = connected ? gamepad : device;
 	if (input === next || (!connected && input !== gamepad)) return;
 	input = next;

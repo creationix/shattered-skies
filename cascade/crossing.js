@@ -13,6 +13,7 @@ import { selectionGlints } from "./particles.js";
 import { bloom } from "./bloom.js";
 import { sky } from "./sky.js";
 import { flyover, skyline } from "./flyover.js";
+import { frameAction } from "./framing.mjs";
 const atlasPitch = 1.42;
 // The overhead camera looks down the X axis. Match label positions even
 // during the flight to the map, before the camera reaches its final pose.
@@ -292,6 +293,8 @@ export function landscape(tv) {
 		if (!compact) renderer.shadowMap.needsUpdate = true;
 	}
 	function load(state) {
+		shot = null;
+		recenter();
 		compact = false;
 		effect?.end();
 		effect = null;
@@ -395,7 +398,7 @@ export function landscape(tv) {
 		marker.add(units);
 		caravan = { units, t: performance.now(), mat };
 	}
-	let grid, previewIsland;
+	let grid, previewIsland, shot;
 	function plan(n, p, preview) {
 		focus(n, null, null, false, false, true);
 		slant = preview ? 0.8 : 1.15;
@@ -438,8 +441,23 @@ export function landscape(tv) {
 			? Math.max(44, ((g.players > 6 ? 62 : 52) * innerHeight) / innerWidth) *
 				Math.sqrt(g.nodes.length / 33)
 			: Math.max(13.6, (17 * innerHeight) / innerWidth);
-		slant = wide ? atlasPitch : 0.68;
-		pan = wide ? Math.PI / 2 : 0.81 - (a.river ? a.angle * 0.73 : 0);
+		if (wide) {
+			slant = atlasPitch;
+			pan = Math.PI / 2;
+		} else if (!planning) {
+			// Score once per subject, never per frame or per flick of the aim stick.
+			const targets = neighbors ?? (b ? [b] : []);
+			const key = a.id + ":" + targets.map((n) => n.id).join(",");
+			if (shot?.key !== key) {
+				shot = { key, ...frameAction(g.nodes, a, targets, shot?.pan ?? 0.81) };
+				// A spectator who has turned the camera keeps that heading as
+				// the next order starts. Recenter still reveals the new best shot.
+				if (yaw) yaw += pan - shot.pan;
+				if (tilt) tilt += slant - shot.slant;
+			}
+			pan = shot.pan;
+			slant = shot.slant;
+		}
 		if (neighbors) {
 			// Anchor the source while aiming so cycling routes never moves the board.
 			for (const n of neighbors) {
@@ -460,14 +478,19 @@ export function landscape(tv) {
 				span.y * Math.cos(slant) -
 					(span.x * Math.sin(pan) + span.z * Math.cos(pan)) * Math.sin(slant),
 			);
-			goal = Math.max(goal, (height + 3.5) / 1.16);
+			const width = Math.abs(span.x * Math.cos(pan) - span.z * Math.sin(pan));
+			goal = Math.max(
+				goal,
+				(height + 4) / 1.16,
+				((width + 8) * innerHeight) / (1.7 * innerWidth),
+			);
 		}
 		aim.y -= goal * (wide ? 0.08 : 0.025);
 		if (snap) {
 			center.copy(aim);
-			distance = goal;
-			pitch = slant;
-			angle = pan;
+			distance = goal * zoom;
+			pitch = cameraPitch();
+			angle = pan + yaw;
 		}
 		if (caravan) {
 			caravan.mat.dispose();
@@ -565,6 +588,10 @@ export function landscape(tv) {
 		yaw = tilt = 0;
 		zoom = 1;
 	}
+	// Camera elevation varies by shot. Never orbit over the pole or below the rim.
+	function cameraPitch() {
+		return clamp(slant + tilt, 0.31, 1.48);
+	}
 	function cameraMode(name) {
 		if (context !== name) {
 			context = name;
@@ -591,7 +618,7 @@ export function landscape(tv) {
 		const dy =
 			(scale *
 				((from.y - innerHeight / 2) * zoom - (to.y - innerHeight / 2) * next)) /
-			Math.sin(slant + tilt);
+			Math.sin(cameraPitch());
 		const limit = panLimit();
 		// Offsets live in the island's original frame, even after orbiting.
 		shiftX = clamp(
@@ -614,7 +641,7 @@ export function landscape(tv) {
 	function adjust(u, v, z, dt) {
 		if (context === "board") {
 			yaw += u * dt * 2.45;
-			tilt = clamp(tilt - v * dt * 1.55, -0.37, 0.8);
+			tilt = clamp(tilt - v * dt * 1.55, 0.31 - slant, 1.48 - slant);
 		} else {
 			const limit = panLimit();
 			shiftX = clamp(shiftX + u * dt * distance * 1.45, -limit, limit);
@@ -699,7 +726,7 @@ export function landscape(tv) {
 			(context === "title" ? 0.115 * Math.sin(t * 0.00018) : 0) -
 			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
-		pitch += (slant + tilt - pitch) * k;
+		pitch += (cameraPitch() - pitch) * k;
 		mapDetail(allowCompact && overview && pitch > 1.33 && distance > 29);
 		camera.top = distance;
 		camera.bottom = -distance;
