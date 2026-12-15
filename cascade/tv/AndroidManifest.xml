@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="studio.roama.cascades" android:versionName="2.7" android:versionCode="20">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="studio.roama.cascades" android:versionName="2.7" android:versionCode="21">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <application android:label="Shattered Skies" android:icon="@mipmap/skies" android:roundIcon="@mipmap/skies" android:banner="@drawable/banner" android:appCategory="game" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:hardwareAccelerated="true">
