@@ -97,8 +97,8 @@ import { landscape, ink, atlasPoint } from "./crossing.js";
 const $ = (id) => document.getElementById(id),
 	params = new URLSearchParams(location.search),
 	tv = params.has("tv"),
-	device = deviceControls(params),
 	keysInput = tv ? remote : keyboard;
+let device = deviceControls(params);
 lockPageZoom();
 // The launch scene is scenery until a player starts or resumes a match.
 let g = generateMap(724),
@@ -263,7 +263,6 @@ const touchHints = {
 	"RB  ↷": "Rotate ↷",
 	LB: "◀",
 	"RB  Height": "Height ▶",
-	"LS  Choose island": "Left · Island",
 };
 const keys = (items) =>
 	items
@@ -1416,6 +1415,7 @@ function drawModal() {
 }
 let cameraSeat;
 function drawUI(snap = false) {
+	touch?.show(device === touchscreen);
 	if (mode === "flight") return;
 	if (mode === "casting") return;
 	if (atTitle) {
@@ -1683,7 +1683,7 @@ function drawUI(snap = false) {
 			];
 		else if (journal?.finish && !rating) buttons.push(["up", "▲  Rate game"]);
 	}
-	if (wide && !g.done) {
+	if (demo && wide && !g.done) {
 		bar =
 			cell(
 				"World " +
@@ -1713,25 +1713,7 @@ function drawUI(snap = false) {
 				["tour", input.confirm + "  Select"],
 				["back", input.cancel + "  Back"],
 			];
-		else if (wide && !g.done) {
-			bar =
-				cell(
-					band < 0 ? "All heights" : bands[band],
-					cursor ? label(cursor) : "No holdings here",
-				) + cell("Your islands", owned(g).length + " held");
-			buttons = [
-				["lb", "LB"],
-				["rb", "RB  Height"],
-				["tour", cursor ? "A  Go to island" : "A  Return"],
-				["back", "B  Cancel"],
-			];
-			if (cursor)
-				buttons.unshift(
-					["", "LS  Choose island"],
-					["", "RS  Pan"],
-					["", "LT / RT  Zoom"],
-				);
-		} else if (mode === "select") {
+		else if (board) {
 			const blocked = o.type !== "build" && res.error;
 			let verb = "Review";
 			if (o.type === "move") {
@@ -2130,21 +2112,18 @@ function key(k, auto = false, fromPad = false) {
 	}
 	// Only a new A press may unlock a gamepad handoff. Direct DOM clicks,
 	// keyboard events and remote aliases cannot substitute for this input.
-	if (mode === "pass" && !demo) {
+	if (!demo && confirmScreen()) {
 		if (k !== "tour" || (input.pad && !fromPad)) return true;
 		resetAxes();
+		if (mode === "result") {
+			continueAfterOrder();
+			return true;
+		}
 		unlock();
 		sound("open");
 		mode = "select";
 		save();
 		drawUI();
-		return true;
-	}
-	if (mode === "result") {
-		if (k === "tour" && (!input.pad || fromPad)) {
-			resetAxes();
-			continueAfterOrder();
-		}
 		return true;
 	}
 	if (demo && !auto) {
@@ -2398,6 +2377,7 @@ function key(k, auto = false, fromPad = false) {
 	return true;
 }
 window.onkeydown = (e) => {
+	if (!tv) useDevice(keyboard);
 	if (
 		device === keyboard &&
 		e.key === "0" &&
@@ -2428,28 +2408,40 @@ window.onkeydown = (e) => {
 		if (!e.repeat || k !== "tour") window.tvAction(k);
 	}
 };
-document.addEventListener("pointerdown", (e) => {
-	if (
-		mode === "flight" &&
-		e.pointerType === "touch" &&
-		!e.target.closest("#flightHints")
-	)
-		flightHints();
-});
+// On hybrid screens the primary pointer says nothing about the next input.
+// Listen before the canvas receives the first finger. A tap's compatibility
+// mouse events never produce a second mouse pointerdown.
+function useDevice(next, target) {
+	if (device === next && input === next) return;
+	device = next;
+	if (input === gamepad && confirmScreen()) return touch.show(next === touchscreen);
+	input = next;
+	resetAxes();
+	// Keep a pressed button in the DOM until its click draws the next screen.
+	if (target?.closest?.("button") && !target.closest("#touch"))
+		return touch.show(next === touchscreen, true);
+	// A full redraw during a computer move would interrupt troop travel.
+	if (watching() && !confirmScreen()) {
+		touch.show(next === touchscreen);
+		if (mode === "cpu") $("keys").innerHTML = keys(cpuButtons());
+	} else drawUI();
+}
+if (!tv) {
+	document.addEventListener("pointerdown", (e) => {
+		useDevice(e.pointerType === "mouse" ? keyboard : touchscreen, e.target);
+		if (mode === "flight" && !e.target.closest("#flightHints")) flightHints();
+	}, true);
+	window.addEventListener("touchstart", (e) => useDevice(touchscreen, e.target), {
+		capture: true,
+		passive: true,
+	});
+}
 document.onpointermove = () => {
 	if (mode === "flight" && !$("flight").classList.contains("hints"))
 		flightHints();
 };
 document.onclick = (e) => {
 	if (updating) return;
-	if (mode === "help" && e.target.dataset.key) {
-		if (
-			device === touchscreen &&
-			(e.pointerType === "touch" || e.sourceCapabilities?.firesTouchEvents)
-		)
-			input = touchscreen;
-		else if (e.pointerType === "mouse" && device === keyboard) input = keyboard;
-	}
 	const card = e.target.closest("[data-weather]");
 	if (card && mode === "storm" && weatherStage === "choose") {
 		weatherIndex = weatherList.findIndex(
@@ -2802,13 +2794,8 @@ function sendAction(action, source) {
 		}
 	}
 	if (mode === "casting") return true;
-	if (!demo && !surprise && (mode === "pass" || mode === "result")) {
-		if (mode === "pass" && (action === "back" || action === "menu")) {
-			if (fromPad) input = source;
-			return key(action, false, fromPad);
-		}
-		if (action !== "tour" || (input.pad && !fromPad)) return true;
-		input = source;
+	if (!demo && !surprise && confirmScreen()) {
+		if (fromPad && ["tour", "back", "menu"].includes(action)) input = source;
 		return key(action, false, fromPad);
 	}
 	if (!fromPad) resetAxes();
@@ -2823,8 +2810,11 @@ function sendAction(action, source) {
 window.tvAction = (action, fromPad = false) =>
 	sendAction(action, fromPad ? gamepad : keysInput);
 function watching() {
-	return ["cpu", "pass", "result", "travel", "casting"].includes(mode) ||
+	return confirmScreen() || ["cpu", "travel", "casting"].includes(mode) ||
 		(mode === "storm" && cpu(g));
+}
+function confirmScreen() {
+	return mode === "pass" || mode === "result";
 }
 function pointerContext() {
 	if (demo || surprise) return null;
@@ -2835,17 +2825,15 @@ function pointerContext() {
 		return null;
 	return wide && mode !== "inspect" ? "map" : mode + id;
 }
-if (device === keyboard)
+if (!tv)
 	installMouse({ context: pointerContext, view, tap: tapIsland });
-const pollTouch =
-	device === touchscreen &&
-	installTouch({
-		send: (action) => sendAction(action, touchscreen),
-		move: (values) => sendAxes(values, touchscreen),
-		context: pointerContext,
-		gesture: view.gesture,
-		tap: tapIsland,
-	});
+const touch = tv ? null : installTouch({
+	send: (action) => sendAction(action, touchscreen),
+	move: (values) => sendAxes(values, touchscreen),
+	context: pointerContext,
+	gesture: view.gesture,
+	tap: tapIsland,
+});
 if (resumeAfterUpdate) openMenu();
 $("loading").hidden = true;
 updates?.addEventListener("updatefound", (event) => {
@@ -2892,7 +2880,7 @@ const benchmark =
 		: null;
 function frame(t) {
 	pollPads?.();
-	if (pollTouch) pollTouch();
+	touch?.poll();
 	analogFrame(t);
 	const leg = view.render(
 		t,

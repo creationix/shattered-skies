@@ -31,6 +31,8 @@ Start each turn with two orders, or three if you hold a Grand Clock. Take the la
 
 ### Touch on iPad and in the browser
 
+On a touchscreen PC, touch the screen to bring up touch controls. A key press or mouse click switches back to keyboard and mouse. Moving the mouse alone leaves the current controls in place.
+
 Tap an island or its troop count on the board or map to go there if you own it, or inspect it otherwise. Tap a marked weather target to review it before casting. Tapping an island never spends an order.
 
 Touch an open spot on the left half of the board and slide to aim. Keep aiming and tap **Y** with your other thumb to select an island you own or inspect a rival. Tap **Y** without aiming to open the map. Slide on the right half to orbit the board or pan the map. Start with thumbs far apart on opposite halves to use both sticks at once.

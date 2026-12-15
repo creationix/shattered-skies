@@ -21,6 +21,7 @@
     "cascade/flyover.test.mjs",
     "cascade/framing.test.mjs",
     "cascade/guide-play.cjs",
+    "cascade/hybrid-play.cjs",
     "cascade/kingdoms.test.mjs",
     "cascade/launch-play.cjs",
     "cascade/lens-play.cjs",

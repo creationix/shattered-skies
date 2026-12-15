@@ -2,8 +2,6 @@
 export function installTouch({ context, gesture, send, move, tap }) {
 	const style = document.createElement("style");
 	style.textContent = `
-		footer{pointer-events:none}
-		footer .box{pointer-events:auto}
 		.stick{--ink:#ffda87;position:fixed;z-index:6;pointer-events:none;left:0;top:0;
 			width:var(--diameter);height:var(--diameter);border-radius:50%;border:2px solid var(--ink);
 			background:radial-gradient(circle,#0b1e3159 28%,#0b1e3185);box-shadow:0 2px 12px #0013225c,inset 0 0 0 1px #16273790}
@@ -30,15 +28,20 @@ export function installTouch({ context, gesture, send, move, tap }) {
 		#touch button:active{transform:scale(.91);background:#336386}
 		#modal:not([hidden])~#touch section{display:flex;bottom:max(2vh,env(safe-area-inset-bottom));gap:.65em}
 		#modal:not([hidden])~#touch button{height:var(--side);width:var(--side)}
+		body.flying #touch{display:none}
+	`;
+	const layout = document.createElement("style");
+	layout.textContent = `
+		footer{pointer-events:none}
+		footer .box{pointer-events:auto}
 		#modal:not([hidden]){top:42vh;max-height:78vh;overflow:auto}
 		#modal.manual{font-size:min(1.5vw,2.4vh)}
 		#modal.players{font-size:min(1.4vw,2.2vh)}
 		#keys button{padding-block:.5em}
 		#flightHints{bottom:max(4vh,env(safe-area-inset-bottom))}
-		body.flying #touch{display:none}
 		body.flying #flightHints button{padding:.65em .8em}
 	`;
-	document.head.append(style);
+	document.head.append(style, layout);
 	const pad = document.createElement("div");
 	pad.id = "touch";
 	for (const group of [
@@ -62,6 +65,7 @@ export function installTouch({ context, gesture, send, move, tap }) {
 			b.dataset.action = action;
 			// A second thumb on Y while aiming will not generate an iOS click.
 			b.onpointerdown = (e) => {
+				if (e.pointerType === "mouse") return;
 				for (const f of fingers.values()) f.multi = true;
 				lastTap = null;
 				e.preventDefault();
@@ -229,9 +233,16 @@ export function installTouch({ context, gesture, send, move, tap }) {
 	window.addEventListener("blur", clear);
 	window.addEventListener("resize", clear);
 	document.addEventListener("visibilitychange", clear);
-	return () => {
+	function poll() {
 		if (!fingers.size) return;
 		if (startContext !== context()) return clear();
 		if (!pinch && !waiting) axes();
-	};
+	}
+	function show(enabled, keepLayout = false) {
+		if (!keepLayout && layout.disabled === enabled) layout.disabled = !enabled;
+		if (enabled === !pad.hidden) return;
+		pad.hidden = !enabled;
+		if (!enabled) clear();
+	}
+	return { poll, show };
 }
