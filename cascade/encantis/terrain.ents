@@ -19,8 +19,11 @@ global river: bool = false
 global phase: f64 = 0.0
 global id: u32 = 0
 global state: u32 = 0
-func rand() -> f64 {
+func step() {
   state = state * 1664525 + 1013904223
+}
+func rand() -> f64 {
+  step()
   return state to f64 / 4294967296.0
 }
 export func setup(seed: u32, index: u32, x: f64, y: f64, z: f64, w: f64, d: f64, wet: u32, pool: f64) -> f64 {
@@ -71,39 +74,36 @@ export func height(x: f64, z: f64) -> f64 =>
   level(x, z, frac(x, z), abs(z - stream(x)) - width(x), hills(x, z))
 
 // Two contiguous ranges. The atlas can omit everything below the cliff lip.
-def split = 4096 * 9
-def capacity = 12288 * 9
-data pos: [*]mut f32 = mut [0.0:f32; capacity]
-data tint: [*]mut f32 = mut [0.0:f32; capacity]
+type P = (x: f32, y: f32, z: f32)
+def split = 4096 * 3
+def capacity = 12288 * 3
+data pos: [*]mut P = mut [P(0.0, 0.0, 0.0); capacity]
+data tint: [*]mut P = mut [P(0.0, 0.0, 0.0); capacity]
 global base: u32 = 0
 global detail: u32 = 0
 export func positions() -> u32 => pos as u32
 export func colors() -> u32 => tint as u32
-export func tail() -> u32 => split
-export func main_size() -> u32 => base
-export func detail_size() -> u32 => detail - split
+export func tail() -> u32 => split * 3
+export func main_size() -> u32 => base * 3
+export func detail_size() -> u32 => (detail - split) * 3
 func vertex(i: u32, p: V, c: RGB) {
-  pos[i] = (ox + p.x) to f32
-  pos[i + 1] = (oy + p.y) to f32
-  pos[i + 2] = (oz + p.z) to f32
-  tint[i] = c.r to f32
-  tint[i + 1] = c.g to f32
-  tint[i + 2] = c.b to f32
+  pos[i] = P((ox + p.x) to f32, (oy + p.y) to f32, (oz + p.z) to f32)
+  tint[i] = P(c.r to f32, c.g to f32, c.b to f32)
 }
 func tri(a: V, b: V, c: V, paint: RGB, near: bool) {
   let i: u32
   if near {
     i = detail
-    detail += 9
+    detail += 3
     assert detail <= capacity
   } else {
     i = base
-    base += 9
+    base += 3
     assert base <= split
   }
   vertex(i, a, paint)
-  vertex(i + 3, b, paint)
-  vertex(i + 6, c, paint)
+  vertex(i + 1, b, paint)
+  vertex(i + 2, c, paint)
 }
 
 func mix(a: RGB, b: RGB, t: f64) -> RGB =>
@@ -121,12 +121,12 @@ func meadow(a: V, b: V, c: V, lip: bool) {
   let z = (a.z + b.z + c.z) / 3.0
   let wet = sat(0.46 + 0.29 * cos(0.8 * x + phase) + 0.24 * sin(z * 0.74 + x * 0.4) + 0.11 * sin(2.3 * z - 1.8 * x))
   let i = id % 7
-  let color = mix(sunny[i], shade[i], wet)
+  let color = sunny[i].mix(shade[i], wet)
   let bank = abs(z - stream(x)) - width(x)
   let sand = if lip { 0.64 } else { 0.0 }
-  color = mix(color, RGB(0.76, 0.49, 0.19), max(sand, 0.88 * sat((0.34 - bank) * 3.2)))
-  color = mix(color, RGB(0.21, 0.23, 0.18), sat((hills(x, z) - 0.53) * 2.2))
-  tri(a, b, c, light(color, 0.91 + 0.17 * rand()), false)
+  color = color.mix(RGB(0.76, 0.49, 0.19), max(sand, 0.88 * sat((0.34 - bank) * 3.2)))
+  color = color.mix(RGB(0.21, 0.23, 0.18), sat((hills(x, z) - 0.53) * 2.2))
+  tri(a, b, c, color.light(0.91 + 0.17 * rand()), false)
 }
 data rim: [*]mut V = mut [V(0.0, 0.0, 0.0); 84]
 data rings: [*]mut V = mut [V(0.0, 0.0, 0.0); 168]
@@ -154,8 +154,8 @@ func surface(n: u32, layers: u32) {
       let x = cos(a) * r * rx
       let z = sin(a) * r * rz
       row[j] = V(x, level(x, z, r / coast, abs(z - stream(x)) - width(x), hills(x, z)) - oy, z)
-      if k == layers { rim[j] = row[j] }
     }
+    if k == layers { rim[..count] = row[..count] }
     if k > 0 {
       let segments = if k == 1 { count } else { inner }
       for i in segments {
@@ -177,47 +177,44 @@ func surface(n: u32, layers: u32) {
         }
       }
     }
-    inner = count
-    prev = row
+    (inner, prev) = (count, row)
   }
 }
 
 // A chiseled, tapering pentagonal column. Two belts and two caps, 20 faces.
 func crag(p: V, w: f64, h: f64, paint: RGB, angle: f64) {
-  let high = add(p, -0.14 * w, h * 0.7, 0.0)
-  let tip = add(p, 0.21 * w, -h * 1.12, -w * 0.15)
-  let a = add(p, cos(angle) * w, h * 0.33, sin(angle) * w)
-  let b = add(p, cos(angle) * w * 0.75, -h * 0.61, sin(angle) * w * 0.75)
+  let high = p.add(-0.14 * w, h * 0.7, 0.0)
+  let tip = p.add(0.21 * w, -h * 1.12, -w * 0.15)
+  let a = p.add(cos(angle) * w, h * 0.33, sin(angle) * w)
+  let b = p.add(cos(angle) * w * 0.75, -h * 0.61, sin(angle) * w * 0.75)
   let first = a
   let last = b
   for i in 5 {
     let t = angle + tau * ((i + 1) to f64) / 5.0
-    let u = if i == 4 { first } else { add(p, cos(t) * w, h * (0.33 + 0.13 * sin(t)), sin(t) * w) }
-    let v = if i == 4 { last } else { add(p, cos(t) * w * 0.75, -h * 0.61, sin(t) * w * 0.75) }
-    tri(high, u, a, light(paint, 1.24), true)
+    let u = if i == 4 { first } else { p.add(cos(t) * w, h * (0.33 + 0.13 * sin(t)), sin(t) * w) }
+    let v = if i == 4 { last } else { p.add(cos(t) * w * 0.75, -h * 0.61, sin(t) * w * 0.75) }
+    tri(high, u, a, paint.light(1.24), true)
     tri(a, u, b, paint, true)
-    tri(b, u, v, light(paint, 0.91), true)
-    tri(tip, b, v, light(paint, 0.62), true)
-    a = u
-    b = v
+    tri(b, u, v, paint.light(0.91), true)
+    tri(tip, b, v, paint.light(0.62), true)
+    (a, b) = (u, v)
   }
 }
 // Two tapered bends replace each box root. The loose end narrows to a point.
 func vine(p: V, l: f64, w: f64, c: RGB) {
-  let q = add(p, 0.05, -l * 0.46, -0.04)
-  let tip = add(p, 0.09, -l, 0.07)
-  let a = add(p, w, 0.0, 0.0)
-  let b = add(q, w * 0.64, 0.0, 0.0)
+  let q = p.add(0.05, -l * 0.46, -0.04)
+  let tip = p.add(0.09, -l, 0.07)
+  let a = p.add(w, 0.0, 0.0)
+  let b = q.add(w * 0.64, 0.0, 0.0)
   for i in 3 {
     let x = if i == 2 { w } else { -0.5 * w }
     let z = if i == 2 { 0.0 } elif i == 0 { w } else { -w }
-    let u = add(p, x, 0.0, z)
-    let v = add(q, x * 0.64, 0.0, z * 0.64)
+    let u = p.add(x, 0.0, z)
+    let v = q.add(x * 0.64, 0.0, z * 0.64)
     tri(a, u, b, c, true)
     tri(b, u, v, c, true)
-    tri(b, v, tip, light(c, 1.38), true)
-    a = u
-    b = v
+    tri(b, v, tip, c.light(1.38), true)
+    (a, b) = (u, v)
   }
 }
 
@@ -229,7 +226,7 @@ func cliffs(n: u32) {
   let drift = sin(phase) * 1.25
   let lean = -0.68 * cos(phase)
   let warm = 0.5 + 0.5 * sin(phase + id to f64)
-  let basalt = mix(RGB(0.14, 0.10, 0.15), RGB(0.25, 0.125, 0.073), warm)
+  let basalt = RGB(0.14, 0.10, 0.15).mix(RGB(0.25, 0.125, 0.073), warm)
   for k in 6 {
     let d = depth[k]
     let size = scale[k]
@@ -247,19 +244,19 @@ func cliffs(n: u32) {
       let a = (i to f64) * tau / (n to f64)
       let ledge = sin(a * 4.0 + phase + d * 3.0) * 0.5 + 0.5
       let band = if k == 1 { 0.54 } elif k == 3 { 0.31 } else { 0.08 }
-      let color = mix(basalt, RGB(0.47, 0.26, 0.14), band * (0.32 + 0.68 * ledge))
-      color = mix(color, RGB(0.044, 0.039, 0.105), sat(0.1 + d * 0.86))
-      if k == 0 { color = mix(RGB(0.095, 0.20, 0.054), RGB(0.39, 0.43, 0.06), ledge) }
+      let color = basalt.mix(RGB(0.47, 0.26, 0.14), band * (0.32 + 0.68 * ledge))
+      color = color.mix(RGB(0.044, 0.039, 0.105), sat(0.1 + d * 0.86))
+      if k == 0 { color = RGB(0.095, 0.20, 0.054).mix(RGB(0.39, 0.43, 0.06), ledge) }
       let bright = 0.85 + 0.29 * rand()
       let low = 0.73 + 0.34 * rand()
-      tri(prev[i], prev[j], row[i], light(color, bright), k >= 2)
-      if k != 5 { tri(row[i], prev[j], row[j], light(color, low), k >= 2) }
+      tri(prev[i], prev[j], row[i], color.light(bright), k >= 2)
+      if k != 5 { tri(row[i], prev[j], row[j], color.light(low), k >= 2) }
       let clear = !river || abs(sin(a)) > 0.24
       let p = row[i]
       if (k == 1 || k == 2) && rand() < 0.63 && clear {
         let w = 0.18 + rand() * 0.47
         let h = 0.34 + rand() * 0.92
-        let pigment = light(color, 0.69 + rand() * 0.56)
+        let pigment = color.light(0.69 + rand() * 0.56)
         crag(p, w, h, pigment, rand() * 3.0)
       }
       if k == 0 && rand() < 0.54 && clear {
@@ -267,10 +264,10 @@ func cliffs(n: u32) {
         let moss_height = 0.12 + rand() * 0.18
         crag(p, moss_width, moss_height, RGB(0.087, 0.31, 0.064), rand() * 2.0)
         for _ in 3 {
-          let q = add(p, rand() * 0.18, -rand() * 0.18, rand() * 0.15)
+          let q = p.add(rand() * 0.18, -rand() * 0.18, rand() * 0.15)
           let l = 0.35 + rand() * 0.98
           let thickness = 0.025 + rand() * 0.037
-          let green = mix(RGB(0.026, 0.137, 0.04), RGB(0.23, 0.38, 0.05), rand())
+          let green = RGB(0.026, 0.137, 0.04).mix(RGB(0.23, 0.38, 0.05), rand())
           vine(q, l, thickness, green)
         }
       }
@@ -282,7 +279,7 @@ func cliffs(n: u32) {
     let arc = rand() * tau
     let span = 0.025 + rand() * 0.14
     let center = V(rx * cos(arc) * (0.5 + rand() * 0.45), -deep * (0.5 + rand() * 0.61), rz * sin(arc) * (0.45 + 0.54 * rand()))
-    crag(center, span, span * (1.0 + rand() * 1.9), mix(basalt, RGB(0.06, 0.06, 0.14), 0.63), arc)
+    crag(center, span, span * (1.0 + rand() * 1.9), basalt.mix(RGB(0.06, 0.06, 0.14), 0.63), arc)
   }
 }
 export func generate(n: u32, layers: u32) -> u32 {
@@ -293,7 +290,7 @@ export func generate(n: u32, layers: u32) -> u32 {
   surface(n, layers)
   // Separate the cliff and grove sequence from the chosen tessellation.
   state = begin
-  for _ in n * (4 * layers - 3) { state = state * 1664525 + 1013904223 }
+  for _ in n * (4 * layers - 3) { step() }
   cliffs(n)
   return state
 }

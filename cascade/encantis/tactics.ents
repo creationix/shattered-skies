@@ -2,11 +2,11 @@
 // the boundary. The host enforces diplomacy, legal routes and build sites.
 def limit = 84
 type Land = (units: f64, armor: f64, points: f64, prize: f64, target: bool, acts: bool,
-  incoming: f64, source: u32, runner: f64, exits: u32)
+  incoming: f64, source: u32, runner: f64, exits: u32#(limit + 1))
 data lands: [*]mut Land = mut [Land(0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0, 0.0, 0); limit]
 // Each land's exits, in a row of limit. begin, island and link assert that
 // every index is in range.
-data paths: [*]mut u32 = mut [0:u32; limit * limit]
+data paths: [*]mut [limit]u32 = mut [[0:u32; limit]; limit]
 global size: u32 = 0
 global chance: bool = false
 global second: bool = false
@@ -46,12 +46,12 @@ export func island(i: u32, troops: f64, armor: f64, points: f64, hostile: u32, o
 // Retain the two strongest incoming threats. Taking one bank can simultaneously
 // rescue the source, even when the old garrison was pinned there.
 export func link(a: u32, b: u32) {
-  assert a < size && b < size
-  let source = &lands[a]
-  let dest = &lands[b]
+  let source = land(a)
+  let dest = land(b)
   assert source.exits < limit
-  paths[a * limit + source.exits] = b
-  source.exits += 1
+  let e = source.exits as u32#limit
+  paths[a][e] = b
+  source.exits = e + 1
   if source.acts {
     let risk = max(0.0, source.units - 1.0)
     if risk > dest.incoming {
@@ -63,14 +63,14 @@ export func link(a: u32, b: u32) {
     }
   }
 }
-func land(i: u32) -> Land {
+func land(i: u32) -> *mut Land {
   assert i < size
-  return lands[i]
+  return &lands[i]
 }
-func threat(n: Land, removed: u32) -> f64 => if n.source == removed { n.runner } else { n.incoming }
+func threat(n: *Land, removed: u32) -> f64 => if n.source == removed { n.runner } else { n.incoming }
 export func danger(i: u32) -> f64 => land(i).incoming
 export func prize(i: u32) -> f64 => land(i).prize
-func defense(n: Land) -> f64 => n.units + n.armor
+func defense(n: *Land) -> f64 => n.units + n.armor
 func probability(sent: f64, d: f64) -> f64 {
   return 1.0 when d == 0.0
   if !chance { return if sent > d { 1.0 } else { 0.0 } }
@@ -82,7 +82,7 @@ export func opening(i: u32, units: f64) -> (best: f64) {
   let a = land(i)
   best = 0.0
   for j in a.exits {
-    let b = land(paths[i * limit + j])
+    let b = land(paths[i][j])
     if b.target && a.units <= b.defense() + 1.0 && units > b.defense() + 1.0 {
       best = max(best, b.prize * probability(units - 1.0, b.defense()))
     }
@@ -95,7 +95,7 @@ func continuation(i: u32, survive: f64) -> (best: f64) {
   return when !second || survive <= 1.0
   let b = land(i)
   for j in b.exits {
-    let dest = paths[i * limit + j]
+    let dest = paths[i][j]
     let c = land(dest)
     continue when !c.target
     let spare = survive - max(1.0, b.threat(dest) - b.armor)
@@ -125,9 +125,7 @@ export func attack(from: u32, target: u32) -> (best: f64) {
   // Compare holding the source, committing everything, and leaving the
   // smallest force that can also survive a counterattack at the destination.
   for option in 3 {
-    let send = max_send
-    if option == 1 { send = safe }
-    if option == 2 { send = min(safe, max(need, d + b.incoming - b.armor)) }
+    let send = if option == 0 { max_send } elif option == 1 { safe } else { min(safe, max(need, d + b.incoming - b.armor)) }
     continue when send < 1.0 || (option != 0 && send >= max_send)
     let p = probability(send, d)
     continue when p == 0.0 || (!urgent && p < floor_chance)
@@ -159,17 +157,18 @@ export func has_followup() -> u32 => follow
 
 // On the final round, compare actual scoreboards after a capture or a build.
 // Credit tied finishes fractionally. A capture changes both sides' totals.
-data scores: [*]mut f64 = mut [0.0:f64; 10]
-global sides: u32 = 0
-global me: u32 = 0
+def most = 10
+data scores = mut [0.0:f64; most]
+global sides: u32#(most + 1) = 0
+global me: u32#most = 0
 export func standings(count: u32, player: u32) {
-  assert count <= 10 && player < count
-  me = player
-  sides = count
+  assert count <= most && player < count
+  me = player as u32#most
+  sides = count as u32#(most + 1)
 }
 export func score_for(side: u32, points: f64) {
   assert side < sides
-  scores[side] = points
+  scores[side as u32#most] = points
 }
 func share(victim: u32, gain: f64) -> f64 {
   let mine = scores[me] + gain
