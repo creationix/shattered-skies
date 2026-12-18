@@ -21,21 +21,19 @@ def lamp = 0xffef8b
 def teal = 0x277b80
 def tile = 0x984537
 def capacity = 2048
-data vertices = mut [0.0:f32; capacity * 9]
-data paints = mut [0:u32; capacity]
+data vertices: [*]mut f32 = mut [0.0:f32; capacity * 9]
+data paints: [*]mut u32 = mut [0:u32; capacity]
 global count: u32 = 0
 export func positions() -> u32 => vertices as u32
 export func colors() -> u32 => paints as u32
 func vertex(i: u32, p: V) {
-  let v = vertices as [*]mut f32
-  v[i] = p.x as f32
-  v[i + 1] = p.y as f32
-  v[i + 2] = p.z as f32
+  vertices[i] = p.x to f32
+  vertices[i + 1] = p.y to f32
+  vertices[i + 2] = p.z to f32
 }
 func tri(a: V, b: V, c: V, paint: u32) {
   assert count < capacity
-  let palette = paints as [*]mut u32
-  palette[count] = paint
+  paints[count] = paint
   vertex(count * 9, a)
   vertex(count * 9 + 3, b)
   vertex(count * 9 + 6, c)
@@ -66,11 +64,11 @@ func arch(x: f64, z: f64, y: f64, top: f64, r: f64, paint: u32) {
   tri(V(x - r, h, z), V(x + r, h, z), V(x, top, z), paint)
 }
 func tower(x: f64, z: f64, y: f64, top: f64, r: f64, t: f64, n: u32, paint: u32) {
-  let step = 2.0 * pi / (n as f64)
+  let step = 2.0 * pi / (n to f64)
   let a = V(x + cos(step * 0.5) * r, y, z - sin(step * 0.5) * r)
   let b = V(x + cos(step * 0.5) * t, top, z - sin(step * 0.5) * t)
   for j in n {
-    let theta = step * ((j as f64) + 0.5)
+    let theta = step * ((j to f64) + 0.5)
     let v = V(x + cos(theta) * r, y, z + sin(theta) * r)
     let u = V(x + cos(theta) * t, top, z + sin(theta) * t)
     tri(a, b, v, paint)
@@ -127,20 +125,20 @@ func castle() {
   arch(0.5, 1.318, 0.0, 0.71, 0.31, copper)
   arch(0.5, 1.324, 0.0, 0.65, 0.25, ink)
   for i in 6 {
-    let bar = 0.29 + 0.084 * (i as f64)
+    let bar = 0.29 + 0.084 * (i to f64)
     arch(bar, 1.334, 0.0, 0.54, 0.012, oak)
   }
   for i in 3 {
-    let tooth = 0.22 + 0.28 * (i as f64)
+    let tooth = 0.22 + 0.28 * (i to f64)
     block(tooth, 1.28, 0.82, 0.98, 0.072, 0.07, cream)
   }
   for k in 2 {
-    let sideX = if k == 0 { -0.319 } else { 1.319 }
+    let side_x = if k == 0 { -0.319 } else { 1.319 }
     for l in 3 {
-      let u = 0.185 + 0.274 * (l as f64)
-      quad(V(sideX, 0.29, u), V(sideX, 0.29, u + 0.081), V(sideX, 0.564, u + 0.081), V(sideX, 0.564, u), ink)
+      let u = 0.185 + 0.274 * (l to f64)
+      quad(V(side_x, 0.29, u), V(side_x, 0.29, u + 0.081), V(side_x, 0.564, u + 0.081), V(side_x, 0.564, u), ink)
     }
-    let back = 0.264 + 0.471 * (k as f64)
+    let back = 0.264 + 0.471 * (k to f64)
     arch(back, -0.317, 0.23, 0.55, 0.081, ink)
     arch(back, -0.018, 1.248, 1.591, 0.083, ink)
   }
@@ -148,7 +146,7 @@ func castle() {
   wall(0.5, 0.45, 1.04, 1.12, 0.48, 0.48, enamel)
   wall(0.5, 0.45, 1.67, 1.75, 0.49, 0.49, gold)
   for i in 3 {
-    let window = 0.22 + 0.28 * (i as f64)
+    let window = 0.22 + 0.28 * (i to f64)
     arch(window, 0.917, 1.24, 1.595, 0.068, ink)
     arch(window, 0.922, 1.29, 1.55, 0.034, lamp)
     for j in 2 {
@@ -188,8 +186,8 @@ func armory() {
     block(s * 1.19, 0.0, 0.0, 0.96, 0.226, 0.433, slate)
     block(s * 1.19, 0.0, 0.94, 1.025, 0.258, 0.456, enamel)
     for j in 2 {
-      block(s * 1.19, 0.335 - 0.67 * (j as f64), 1.025, 1.175, 0.232, 0.085, stone)
-      arch(s * (0.56 + 0.245 * (j as f64)), 0.404, 0.246, 0.564, 0.047, ink)
+      block(s * 1.19, 0.335 - 0.67 * (j to f64), 1.025, 1.175, 0.232, 0.085, stone)
+      arch(s * (0.56 + 0.245 * (j to f64)), 0.404, 0.246, 0.564, 0.047, ink)
     }
     arch(s * 1.19, 0.443, 0.36, 0.755, 0.048, lamp)
   }
@@ -206,7 +204,7 @@ func hall() {
   roof(0.5, 0.0, 0.581, 0.96, 0.459, 0.446, enamel)
   arch(0.5, 0.385, 0.0, 0.512, 0.166, oak)
   for i in 2 {
-    let x = 0.015 + 0.97 * (i as f64)
+    let x = 0.015 + 0.97 * (i to f64)
     arch(x, 0.385, 0.123, 0.454, 0.118, ink)
     arch(x, 0.392, 0.16, 0.417, 0.075, lamp)
   }
@@ -219,7 +217,7 @@ func mill(x: f64, z: f64) {
   tower(x, z, 0.759, 0.83, 0.295, 0.295, 8, oak)
   tower(x, z, 1.12, 1.549, 0.378, 0.0, 8, enamel)
   for i in 4 {
-    let a = 0.79 + pi * 0.5 * (i as f64)
+    let a = 0.79 + pi * 0.5 * (i to f64)
     let u = cos(a)
     let v = sin(a)
     let y = 1.034
@@ -237,7 +235,7 @@ func mill(x: f64, z: f64) {
 func farm() {
   mill(1.0, 0.0)
   for i in 6 {
-    let x = -0.375 + 0.15 * (i as f64)
+    let x = -0.375 + 0.15 * (i to f64)
     let c: u32 = if i % 2 == 0 { 0xf7b737 } else { 0xb3bd37 }
     let h = if i % 2 == 0 { 0.183 } else { 0.129 }
     for j in 2 {
@@ -273,11 +271,11 @@ func cart(x: f64, z: f64) {
   block(x, z, 0.068, 0.394, 0.343, 0.26, oak)
   wall(x, z, 0.31, 0.365, 0.35, 0.277, copper)
   for j in 2 {
-    let wheelX = x - 0.21 + 0.42 * (j as f64)
+    let wheel_x = x - 0.21 + 0.42 * (j to f64)
     for k in 6 {
-      let a = (k as f64) * pi / 3.0
+      let a = (k to f64) * pi / 3.0
       let b = a + pi / 3.0
-      tri(V(wheelX, 0.135, z + 0.275), V(wheelX + 0.11 * cos(a), 0.135 + 0.11 * sin(a), z + 0.275), V(wheelX + 0.11 * cos(b), 0.135 + 0.11 * sin(b), z + 0.275), ink)
+      tri(V(wheel_x, 0.135, z + 0.275), V(wheel_x + 0.11 * cos(a), 0.135 + 0.11 * sin(a), z + 0.275), V(wheel_x + 0.11 * cos(b), 0.135 + 0.11 * sin(b), z + 0.275), ink)
     }
   }
   for i in 2 {
@@ -288,7 +286,7 @@ func cart(x: f64, z: f64) {
 }
 func wheel() {
   for i in 16 {
-    let a = pi * (i as f64) / 8.0
+    let a = pi * (i to f64) / 8.0
     let b = a + pi / 8.0
     let x = cos(a)
     let y = sin(a)
@@ -301,7 +299,7 @@ func wheel() {
     quad(p, q, V(q.x, q.y, 0.01), V(p.x, p.y, 0.01), copper)
     if i % 2 == 0 {
       quad(V(x * 0.35, h + y * 0.35, 0.142), V(x * 0.35 - y * 0.058, h + y * 0.35 + x * 0.058, 0.142),
-      V(-y * 0.032, h + x * 0.032, 0.142), V(0.0, h, 0.142), slate)
+        V(-y * 0.032, h + x * 0.032, 0.142), V(0.0, h, 0.142), slate)
     }
   }
   block(0.0, 0.1, 1.379, 1.561, 0.091, 0.147, copper)
@@ -324,7 +322,7 @@ func rig() {
   tower(-0.18, -1.14, 1.427, 1.53, 0.135, 0.135, 8, slate)
   tower(-0.18, -1.14, 1.53, 1.538, 0.095, 0.0, 8, ink)
   for j in 2 {
-    let lane = 0.211 - 0.422 * (j as f64)
+    let lane = 0.211 - 0.422 * (j to f64)
     block(lane, 0.858, 0.019, 0.067, 0.026, 0.543, slate)
     block(0.929, 1.0 + lane, 0.019, 0.067, 0.495, 0.025, slate)
   }
@@ -340,7 +338,7 @@ func foundry() {
   tower(0.0, 0.0, 1.17, 1.187, 0.351, 0.27, 10, 0xff5a12)
   tower(0.0, 0.0, 1.187, 1.218, 0.27, 0.0, 10, lamp)
   for i in 6 {
-    let a = (i as f64) * pi / 3.0
+    let a = (i to f64) * pi / 3.0
     let x = 0.331 * cos(a)
     let z = 0.331 * sin(a)
     tower(x, z, 0.458, 0.836, 0.146, 0.099, 4, slate)
@@ -351,7 +349,7 @@ func cog(x: f64, z: f64) {
   block(x, z, 0.0, 0.17, 0.415, 0.346, slate)
   let y = 0.563
   for j in 24 {
-    let a = (j as f64) * pi / 12.0
+    let a = (j to f64) * pi / 12.0
     let b = a + pi / 12.0
     let r = if j % 3 == 0 { 0.338 } else { 0.446 }
     let t = if (j + 1) % 3 == 0 { 0.338 } else { 0.446 }
@@ -364,7 +362,7 @@ func cog(x: f64, z: f64) {
 func casting(x: f64, z: f64) {
   block(x, z, 0.0, 0.198, 0.401, 0.411, slate)
   for i in 3 {
-    let bar = if i == 2 { 0.0 } else { -0.185 + 0.37 * (i as f64) }
+    let bar = if i == 2 { 0.0 } else { -0.185 + 0.37 * (i to f64) }
     let y = if i == 2 { 0.42 } else { 0.198 }
     block(x + bar, z, y, y + 0.222, 0.162, 0.33, copper)
     ring(x + bar, z, y + 0.227, 0.139, 0.295, gold)
@@ -378,7 +376,7 @@ func harbor() {
   streamer(0.0, 0.0, 1.49, 0.442, 0.452)
 }
 
-func smallCapital(wide: bool) {
+func small_capital(wide: bool) {
   let x = if wide { 0.5 } else { 0.0 }
   let w = if wide { 0.855 } else { 0.39 }
   block(x, 0.0, 0.0, 0.57, w, 0.39, slate)
@@ -390,16 +388,16 @@ func smallCapital(wide: bool) {
   streamer(x, 0.0, 1.78, 0.43, 0.484)
   if wide {
     for i in 2 {
-      tower(0.0 + (i as f64), 0.0, 0.57, 1.013, 0.315, 0.0, 4, enamel)
+      tower(i to f64, 0.0, 0.57, 1.013, 0.315, 0.0, 4, enamel)
     }
   }
 }
-func smallFarm(wide: bool) {
+func small_farm(wide: bool) {
   tower(0.0, 0.0, 0.0, 1.12, 0.375, 0.212, 6, cream)
   tower(0.0, 0.0, 1.12, 1.52, 0.37, 0.0, 6, enamel)
   arch(0.0, 0.34, 0.0, 0.344, 0.063, oak)
   for i in 4 {
-    let a = 0.79 + pi * 0.5 * (i as f64)
+    let a = 0.79 + pi * 0.5 * (i to f64)
     let x = 0.49 * cos(a)
     let y = 0.49 * sin(a)
     quad(V(0.0, 1.0, 0.39), V(x, y + 1.0, 0.39), V(x - y * 0.248, y + 1.0 + x * 0.248, 0.39), V(-y * 0.067, 1.0 + x * 0.067, 0.39), oak)
@@ -408,7 +406,7 @@ func smallFarm(wide: bool) {
   block(0.0, 0.31, 0.94, 1.06, 0.065, 0.125, copper)
   if wide {
     for j in 3 {
-      let u = 0.68 + 0.32 * (j as f64)
+      let u = 0.68 + 0.32 * (j to f64)
       for k in 2 {
         let r = if k == 0 { -0.144 } else { 0.144 }
         quad(V(u + r, 0.0, -0.4), V(u + r, 0.0, 0.4), V(u, 0.235, 0.4), V(u, 0.235, -0.4), gold)
@@ -436,21 +434,21 @@ func palace(wide: bool) {
     arch(end, 0.984, 0.644, 1.137, 0.055, ink)
     if wide {
       for j in 2 {
-        let col = x + s * (0.638 + 0.236 * (j as f64))
+        let col = x + s * (0.638 + 0.236 * (j to f64))
         arch(col, 0.819, 0.456, 1.036, 0.097, ink)
         arch(col, 0.83, 0.541, 0.935, 0.059, lamp)
       }
     }
     for j in 3 {
-      let z = 0.1 + 0.288 * (j as f64)
-      let wallX = x + s * (width - 0.06)
-      quad(V(wallX, 0.568, z - 0.06), V(wallX, 0.568, z + 0.06), V(wallX, 0.943, z + 0.06), V(wallX, 0.943, z - 0.06), ink)
+      let z = 0.1 + 0.288 * (j to f64)
+      let wall_x = x + s * (width - 0.06)
+      quad(V(wall_x, 0.568, z - 0.06), V(wall_x, 0.568, z + 0.06), V(wall_x, 0.943, z + 0.06), V(wall_x, 0.943, z - 0.06), ink)
     }
   }
   for i in 4 {
-    let h = (i as f64) * 0.102
+    let h = (i to f64) * 0.102
     block(x, 1.385 - h, h, h + 0.102, 0.5 - h * 0.38, 0.067, cream)
-    let post = x - 0.431 + 0.287 * (i as f64)
+    let post = x - 0.431 + 0.287 * (i to f64)
     tower(post, 1.011, 0.408, 1.18, 0.069, 0.059, 5, cream)
   }
   arch(x, 0.825, 0.408, 1.065, 0.231, oak)
@@ -459,7 +457,7 @@ func palace(wide: bool) {
   crest(x, 1.21, 1.222, 0.126, copper)
   tower(x, 0.301, 1.18, 1.693, 0.66, 0.667, 12, cream)
   for j in 12 {
-    let a = (j as f64) * pi / 6.0
+    let a = (j to f64) * pi / 6.0
     let u = cos(a) * 0.648
     let v = sin(a) * 0.648
     let p = V(x + u - v * 0.096, 1.283, 0.301 + v + u * 0.096)
@@ -481,20 +479,20 @@ func dial(side: u32, u: f64, v: f64, z: f64) -> V {
   return V(-u, 2.135 + v, -z) when side == 2
   return V(-z, 2.135 + v, u)
 }
-func grandClock() {
+func grand_clock() {
   block(0.0, 0.0, 0.0, 0.264, 1.414, 0.45, slate)
   for i in 2 {
     let s = if i == 0 { 1.0 } else { -1.0 }
     block(s * 0.494, s * 0.957, 0.0, 0.613, 0.906, 0.415, stone)
     roof(s * 0.494, s * 0.957, 0.646, 0.98, 0.476, 0.399, enamel)
     for j in 3 {
-      arch(s * 0.494 - 0.502 + 0.502 * (j as f64), s * 0.957 + 0.424, 0.169, 0.537, 0.118, ink)
+      arch(s * 0.494 - 0.502 + 0.502 * (j to f64), s * 0.957 + 0.424, 0.169, 0.537, 0.118, ink)
     }
     tower(s * 1.045, 0.0, 0.264, 1.14, 0.426, 0.331, 8, copper)
     tower(s * 1.045, 0.0, 1.14, 1.274, 0.376, 0.376, 8, gold)
     tower(s * 1.045, 0.0, 1.274, 1.568, 0.376, 0.0, 8, teal)
     for j in 3 {
-      let z = 0.164 * (j as f64) - 0.164
+      let z = 0.164 * (j to f64) - 0.164
       tower(s * 0.704, z, 0.23, 1.257, 0.079, 0.063, 5, gold)
     }
   }
@@ -503,7 +501,7 @@ func grandClock() {
   wall(0.0, 0.0, 1.559, 2.684, 0.472, 0.472, ink)
   for k in 4 {
     for i in 12 {
-      let a = pi * (i as f64) / 6.0
+      let a = pi * (i to f64) / 6.0
       let b = a + pi / 6.0
       let l = dial(k, cos(a) * 0.412, sin(a) * 0.412, 0.48)
       let r = dial(k, cos(b) * 0.412, sin(b) * 0.412, 0.48)
@@ -524,36 +522,43 @@ func grandClock() {
 
 export func build(model: u32, lots: u32) -> u32 {
   count = 0
-  if model == 0 { if lots >= 3 { farm() } else { smallFarm(lots == 2) } }
-  if model == 1 { rig() }
-  if model == 2 { armory() }
-  if model == 3 { castle() }
-  if model == 4 { lookout() }
-  if model == 5 { hall() }
-  if model == 6 {
+  if model == 0 {
+    if lots >= 3 { farm() } else { small_farm(lots == 2) }
+  } elif model == 1 {
+    rig()
+  } elif model == 2 {
+    armory()
+  } elif model == 3 {
+    castle()
+  } elif model == 4 {
+    lookout()
+  } elif model == 5 {
+    hall()
+  } elif model == 6 {
     pithead()
     if lots == 2 {
       block(1.0, 0.0, 0.0, 0.32, 0.32, 0.258, oak)
       tower(1.0, 0.0, 0.32, 0.639, 0.368, 0.0, 6, gold)
     }
-  }
-  if model == 7 {
+  } elif model == 7 {
     foundry()
     if lots >= 2 { cog(1.0, if lots == 2 { 0.0 } else { 1.0 }) }
-    if lots == 4 { casting(0.0, -1.0) casting(0.0, 1.0) }
-  }
-  if model == 8 {
+    if lots == 4 {
+      casting(0.0, -1.0)
+      casting(0.0, 1.0)
+    }
+  } elif model == 8 {
     harbor()
     if lots == 2 {
       wall(1.0, 0.0, 0.0, 0.415, 0.355, 0.36, stone)
       tower(1.0, 0.0, 0.415, 0.815, 0.627, 0.0, 4, enamel)
       arch(1.0, 0.37, 0.0, 0.36, 0.117, oak)
     }
+  } elif model == 9 {
+    if lots >= 4 { palace(lots == 6) } else { small_capital(lots == 2) }
+  } elif model == 10 {
+    grand_clock()
   }
-  if model == 9 {
-    if lots >= 4 { palace(lots == 6) } else { smallCapital(lots == 2) }
-  }
-  if model == 10 { grandClock() }
   return count
 }
 
@@ -584,10 +589,10 @@ func pier(x: f64, y: f64, broken: bool) {
     tower(x, z, y + 0.517, y + 0.625, 0.123, 0.0, 4, cap)
   }
 }
-func brokenEnd(x: f64, y: f64, s: f64) {
+func broken_end(x: f64, y: f64, s: f64) {
   pier(x, y, true)
   for j in 3 {
-    let z = (j as f64) * 0.229 - 0.229
+    let z = (j to f64) * 0.229 - 0.229
     let r = if j == 1 { 0.272 } else { 0.437 }
     tri(V(x, y, z - 0.114), V(x, y, z + 0.114), V(x + r * s, y - 0.056, z), 0xd29152)
   }
@@ -595,15 +600,15 @@ func brokenEnd(x: f64, y: f64, s: f64) {
 export func span(length: f64, rise: f64, sag: f64, n: u32, bays: u32, broken: u32) -> u32 {
   count = 0
   if broken != 0 {
-    brokenEnd(0.0, 0.0, 1.0)
-    brokenEnd(length, rise, -1.0)
+    broken_end(0.0, 0.0, 1.0)
+    broken_end(length, rise, -1.0)
     return count
   }
   assert n > 0 && bays > 0
   // Flush seams and a narrow bevel keep the boards visible from above.
   for i in n {
-    let t = (i as f64) / (n as f64)
-    let u = ((i + 1) as f64) / (n as f64)
+    let t = (i to f64) / (n to f64)
+    let u = ((i + 1) to f64) / (n to f64)
     let x = t * length
     let x2 = u * length
     let y = profile(rise, sag, t)
@@ -613,7 +618,7 @@ export func span(length: f64, rise: f64, sag: f64, n: u32, bays: u32, broken: u3
     let b = V(x, y, w)
     let v = V(x2, y2, w)
     let c = V(x2, y2, -w)
-    let paint: u32 = if i % 3 == 0 { 0xa86237 } else { if i % 5 == 1 { 0xdf9951 } else { 0xc78348 } }
+    let paint: u32 = if i % 3 == 0 { 0xa86237 } elif i % 5 == 1 { 0xdf9951 } else { 0xc78348 }
     let end = x2 - 0.02
     let top = y2 - 0.005
     quad(a, b, V(end, top, w), V(end, top, -w), paint)
@@ -625,8 +630,8 @@ export func span(length: f64, rise: f64, sag: f64, n: u32, bays: u32, broken: u3
   pier(0.0, 0.0, false)
   pier(length, rise, false)
   for j in bays {
-    let start = (j as f64) / (bays as f64)
-    let last = ((j + 1) as f64) / (bays as f64)
+    let start = (j to f64) / (bays to f64)
+    let last = ((j + 1) to f64) / (bays to f64)
     let lo = profile(rise, sag, start)
     let hi = profile(rise, sag, last)
     let mid = 0.5 * (start + last)

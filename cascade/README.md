@@ -202,7 +202,7 @@ The TV build uses a local development keystore outside the published source. Set
 
 [Terrain](encantis/terrain.ents) generates the surface, cliffs and hanging rocks. Rivers and placement surveys sample the same height field. [Town](encantis/town.ents) generates the architecture on top of the footprint foundations. Each design is cached once per size and colored when placed or captured. The internal save keys for Ore Rig and Guildhall remain `Factory` and `Depot`. [Tactics](encantis/tactics.ents) scores threats, troop commitments, follow-up captures and final standings. JavaScript handles legal moves, captain personalities, construction and rendering.
 
-The generated `.wasm.js` files embed the release modules so the standalone pages, device apps and Node simulations all work offline. Playing and packing the game use these files directly. After editing the Encantis source, use Encantis 0.6.0 on PATH or set `ENCANTIS` to its executable.
+The generated `.wasm.js` files embed the release modules so the standalone pages, device apps and Node simulations all work offline. Playing and packing the game use these files directly. After editing the Encantis source, use Encantis 0.8.0 on PATH or set `ENCANTIS` to its executable.
 
 ~~~sh
 npm run encantis
