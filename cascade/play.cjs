@@ -166,7 +166,7 @@ const assert = require("node:assert/strict");
 		);
 		const city = await p.evaluate(() => inspectMatch());
 		assert.deepEqual(
-			city.g.nodes[3].built.map((p) => p.kind),
+			city.g.nodes[0].built.map((p) => p.kind),
 			["Farm", "Depot"],
 		);
 		assert.equal(city.mode, "result");
@@ -198,28 +198,28 @@ const assert = require("node:assert/strict");
 		await press("tour", "tour", "left");
 		await snap("review");
 		await press("tour");
-		await p.waitForFunction(() => inspectMatch().id === 4);
+		await p.waitForFunction(() => inspectMatch().id === 1);
 		await snap("landing");
 		const landingIndex = await p.evaluate(() => inspectMatch().index);
 		await pad("lb");
-		assert.equal(await p.evaluate(() => inspectMatch().id), 3);
+		assert.equal(await p.evaluate(() => inspectMatch().id), 0);
 		await pad("rb");
-		assert.equal(await p.evaluate(() => inspectMatch().id), 4);
+		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
 		await pad("map", "rb");
 		await snap("pad-map");
 		assert.equal(await p.locator(".token").count(), 11);
 		await pad("back");
-		assert.equal(await p.evaluate(() => inspectMatch().id), 4);
+		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
 		await pad("map");
 		const target = await p.evaluate(() => {
 			const g = inspectMatch().g;
-			const dx = g.nodes[4].z - g.nodes[3].z;
+			const dx = g.nodes[1].z - g.nodes[0].z;
 			return dx < 0 ? "left" : "right";
 		});
 		await pad(target, "tour");
-		assert.equal(await p.evaluate(() => inspectMatch().id), 3);
+		assert.equal(await p.evaluate(() => inspectMatch().id), 0);
 		await pad("map", "rb", "rb", "tour");
-		assert.equal(await p.evaluate(() => inspectMatch().id), 4);
+		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
 		assert.equal(landingIndex, 0);
 		await press("up", "up");
 		assert.match(await p.locator("#orders .chosen").innerText(), /Extra order/);

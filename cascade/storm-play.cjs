@@ -85,6 +85,15 @@ const { pathToFileURL } = require("node:url");
 		await pad("tour");
 		const broken = (await state()).g.edges.filter((e) => e.broken);
 		assert.equal(broken.length, 1);
+		// The capital's broken and intact bridges, and the island below its falls.
+		const { g: board, id: top } = await state();
+		const across = (e) => (e.a === top ? e.b : e.a);
+		const spans = board.edges.filter(
+			(e) => e.kind === "bridge" && (e.a === top || e.b === top),
+		);
+		const cut = across(spans.find((e) => e.broken)),
+			span = across(spans.find((e) => !e.broken)),
+			below = top + 1;
 		await page.waitForTimeout(650);
 		await snap("bridge-break");
 		// Sweep across the broken bridge, an intact bridge, and the falls
@@ -110,11 +119,11 @@ const { pathToFileURL } = require("node:url");
 			}, to);
 			assert.deepEqual(selected, [label, to]);
 		};
-		await aim(21, "Build bridge");
-		await aim(27, "Send troops");
-		await aim(21, "Build bridge");
-		await aim(4, "Send troops");
-		await aim(21, "Build bridge");
+		await aim(cut, "Build bridge");
+		await aim(span, "Send troops");
+		await aim(cut, "Build bridge");
+		await aim(below, "Send troops");
+		await aim(cut, "Build bridge");
 		await page.evaluate(() => tvAxes([]));
 		assert.equal((await state()).g.orders, 1);
 		console.log("Aiming switches between repairs, open bridges and waterfalls");

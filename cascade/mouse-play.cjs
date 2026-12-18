@@ -83,7 +83,7 @@ const { pathToFileURL } = require("node:url");
 		assert.ok(Math.abs((await camera()).shiftX) > 1);
 		await p.keyboard.press("Escape");
 		await p.waitForTimeout(650);
-		const label = p.locator('#labels [data-id="4"]');
+		const label = p.locator('#labels [data-id="1"]');
 		const dest = await label.boundingBox();
 		await p.mouse.click(dest.x + dest.width / 2, dest.y + dest.height / 2);
 		assert.equal((await state()).mode, "inspect");

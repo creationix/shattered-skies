@@ -347,18 +347,26 @@ export function landscape(tv) {
 		});
 		for (const n of g.nodes)
 			if (n.river) {
-				const next = world[n.id + 1];
-				water(
-					world[n.id],
-					n.tier === 2
-						? null
-						: {
-								X: n.x + n.rx + 0.73 + 0.49 * next.rx,
-								Y: next.Y,
-								Z: n.z,
-								stream: next.stream,
-							},
-				);
+				if (n.tier === 2) {
+					water(world[n.id], null);
+					continue;
+				}
+				// Rivers bend at each pool, so find the spring below in this
+				// island's own frame rather than assume both point the same way.
+				const below = g.nodes[n.id + 1],
+					next = world[below.id],
+					spring = -0.49 * below.rx,
+					pool = local(below, spring, 0, next.stream(spring))
+						.sub(point(n))
+						.applyAxisAngle(V(0, 1, 0), n.angle)
+						.add(point(n));
+				water(world[n.id], {
+					X: pool.x,
+					Y: next.Y,
+					Z: pool.z,
+					stream: () => 0,
+					run: Math.min(1.6, Math.max(0.35, pool.x - n.x - n.rx)),
+				});
 			}
 		lastBand = -2;
 		roads();

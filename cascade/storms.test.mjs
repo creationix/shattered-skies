@@ -123,8 +123,13 @@ console.log({ games, storms, revivals });
 	owned(g)[0].owner = 1;
 	g.orders = 0;
 	const choices = stormChoices(g),
-		quake = choices.find((c) => c.kind === "quake");
-	const fire = choices.find((c) => c.kind === "squall"),
+		quake = choices.find(
+			(c) => c.kind === "quake" && g.nodes[c.id].owner !== 1,
+		);
+	// The next player collects income, so aim at someone else's island.
+	const fire = choices.find(
+			(c) => c.kind === "squall" && g.nodes[c.id].owner !== 1,
+		),
 		skip = choices.find((c) => c.kind === "skip");
 	const copy = structuredClone(g);
 	resolveStorm(copy, fire);

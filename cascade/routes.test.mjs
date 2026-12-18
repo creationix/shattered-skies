@@ -76,9 +76,14 @@ for (let seed = 700; seed < 800; seed++) {
 		assert.equal(a.tier === b.tier, e.kind === "bridge");
 		if (e.kind === "falls") {
 			assert.equal(a.tier + 1, b.tier);
+			// Rivers bend at the pool, but the spring sits right under the lip.
+			const lip = a.rx + 0.73,
+				spring = -0.49 * b.rx;
 			assert.ok(
-				Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - a.rx - 0.73 - 0.49 * b.rx) <
-					1e-5,
+				Math.hypot(
+					a.x + Math.cos(a.angle) * lip - b.x - Math.cos(b.angle) * spring,
+					a.z + Math.sin(a.angle) * lip - b.z - Math.sin(b.angle) * spring,
+				) < 1e-5,
 			);
 			assert.ok(!connected(g, b.id).has(a.id));
 		}
@@ -88,36 +93,39 @@ for (let seed = 700; seed < 800; seed++) {
 }
 const g = generateMap(724);
 assert.deepEqual(g, generateMap(724));
+// The first player's capital and the island below its waterfall.
+const top = owned(g, 0)[0].id,
+	low = top + 1;
 const order = (i, type, to) =>
 	choices(g, i).find((o) => o.type === type && o.to === to);
-const drop = order(3, "move", 4);
-assert.ok(issue(g, 3, drop, 8).error);
-assert.ok(issue(g, 3, drop, 6).wins);
-assert.equal(g.nodes[4].units, 4);
-assert.equal(g.nodes[3].units, 2);
+const drop = order(top, "move", low);
+assert.ok(issue(g, top, drop, 8).error);
+assert.ok(issue(g, top, drop, 6).wins);
+assert.equal(g.nodes[low].units, 4);
+assert.equal(g.nodes[top].units, 2);
 assert.equal(g.ore[0], 3);
-assert.equal(order(4, "move", 3), undefined);
-const edge = g.edges.findIndex((e) => e.a === 3 && e.b === 4);
-assert.ok(!choices(g, 4).some((o) => o.edge === edge));
-assert.ok(issue(g, 4, { type: "move", edge, to: 3 }, 1).error);
+assert.equal(order(low, "move", top), undefined);
+const edge = g.edges.findIndex((e) => e.a === top && e.b === low);
+assert.ok(!choices(g, low).some((o) => o.edge === edge));
+assert.ok(issue(g, low, { type: "move", edge, to: top }, 1).error);
 assert.equal(g.ore[0], 3);
 assert.equal(g.orders, 1);
 g.edges[edge].updraft = true;
-assert.equal(order(4, "move", 3).kind, "updraft");
-issue(g, 4, { type: "end" });
+assert.equal(order(low, "move", top).kind, "updraft");
+issue(g, low, { type: "end" });
 assert.equal(g.player, 1);
-g.nodes[4].owner = 1;
+g.nodes[low].owner = 1;
 for (g.round = 1; g.round <= 2; g.round++) {
-	assert.match(issue(g, 4, order(4, "move", 3), 3).error, /protected/);
+	assert.match(issue(g, low, order(low, "move", top), 3).error, /protected/);
 	assert.equal(g.orders, 2);
 }
 
-assert.ok(issue(g, 4, order(4, "move", 3), 3).wins);
-assert.equal(g.nodes[3].owner, 1);
-assert.equal(g.nodes[3].units, 1);
-assert.ok(issue(g, 3, drop, 1).error);
+assert.ok(issue(g, low, order(low, "move", top), 3).wins);
+assert.equal(g.nodes[top].owner, 1);
+assert.equal(g.nodes[top].units, 1);
+assert.ok(issue(g, top, drop, 1).error);
 assert.equal(
-	preview(g, 4, order(4, "move", 3)).error,
+	preview(g, low, order(low, "move", top)).error,
 	"Leave one troop behind",
 );
 for (const bad of [0, 4, 51, -1, 8.5, "20"])
@@ -150,7 +158,8 @@ console.log(
 
 import { plans, cells, fit, key, conflict } from "./plots.mjs";
 const garden = generateMap(724);
-const site = garden.nodes[3];
+const home = owned(garden, 0)[0].id,
+	site = garden.nodes[home];
 site.lots = Array.from({ length: 49 }, (_, i) =>
 	key((i % 7) - 3, Math.floor(i / 7) - 3),
 );
@@ -180,46 +189,46 @@ for (const bad of [
 	{ ...structure, kind: "Bogus" },
 ]) {
 	const before = structuredClone(garden);
-	assert.ok(issue(garden, 3, build(bad)).error);
+	assert.ok(issue(garden, home, build(bad)).error);
 	assert.deepEqual(garden, before);
 }
 const farm = fit(site, "Farm");
-assert.equal(issue(garden, 3, build(farm)).cost, 2);
+assert.equal(issue(garden, home, build(farm)).cost, 2);
 assert.equal(garden.orders, 1);
 assert.equal(garden.ore[0], 1);
-assert.equal(issue(garden, 3, build(farm)).error, "Site occupied");
+assert.equal(issue(garden, home, build(farm)).error, "Site occupied");
 assert.equal(
-	issue(garden, 3, build(fit(site, "Factory"))).error,
+	issue(garden, home, build(fit(site, "Factory"))).error,
 	"Need 2 more ore",
 );
 assert.equal(garden.orders, 1);
 garden.ore[0] = 3;
-assert.equal(issue(garden, 3, build(fit(site, "Factory"))).cost, 3);
+assert.equal(issue(garden, home, build(fit(site, "Factory"))).cost, 3);
 while (garden.player !== 0) issue(garden, owned(garden)[0].id, { type: "end" });
 assert.equal(garden.ore[0], 2);
 assert.equal(site.units, 10);
-const defended = garden.nodes[4];
+const defended = garden.nodes[home + 1];
 defended.built = [{ kind: "Armory" }, { kind: "Keep" }, { kind: "Depot" }];
-const attack = choices(garden, 3).find((o) => o.type === "move" && o.to === 4);
-assert.equal(preview(garden, 3, attack, 4).wins, false);
-assert.equal(preview(garden, 3, attack, 4).after, 2);
-assert.equal(preview(garden, 3, attack, 6).wins, false);
+const attack = choices(garden, home).find((o) => o.type === "move" && o.to === home + 1);
+assert.equal(preview(garden, home, attack, 4).wins, false);
+assert.equal(preview(garden, home, attack, 4).after, 2);
+assert.equal(preview(garden, home, attack, 6).wins, false);
 garden.chance = true;
-assert.equal(preview(garden, 3, attack, 6).chance, 0.5);
-assert.equal(preview(garden, 3, attack, 6).defense, 6);
+assert.equal(preview(garden, home, attack, 6).chance, 0.5);
+assert.equal(preview(garden, home, attack, 6).defense, 6);
 defended.built.push({ kind: "Armory" });
-assert.equal(preview(garden, 3, attack, 6).defense, 10);
+assert.equal(preview(garden, home, attack, 6).defense, 10);
 defended.built.pop();
 defended.built.push({ kind: "Watchtower" });
-assert.equal(preview(garden, 3, attack, 8).defense, 8);
-assert.equal(preview(garden, 3, attack, 8).chance, 0.5);
+assert.equal(preview(garden, home, attack, 8).defense, 8);
+assert.equal(preview(garden, home, attack, 8).chance, 0.5);
 garden.chance = false;
-assert.equal(preview(garden, 3, attack, 7).wins, false);
+assert.equal(preview(garden, home, attack, 7).wins, false);
 const fortified = structuredClone(garden);
-assert.equal(issue(fortified, 3, attack, 7).after, 1);
-assert.equal(fortified.nodes[4].owner, defended.owner);
+assert.equal(issue(fortified, home, attack, 7).after, 1);
+assert.equal(fortified.nodes[home + 1].owner, defended.owner);
 defended.built.pop();
-assert.equal(issue(garden, 3, attack, 7).after, 1);
+assert.equal(issue(garden, home, attack, 7).after, 1);
 assert.equal(defended.owner, 0);
 assert.equal(points(garden, 0), 6);
 console.log(
@@ -285,17 +294,17 @@ for (const chance of [true, false])
 		match.orders = 1;
 		match.chance = chance;
 		match.captains = [null, "adaptive", null, null];
-		const move = choices(match, 3).find((a) => a.type === "move" && a.to === 4);
+		const move = choices(match, 0).find((a) => a.type === "move" && a.to === 1);
 		const normal = structuredClone(match);
-		const result = issue(normal, 3, move, count);
+		const result = issue(normal, 0, move, count);
 		assert.equal(result.passed, true);
-		issue(match, 3, move, count, { pauseAfterOrder: true });
+		issue(match, 0, move, count, { pauseAfterOrder: true });
 		assert.equal(match.player, 0);
 		assert.equal(match.lastOrder.wins, result.wins);
 		assert.equal(match.lastOrder.defense, 2);
-		assert.equal(match.nodes[4].units, result.after);
+		assert.equal(match.nodes[1].units, result.after);
 		assert.equal(match.orders, 0);
-		assert.deepEqual(choices(match, 3), []);
+		assert.deepEqual(choices(match, 0), []);
 		const resumed = JSON.parse(JSON.stringify(match));
 		assert.ok(finishOrder(resumed));
 		assert.equal(finishOrder(resumed), false);
@@ -310,8 +319,8 @@ for (const type of ["recruit", "build", "cut", "revive", "aid", "reinforce"]) {
 	held.round = 4;
 	held.orders = 1;
 	held.secondChances = true;
-	const a = held.nodes[3],
-		b = held.nodes[4];
+	const a = held.nodes[0],
+		b = held.nodes[1];
 	let order = { type };
 	if (type === "aid" || type === "reinforce") {
 		b.owner = type === "aid" ? 1 : 0;
@@ -356,10 +365,14 @@ console.log(
 // Cuts keep the original endpoints. A rival can reopen from the far bank.
 {
 	const g = newMatch(26000, 4);
-	const span = g.edges.find((e) => e.broken);
-	assert.ok(span);
-	const a = g.nodes[span.a],
-		b = g.nodes[span.b];
+	// A protected capital across a cut bridge from another.
+	const a = owned(g, 0)[0],
+		span = g.edges.find(
+			(e) => e.kind === "bridge" && (e.a === a.id || e.b === a.id),
+		),
+		b = g.nodes[span.a === a.id ? span.b : span.a];
+	Object.assign(b, { owner: 1, home: true, units: 8 });
+	span.broken = true;
 	const order = (n, type) =>
 		choices(g, n.id).find((o) => o.type === type && g.edges[o.edge] === span);
 	g.player = a.owner;

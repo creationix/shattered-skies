@@ -8,6 +8,7 @@ import {
 	issue,
 	newMatch,
 	protectedKeep,
+	owned,
 } from "../routes.mjs";
 import { simulate, world, init, modes } from "./match.mjs";
 import { tales, upset } from "../tales.mjs";
@@ -42,24 +43,27 @@ for (let a = 1; a <= 100; a++) {
 	assert.ok(Math.abs(odds(a, 2) + odds(2, a) - 1) < 1e-10);
 }
 const g = generateMap(724);
-const o = choices(g, 3).find((o) => o.to === 4 && o.type === "move");
+// The first capital and the island below its waterfall.
+const top = owned(g, 0)[0].id,
+	low = top + 1;
+const o = choices(g, top).find((o) => o.to === low && o.type === "move");
 g.chance = true;
-g.nodes[4].owner = 1;
-g.nodes[4].home = true;
-assert.ok(protectedKeep(g, g.nodes[4]));
-assert.ok(issue(g, 3, o, 3).error);
+g.nodes[low].owner = 1;
+g.nodes[low].home = true;
+assert.ok(protectedKeep(g, g.nodes[low]));
+assert.ok(issue(g, top, o, 3).error);
 g.round = 3;
 const backup = structuredClone(g);
-assert.equal(preview(g, 3, o, 6).chance, odds(6, 2));
-assert.equal(preview(g, 3, o, 1).chance, odds(1, 2));
+assert.equal(preview(g, top, o, 6).chance, odds(6, 2));
+assert.equal(preview(g, top, o, 1).chance, odds(1, 2));
 decide(g);
 assert.deepEqual(g, backup);
 const aid = structuredClone(g);
-assert.ok(issue(aid, 3, { ...o, aid: true }, 2).friendly);
+assert.ok(issue(aid, top, { ...o, aid: true }, 2).friendly);
 assert.equal(aid.rollState, undefined);
-assert.equal(aid.nodes[4].units, 4);
+assert.equal(aid.nodes[low].units, 4);
 const saved = JSON.parse(JSON.stringify(g));
-assert.deepEqual(issue(backup, 3, o, 6), issue(saved, 3, o, 6));
+assert.deepEqual(issue(backup, top, o, 6), issue(saved, top, o, 6));
 for (const [att, def] of [
 	[3, 1],
 	[1, 3],
@@ -73,9 +77,9 @@ for (const [att, def] of [
 			ore: g.ore.slice(),
 			rollState: i,
 		};
-		f.nodes[3] = { ...g.nodes[3] };
-		f.nodes[4] = { ...g.nodes[4], units: def };
-		const result = issue(f, 3, o, att);
+		f.nodes[top] = { ...g.nodes[top] };
+		f.nodes[low] = { ...g.nodes[low], units: def };
+		const result = issue(f, top, o, att);
 		count += Number(result.wins);
 		assert.ok(result.after > 0 && result.after <= (result.wins ? att : def));
 	}

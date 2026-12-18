@@ -150,9 +150,15 @@ const assert = require("node:assert/strict");
 			await page.touchscreen.tap(p.x, p.y);
 		};
 		await settle();
-		// Snowcrest is a neutral neighbor on the opening map.
-		const neighbor = 21;
-		const spot = await center('.token[data-id="21"]');
+		// A neutral neighbor across the capital's first bridge.
+		const neighbor = await page.evaluate(() => {
+			const { g, id } = inspectMatch();
+			const e = g.edges.find(
+				(e) => e.kind === "bridge" && (e.a === id || e.b === id),
+			);
+			return e.a === id ? e.b : e.a;
+		});
+		const spot = await center(`.token[data-id="${neighbor}"]`);
 		spot.y += 42;
 		assert.equal(
 			await page.evaluate(

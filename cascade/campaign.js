@@ -102,7 +102,7 @@ let device = deviceControls(params);
 lockPageZoom();
 // The launch scene is scenery until a player starts or resumes a match.
 let g = generateMap(724),
-	id = 3,
+	id = owned(g, 0)[0].id,
 	index = 0,
 	wide = false,
 	band = -1;
@@ -2134,7 +2134,7 @@ function key(k, auto = false, fromPad = false) {
 			returnMatch = null;
 		} else {
 			g = generateMap(724);
-			id = 3;
+			id = owned(g, 0)[0].id;
 			index = 0;
 			restore();
 		}
@@ -2506,7 +2506,7 @@ function runDemo(construction = false) {
 		returnMatch = { g, id, index, previous, report };
 		demo = true;
 		g = generateMap(724);
-		id = 3;
+		id = owned(g, 0)[0].id;
 		index = 0;
 		count = 0;
 		mode = "select";
@@ -2544,13 +2544,15 @@ function runDemo(construction = false) {
 		const next = steps[i++];
 		if (next === "wind") {
 			// Stage an updraft on the demo board beside the falls we just descended.
-			const edge = g.edges.findIndex((e) => e.a === 3 && e.b === 4);
+			const top = owned(g, 0).find((n) => n.home) ?? g.nodes[0],
+				edge = g.edges.findIndex((e) => e.a === top.id && e.kind === "falls"),
+				below = g.edges[edge].b;
 			g.edges[edge].updraft = true;
 			view.sync();
-			id = 4;
-			index = actions().findIndex((o) => o.type === "move" && o.to === 3);
+			id = below;
+			index = actions().findIndex((o) => o.type === "move" && o.to === top.id);
 			drawUI();
-			view.cast({ kind: "updraft", id: 4, to: 3, edge });
+			view.cast({ kind: "updraft", id: below, to: top.id, edge });
 		} else key(next, true);
 		setTimeout(tick, 2400);
 	};

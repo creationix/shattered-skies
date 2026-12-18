@@ -69,7 +69,9 @@ export function water(w, next) {
 			x - rx,
 		);
 	}
-	const land = X + rx + 0.73,
+	// A bent river can land a little short of or past the usual pool.
+	const run = next?.run ?? 0.73,
+		land = X + rx + run,
 		delta = next ? next.Z + next.stream(land - next.X) - Z - stream(rx) : 0;
 	// Sweep a flattened oval around the lip. Its upper half starts flush
 	// with the river, rounds into the outer face, then fans out at the pool.
@@ -92,7 +94,7 @@ export function water(w, next) {
 				turn *
 				(0.026 * Math.sin(9 * across + f * 3) +
 					0.012 * Math.sin(f * 13 + across * 4));
-			const x = X + rx + 0.73 * f + turn * (depth * (0.35 - back) + bulge);
+			const x = X + rx + run * f + turn * (depth * (0.35 - back) + bulge);
 			const y = Y + 0.051 - distance - depth * (1 - turn) * Math.max(0, -face);
 			pos.push(x, y, Z + stream(rx) + delta * f + radius * across);
 			uv.push(distance, across);

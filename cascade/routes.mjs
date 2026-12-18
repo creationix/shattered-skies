@@ -214,21 +214,43 @@ export function generateMap(seed, players = 4, attempt = 0) {
 			nodes[id].angle = n.angle || 0;
 		}
 	}
+	// Capitals ring the rim of an oval sky and their rivers drain inward to a
+	// shared lowland basin. Each river bends at the pool below every waterfall,
+	// so a chain zigzags toward the middle instead of running straight.
+	const semi = [27 * scale, 32 * width];
+	const oval = (bearing) =>
+		1 / Math.hypot(Math.cos(bearing) / semi[0], Math.sin(bearing) / semi[1]);
+	// How far out a site sits, as a fraction of the rim at its bearing.
+	const reach = (n) => Math.hypot(n.x, n.z) / oval(Math.atan2(n.z, n.x));
+	const spin = range(0, 2 * Math.PI);
 	for (let i = 0; i < chains; i++) {
 		let best = -Infinity,
 			plan;
 		for (let k = 0; k < 100; k++) {
-			const angle = range(-0.88, 0.88);
-			let x = range(-21 * scale, -1 + 10 * (scale - 1)),
-				z = range(-30 * width, 30 * width);
+			const bearing = spin + (2 * Math.PI * (i + range(-0.16, 0.16))) / chains;
+			const rim = oval(bearing) * range(0.72, 0.82);
+			const inward = bearing + Math.PI;
+			// Alternate the bends: the river leaves each pool on the other side of
+			// the line to the middle from the one it arrived on.
+			const side = roll() < 0.5 ? -1 : 1;
+			const headings = [
+				inward + side * range(0.15, 0.6),
+				inward - side * range(0.15, 0.6),
+				inward + side * range(0.05, 0.6),
+			];
 			const sites = [];
 			for (let t = 0; t < 3; t++) {
 				const rx = range(3.9, 7.35),
-					rz = range(2.8, 5.5);
+					rz = range(2.8, 5.5),
+					angle = headings[t];
+				let x = Math.cos(bearing) * rim,
+					z = Math.sin(bearing) * rim;
 				if (t) {
-					const len = sites[t - 1].rx + 0.73 + 0.49 * rx;
-					x += Math.cos(angle) * len;
-					z += Math.sin(angle) * len;
+					// The spring sits under the lip of the island above.
+					const up = sites[t - 1],
+						lip = up.rx + 0.73;
+					x = up.x + Math.cos(up.angle) * lip + Math.cos(angle) * 0.49 * rx;
+					z = up.z + Math.sin(up.angle) * lip + Math.sin(angle) * 0.49 * rx;
 				}
 				sites.push({
 					x,
@@ -244,14 +266,15 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				});
 			}
 			const margin = Math.min(
+				gap(sites[0], sites[2]),
 				...sites.flatMap((a) => [
-					32 * width - Math.abs(a.z),
-					27 * scale - Math.abs(a.x),
+					(1 - reach(a)) * oval(Math.atan2(a.z, a.x)) - Math.max(a.rx, a.rz),
 					...nodes.map((b) => gap(a, b) - (a.tier === b.tier ? 2 : 0)),
 				]),
 			);
-			const diff = Math.min(1, ...nodes.map((n) => Math.abs(n.angle - angle)));
-			const score = Math.min(4, margin) + diff * 2 + roll() * 1.3;
+			// Lowlands should reach toward the basin, not stall out on the slope.
+			const score =
+				Math.min(4, margin) - 3 * Math.abs(reach(sites[2]) - 0.3) + roll() * 1.3;
 			if (score > best) {
 				best = score;
 				plan = sites;
@@ -263,7 +286,10 @@ export function generateMap(seed, players = 4, attempt = 0) {
 	}
 	// Fill large gaps on each level first. Sprout shorter branches once a
 	// continuous crossing is possible. No rectangular slots or uniform pitch.
-	function tree(layer) {
+	// Two capitals never share a bridge: a neutral island always stands
+	// between them, so a neighbour is a choice and not a starting war.
+	const capitals = (a, b) => a.kind === "Keep" && b.kind === "Keep";
+	function tree(layer, apart = false) {
 		const used = [layer[0]],
 			unused = layer.slice(1),
 			links = [];
@@ -272,7 +298,7 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				pair;
 			for (const a of used)
 				for (const b of unused) {
-					const d = distance(a, b);
+					const d = distance(a, b) + (apart && capitals(a, b) ? 1e6 : 0);
 					if (d < best) {
 						best = d;
 						pair = [a, b];
@@ -320,13 +346,15 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				clear = Math.min(clear, gap(n, site) - (tier === n.tier ? 1.7 : -0.35));
 			}
 			const margin = Math.min(
-				36 * width - Math.abs(z) - r,
-				28 * scale - Math.abs(x) - r,
+				(1.06 - reach(site)) * oval(Math.atan2(z, x)) - r,
 				clear,
 			);
+			// Highlands ring the rim, midlands the slopes, lowlands the basin.
+			const ring = [0.78, 0.52, 0.22][tier];
 			const score =
 				Math.min(1.4, margin) +
 				roll() * 1.4 -
+				2.2 * Math.abs(reach(site) - ring) -
 				(split ? 0.14 * Math.abs(distance(site, u) - distance(site, v)) : 0);
 			if (score > best) {
 				best = score;
@@ -348,7 +376,7 @@ export function generateMap(seed, players = 4, attempt = 0) {
 	}
 	for (let t = 0; t < 3; t++) {
 		const band = nodes.filter((n) => n.tier === t);
-		const links = tree(band);
+		const links = tree(band, true);
 		// Add bypasses on short edges of the relative neighbourhood graph.
 		const pairs = band
 			.flatMap((a) => band.filter((b) => b.id > a.id).map((b) => [a, b]))
@@ -370,7 +398,10 @@ export function generateMap(seed, players = 4, attempt = 0) {
 				)
 			)
 				continue;
-			if (links.some(([c, d]) => (c === a && d === b) || (c === b && d === a)))
+			if (
+				capitals(a, b) ||
+				links.some(([c, d]) => (c === a && d === b) || (c === b && d === a))
+			)
 				continue;
 			if (
 				band.some(
@@ -449,30 +480,14 @@ export function seatMap(
 	}));
 	const edges = world.edges.map((e) => ({ ...e }));
 	if (preset) players = versus[preset].players;
-	// Earlier movers get the watersheds that fared better in rotated starts.
+	// Chains are numbered around the rim. Space the players evenly around it,
+	// so spare chains sit between rivals as neutral capitals.
 	const chains = nodes.filter((n) => n.river && n.tier === 0).length;
 	if (players > chains) throw Error("Generate a larger world first");
-	const order =
-		players > 4
-			? Array.from(
-					{ length: players },
-					(_, i) => (i + (seed % players) + players) % players,
-				)
-			: balanced && (!preset || versus[preset].free)
-				? players === 2
-					? variant === "v2"
-						? [2, 0]
-						: [3, 0]
-					: players === 3
-						? variant !== "v1" && seed % 4 === 0
-							? [2, 0, 3]
-							: [2, 3, 0]
-						: [2, 1, 3, 0]
-				: players === 2
-					? [0, 3]
-					: players === 3
-						? [0, 2, 3]
-						: [1, 3, 0, 2];
+	const order = Array.from(
+		{ length: players },
+		(_, p) => (Math.round((p * chains) / players) + seed) % chains,
+	);
 
 	for (let i = 0; i < chains; i++) {
 		const p = order.indexOf(i);
@@ -502,19 +517,6 @@ export function seatMap(
 		}
 	}
 	if (preset) pair(g, preset);
-	// Preserve surveyed landings so either bank can reopen a missing span.
-	if (variant === "v4")
-		for (const e of edges) {
-			const a = nodes[e.a],
-				b = nodes[e.b];
-			if (
-				e.kind === "bridge" &&
-				a.home &&
-				b.home &&
-				!allied(g, a.owner, b.owner)
-			)
-				e.broken = true;
-		}
 	return g;
 }
 export function owned(g, p = g.player) {
