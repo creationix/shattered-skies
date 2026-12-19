@@ -2,6 +2,7 @@ import { instantiate } from "./encantis/module.js";
 import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
 import { crafts, price, recruits, unready } from "./crafts.mjs";
+import { has, rising, steps } from "./levels.mjs";
 import {
 	owned,
 	travelKind,
@@ -203,7 +204,8 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		const build = (kind, score) => {
 			if (ore < plans[kind].cost || score <= best.score) return;
 			const plan = site(a, kind);
-			if (plan) consider({ type: "build", plan }, score);
+			if (plan)
+				consider({ type: "build", plan, reward: pick(a, remaining, danger, exposed > 0) }, score);
 		};
 		if (remaining >= 4 && frontier.length && !total(a, "Farm"))
 			build("Farm", 6.8);
@@ -222,6 +224,24 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		build("Depot", (remaining <= 1 ? 8 : remaining <= 3 ? 5 : 1.5) + safe);
 	}
 	return best;
+}
+
+// Lasting rewards pay while there are turns left to collect them. Troops go
+// to the front.
+function pick(n, remaining, danger, front) {
+	const next = rising(n);
+	if (!next) return;
+	if (next === 2) return danger || front || remaining < 4 ? "militia" : "market";
+	return danger && remaining ? "citadel" : "gardens";
+}
+function raise(n, reward, remaining) {
+	if (reward === "market") return Math.min(6, remaining) * 1.6;
+	if (reward === "militia") return remaining ? 6.4 : 0;
+	if (reward === "gardens") return Math.min(5, remaining + 1) * 3.6;
+	if (reward === "citadel") return 7;
+	// One building short of the next level, with time left to add it.
+	const short = steps.includes((n.built?.length ?? 0) + 2);
+	return short && remaining >= 3 ? 3 : 0;
 }
 
 // What each craft should return over the rest of the game, in ore. Three
@@ -404,7 +424,8 @@ function strategy(
 		const enemy = rival(n);
 		// Ore buys three troops for two, so a Mine outproduces a Farm.
 		const production =
-			n.kind === "Mine" ? 3 : n.kind === "Farm" || n.kind === "Keep" ? 2 : 0;
+			(n.kind === "Mine" ? 3 : n.kind === "Farm" || n.kind === "Keep" ? 2 : 0) +
+			(has(n, "market") ? 2 : 0);
 		const clock =
 			total(n, "Clock") && remaining ? Math.min(17, remaining * 3) : 0;
 		// Ruins pay once, so they matter most while there is time to use them.
@@ -651,10 +672,20 @@ function strategy(
 			}
 		}
 		if (!a.lots?.length) continue;
+		// A building that brings a new level is worth its reward as well.
+		const reward = pick(a, remaining, danger, near),
+			boon = style === "flat" ? 0 : raise(a, reward, remaining) - dangerCost;
 		function build(kind, score) {
+			if (boon > 0) score += boon;
 			if (ore < plans[kind].cost || score <= best.score) return;
 			const plan = site(a, kind);
-			if (plan) consider({ type: "build", plan }, score);
+			if (plan)
+				consider(
+					{ type: "build", plan, reward },
+					score,
+					undefined,
+					reward ? "Build up" : stance,
+				);
 		}
 		if (!hasClock && remaining >= 4 && !danger)
 			build(

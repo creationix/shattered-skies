@@ -1,6 +1,7 @@
 import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures } from "./cultures.mjs";
 import { crafts, price, recruits, skilled, spread, unready } from "./crafts.mjs";
+import { has, offers, rewards, rising } from "./levels.mjs";
 import {
 	plans,
 	holdsClock,
@@ -26,6 +27,7 @@ export const value = (n) =>
 	(n.kind === "Foundry" ? 3 : n.kind === "Keep" ? 2 : 1) +
 	total(n, "Keep") * 2 +
 	total(n, "Depot") +
+	(has(n, "gardens") ? 3 : 0) +
 	(n.kind === "Keep" && skilled(n, "coronation") ? 2 : 0);
 // A capital is a settled island. A Keep built later only adds prestige.
 export const landmarkName = (n) =>
@@ -36,7 +38,8 @@ export const troopIncome = (n) =>
 	(skilled(n, "harvest") ? Number(n.kind === "Farm") + total(n, "Farm") : 0);
 const mined = (n) =>
 	Number(n.kind === "Mine") +
-	Number(["Mine", "Keep"].includes(n.kind) && skilled(n, "prospecting"));
+	Number(["Mine", "Keep"].includes(n.kind) && skilled(n, "prospecting")) +
+	Number(has(n, "market"));
 export const oreYield = (n) => mined(n) + total(n, "Factory");
 export function islandYield(n) {
 	const ore = oreYield(n);
@@ -921,7 +924,14 @@ export function preview(g, id, order, count) {
 		const { cost, benefit } = plans[order.plan.kind];
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
-		return { cost, text: benefit };
+		if (order.reward && !offers(a).includes(order.reward))
+			return fail("Choose another reward");
+		const { reward } = order;
+		return {
+			cost,
+			rise: rising(a),
+			text: benefit + (reward ? " · " + rewards[reward].benefit : ""),
+		};
 	}
 	if (order.type === "learn") {
 		const error = unready(g, order.craft);
@@ -1064,6 +1074,7 @@ export function finishOrder(g) {
 export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	const result = preview(g, id, order, count);
 	if (result.error) return result;
+	if (result.rise && !order.reward) return { error: "Choose a reward" };
 	const a = g.nodes[id],
 		b = g.nodes[order.to],
 		p = g.player;
@@ -1090,7 +1101,11 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	}
 	if (order.type === "cut") g.edges[order.edge].broken = true;
 	if (order.type === "repair") delete g.edges[order.edge].broken;
-	if (order.type === "build") (a.built ??= []).push({ ...order.plan });
+	if (order.type === "build") {
+		(a.built ??= []).push({ ...order.plan });
+		if (order.reward) (a.rewards ??= []).push(order.reward);
+		if (order.reward === "militia") a.units += 4;
+	}
 	if (order.type === "recruit") a.units += recruits(a);
 	if (order.type === "move") {
 		if (result.chance !== undefined) {
@@ -1135,7 +1150,10 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 						chance: result.chance,
 					});
 			}
-			if (order.type === "build") receipt.kind = order.plan.kind;
+			if (order.type === "build") {
+				receipt.kind = order.plan.kind;
+				if (order.reward) receipt.reward = order.reward;
+			}
 			g.lastOrder = receipt;
 		}
 	}

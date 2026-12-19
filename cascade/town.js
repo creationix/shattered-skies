@@ -2,6 +2,7 @@ import * as T from "./vendor/three.module.js";
 import { Batch, V } from "./mesh.js";
 import { architecture } from "./encantis/town.js";
 import { colors } from "./territory.js";
+import { rewards } from "./levels.mjs";
 import {
 	used,
 	footprints,
@@ -185,6 +186,43 @@ function complex(b, w, p, model = p.kind) {
 	shell(-0.07, 0, 0.018, 0xb69c78);
 	architecture(b, model, lots.length, pos(0, 0, 0), p.turn, colors[w.owner]);
 }
+// Level rewards show on the ground that's still open. They give way to any
+// building placed there later.
+function adorn(b, w, n, id, open) {
+	const { x, z } = w.standard ?? n;
+	const near = ([, t]) => Math.hypot(t.x - x, t.z - z);
+	const size = { market: 2, militia: 1, gardens: 4, citadel: 2 }[id];
+	const spots = open.sort((a, c) => near(a) - near(c)).splice(0, size);
+	const flag = colors[w.owner];
+	for (const [i, [, t]] of spots.entries()) {
+		const at = (x, y, z) => V(t.x + x, t.y + y, t.z + z);
+		if (id === "market") {
+			// Striped stalls with crates out front.
+			for (const x of [-0.26, 0.26])
+				for (const z of [-0.2, 0.2]) b.box(at(x, 0.2, z), 0.05, 0.42, 0.05, 0x6d4a33);
+			for (let s = 0; s < 5; s++)
+				b.box(at(-0.28 + s * 0.14, 0.44, 0), 0.14, 0.07, 0.6, s % 2 ? 0xfff2d6 : flag);
+			b.close.box(at(0, 0.12, 0.12), 0.44, 0.2, 0.2, i ? 0xd08a4a : 0x9fd8ff);
+		}
+		if (id === "militia") {
+			b.cylinder(at(0, 0.22, 0), 0.02, 0.38, 0.46, flag, 5);
+			b.close.box(at(0.02, 0.5, 0), 0.03, 0.24, 0.03, 0x6d4a33);
+		}
+		if (id === "gardens") {
+			b.box(at(0, 0.04, 0), 0.82, 0.08, 0.82, 0x4f8f4a);
+			b.cylinder(at(0, 0.24, 0), 0.05, 0.07, 0.36, 0x6d4a33, 5);
+			b.blob(at(0, 0.56, 0), 0.27, 0.25, 0.27, i % 2 ? 0xf6b3d0 : 0xffd8ea);
+			for (const [x, z] of [[-0.28, -0.26], [0.29, -0.2], [-0.22, 0.29], [0.26, 0.27]])
+				b.close.blob(at(x, 0.12, z), 0.08, 0.07, 0.08, x < 0 ? 0xffd86b : 0xf28ac0);
+		}
+		if (id === "citadel") {
+			b.cylinder(at(0, 0.42, 0), 0.29, 0.34, 0.86, 0xb9ad99, 8);
+			b.cylinder(at(0, 0.9, 0), 0.38, 0.34, 0.14, 0xd5c9b2, 8);
+			b.cylinder(at(0, 1.14, 0), 0.02, 0.3, 0.36, flag, 8);
+		}
+	}
+	return spots;
+}
 export function develop(b, w, n, preview) {
 	const taken = used(n);
 	if (preview) {
@@ -206,6 +244,9 @@ export function develop(b, w, n, preview) {
 		);
 	}
 	for (const p of n.built) complex(b, w, p);
+	const open = [...w.maps].filter(([k]) => !taken.has(k));
+	for (const id of Object.keys(rewards))
+		if (n.rewards?.includes(id)) for (const [k] of adorn(b, w, n, id, open)) taken.add(k);
 	for (const [k, t] of w.maps) if (!taken.has(k) && t.woods) b.append(t.woods);
 }
 const gridMat = new T.MeshBasicMaterial({

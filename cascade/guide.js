@@ -523,8 +523,8 @@ export function guide(page, input, atTitle, limit) {
 					" to build for one action.",
 			],
 			[
-				"The Grand Clock",
-				"Each Clock you hold at the start of your turn gives one extra action. You can build only one, but captured Clocks stack.",
+				"Grow an island",
+				"Two buildings bring level 2 and four bring level 3. Each level offers a choice of two rewards, and they stay if the island is captured. So do Grand Clocks, which give an extra action each turn.",
 			],
 		],
 		[

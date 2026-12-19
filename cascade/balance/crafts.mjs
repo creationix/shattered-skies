@@ -1,9 +1,12 @@
 // Play craft games between captains and print one JSON line of totals.
 // node balance/crafts.mjs <players or team preset> <first seed> <count> <path> [rounds]
 // The path is what one rotating seat must learn, in order: "free" lets it
-// choose, "none" forbids crafts to that seat and "off" to everybody.
+// choose, "none" forbids crafts to that seat and "off" to everybody. Level
+// rewards such as "militia+gardens" make that seat always pick them, and
+// "flat" makes it ignore levels when choosing what to build.
 import { issue, newMatch, winners, score, owned, maxActions, roundLimit, versus } from "../routes.mjs";
 import { crafts, unready } from "../crafts.mjs";
+import { rewards } from "../levels.mjs";
 import { surveyIsland } from "../crossing.js";
 import { stormChoices, resolveStorm } from "../storms.mjs";
 import { decide } from "../captain.mjs";
@@ -12,7 +15,7 @@ const preset = versus[players] ? players : null,
 	P = preset ? versus[preset].players : +players;
 const t = {
 	path, games: 0, wins: 0, seat: Array(P).fill(0), changes: 0, margin: 0, close: 0, outs: 0,
-	conquest: 0, learned: {}, learners: {}, openings: {}, when: {}, total: 0, sets: {},
+	conquest: 0, learned: {}, learners: {}, openings: {}, holders: {}, heights: {}, when: {}, total: 0, sets: {},
 };
 const add = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
 for (let seed = +first; seed < +first + +count; seed++) {
@@ -27,8 +30,12 @@ for (let seed = +first; seed < +first + +count; seed++) {
 	if (path === "off") delete g.crafts;
 	for (const [p, n] of (process.env.SEATS ?? "").split(",").entries())
 		if (p < P) g.ore[p] += +n;
+	const words = path.split("+"),
+		picks = words.filter((id) => rewards[id]);
 	const hero = seed % P,
-		plan = path === "free" || path === "off" ? null : path === "none" ? [] : path.split("+");
+		plan = picks.length || ["free", "off", "flat"].includes(path)
+			? null
+			: path === "none" ? [] : words;
 	const opening = Array(P).fill("");
 	let steps = 0,
 		top = -1;
@@ -52,7 +59,17 @@ for (let seed = +first; seed < +first + +count; seed++) {
 				move = decide(g);
 				if (was === undefined) delete g.learned;
 			}
-		} else move = decide(g);
+		} else {
+			move = decide(g, path === "flat" && p === hero ? "flat" : "adaptive");
+		}
+		const offered = move.order.reward;
+		if (offered) {
+			if (p === hero)
+				move.order.reward =
+					picks.find((id) => rewards[id].level === rewards[offered].level) ?? offered;
+			add(t.learned, move.order.reward);
+			add(t.when, move.order.reward, round);
+		}
 		const { id, order } = move;
 		const target = g.nodes[order.to];
 		if (round === 1 && opening[p].split(">").length < 3)
@@ -83,6 +100,13 @@ for (let seed = +first; seed < +first + +count; seed++) {
 		if (!owned(g, p).length) t.outs++;
 		const known = g.crafts?.[p] ?? [];
 		t.total += known.length;
+		const held = owned(g, p).flatMap((n) => n.rewards ?? []);
+		for (const id of new Set(held)) {
+			t.learners[id] ??= 0;
+			add(t.holders, id);
+			if (w.includes(p)) t.learners[id] += 1 / w.length;
+		}
+		add(t.heights, Math.max(0, ...owned(g, p).map((n) => n.rewards?.length ?? 0)) + 1);
 		const set = [...known].sort().join("+") || "nothing";
 		t.sets[set] ??= [0, 0];
 		t.sets[set][0]++;

@@ -141,6 +141,19 @@ On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **C
 
 Raider and Opportunist lean toward the Rim, Builder and Patient toward the Valley and Warden toward the Hold. Adaptive varies by seat and world. To measure a change, run `node balance/crafts.mjs 4 30001 200 free`. Replace `free` with a path such as `harvest+muster` to make one seat follow it, `none` to keep that seat from learning or `off` to play without crafts.
 
+### Island levels
+
+Islands grow as you build on them. The second building brings level 2 and the fourth brings level 3. Each level offers two rewards and you pick one as you place the building. It costs nothing extra.
+
+| Level | Reward | Benefit |
+| --- | --- | --- |
+| 2 | Market | 1 more ore each turn |
+| 2 | Militia | 4 troops now |
+| 3 | Gardens | 3 more points |
+| 3 | Citadel | 5 more defense |
+
+Rewards stay with the island, so a capture takes them too. The banner shows II or III. To measure a pair, run `node balance/crafts.mjs 4 30001 200 militia+gardens`. Use `flat` for a seat that ignores levels when it picks what to build.
+
 ## Original map editor
 
 Open [Cascades.html](Cascades.html) directly in a WebGL-capable desktop browser. Everything is bundled. Start with **Tour** for an 18-second orbit, then try building in the shade beneath the highest island.

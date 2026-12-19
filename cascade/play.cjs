@@ -164,6 +164,16 @@ const assert = require("node:assert/strict");
 			"tour",
 			"tour",
 		);
+		// The second building brings a level and a choice of two rewards.
+		assert.equal((await stateOf()).mode, "reward");
+		assert.match(await p.locator("#modal .selected").innerText(), /Market/);
+		await press("right");
+		assert.match(await p.locator("#modal .selected").innerText(), /Militia/);
+		await press("back");
+		assert.equal((await stateOf()).mode, "place");
+		await press("tour");
+		await snap("reward");
+		await press("tour");
 		const city = await p.evaluate(() => inspectMatch());
 		assert.deepEqual(
 			city.g.nodes[0].built.map((p) => p.kind),

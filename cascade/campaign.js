@@ -75,6 +75,8 @@ import {
 import { chapters, guide } from "./guide.js";
 import { crafts, recruits, unready } from "./crafts.mjs";
 import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
+import { growth, numeral, rewardPanel } from "./level-menu.js";
+import { level, offers, rewards, rising } from "./levels.mjs";
 import { orderPicker, navigate } from "./orders.js";
 import { aimOrder, controls, stepper, spatial } from "./sticks.mjs";
 import {
@@ -258,6 +260,7 @@ const icons = {
 	pts: icon("M5 .4l1.45 3 3.25.4-2.4 2.25.62 3.25L5 7.7 2.08 9.3l.62-3.25L.3 3.8l3.25-.4z"),
 	troops: icon("M5 .5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM1.2 9.6c0-2.7 1.7-4.3 3.8-4.3s3.8 1.6 3.8 4.3z"),
 	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
+	wall: icon("M.6 1h2v1.4h1.5V1h1.8v1.4h1.5V1h2v4.2C9.4 7.6 7.4 9 5 9.8 2.6 9 .6 7.6.6 5.2z"),
 };
 function gains(n) {
 	const troops = troopIncome(n),
@@ -298,6 +301,7 @@ function token(n, cls, text) {
 		n.units +
 		"</strong>" +
 		(n.ruin ? '<i class="ruin">✦</i>' : "") +
+		(level(n) > 1 ? '<i class="level">' + numeral(n) + "</i>" : "") +
 		text +
 		gains(n) +
 		(sides > 1 ? '<i class="reach">' + sides + " sides</i>" : "") +
@@ -342,9 +346,11 @@ function incomeCell(lands) {
 	);
 }
 const troops = (n) => n + (n === 1 ? " troop" : " troops");
+const settlement = (n) =>
+	landmarkName(n) + (level(n) > 1 ? " · Level " + level(n) : "");
 const garrison = (n) => n.name + " · " + troops(n.units);
 const label = (n) => n.name + " · " + n.units;
-const kind = (n) => bands[n.tier] + " · " + landmarkName(n);
+const kind = (n) => bands[n.tier] + " · " + settlement(n);
 let menuPage = "main";
 // Revision can finish downloading while a player is choosing an order.
 // Only the idle title or an explicit command from the pause menu may reload.
@@ -1031,7 +1037,7 @@ function drawPicked(snap) {
 	if (n) {
 		info =
 			cell(n.owner === g.player ? "Yours" : kingdom(g, n.owner) || "Neutral", garrison(n)) +
-			cell(landmarkName(n), islandYield(n)) +
+			cell(settlement(n), islandYield(n)) +
 			cell(strength(n) + " defense", shield(n));
 		buttons = islandActs(n) ||
 			(marches.length ? "" : "<span>No route here from your islands</span>");
@@ -1293,7 +1299,8 @@ for (const name of ["pointerup", "pointercancel"])
 function drawPlans() {
 	const a = source();
 	acts = [];
-	$("order").innerHTML = cell("Build on " + a.name, g.ore[g.player] + " ore");
+	$("order").innerHTML =
+		cell("Build on " + a.name, g.ore[g.player] + " ore") + cell("Growth", growth(a));
 	$("keys").innerHTML =
 		structures
 			.map((kind, i) => {
@@ -1430,6 +1437,7 @@ function buildPanel(a) {
 			(select ? "◀ " : "") + spec.name + (select ? " ▶" : ""),
 		) +
 		cell(spec.cost + " ore · 1 action", spec.benefit) +
+		cell("Growth", growth(a)) +
 		cell(
 			select
 				? "Plan " + (piece + 1) + " / " + structures.length
@@ -1472,9 +1480,9 @@ function buildPanel(a) {
 	$("keys").innerHTML = demo
 		? "Construction demo　 ·　 Press any key to play"
 		: keys(buttons);
-	$("modal").hidden = true;
 	if (touching()) select ? drawPlans() : stackButtons();
 	view.plan(a, p, select);
+	drawModal();
 }
 
 let decision = null,
@@ -1640,7 +1648,8 @@ function cpuCaption(a, b) {
 			plans[o.plan.kind].name +
 			" · " +
 			plans[o.plan.kind].cost +
-			" ore"
+			" ore" +
+			(o.reward ? " · " + rewards[o.reward].name : "")
 		);
 	if (o.type === "recruit") return "Recruit " + recruits(source()) + " troops · 2 ore";
 	if (o.type === "learn") return "Learn " + crafts[o.craft].name;
@@ -1932,7 +1941,13 @@ function resultSummary(r, a, b) {
 		case "build":
 			return (
 				cell(plans[r.kind].name + " built", a.name) +
-				cell("Benefit", plans[r.kind].benefit)
+				cell("Benefit", plans[r.kind].benefit) +
+				(r.reward
+					? cell(
+							"Level " + level(a) + " · " + rewards[r.reward].name,
+							rewards[r.reward].benefit,
+						)
+					: "")
 			);
 		case "cut":
 		case "repair":
@@ -2131,14 +2146,15 @@ function leaveTitle() {
 	$("modal").classList.remove("front", "manual", "players");
 	$("modal").hidden = true;
 }
+const panels = ["menu", "help", "lobby", "roster", "crafts", "reward"];
 function drawModal() {
 	const modal = $("modal");
 	modal.classList.remove("forecast");
 	modal.classList.toggle("manual", mode === "help");
 	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
 	document.body.classList.toggle("reading", mode === "help");
-	modal.classList.toggle("craftBoard", mode === "crafts");
-	modal.hidden = !["menu", "help", "lobby", "roster", "crafts"].includes(mode);
+	modal.classList.toggle("craftBoard", mode === "crafts" || mode === "reward");
+	modal.hidden = !panels.includes(mode);
 	$("order").hidden = !modal.hidden;
 	if (mode === "lobby") {
 		modal.innerHTML = setupPanel(
@@ -2162,6 +2178,10 @@ function drawModal() {
 	}
 	if (mode === "crafts") {
 		modal.innerHTML = craftPanel(g, craft, input, touching());
+		$("keys").hidden = true;
+	}
+	if (mode === "reward") {
+		modal.innerHTML = rewardPanel(source(), reward, icons, input, touching());
 		$("keys").hidden = true;
 	}
 	if (mode === "menu") {
@@ -2307,7 +2327,7 @@ function drawUI(snap = false) {
 				.join("");
 		$("order").innerHTML =
 			cell(kingdom(g, b.owner) || "Neutral", garrison(b)) +
-			cell(landmarkName(b), islandYield(b)) +
+			cell(settlement(b), islandYield(b)) +
 			cell(strength(b) + " defense", shield(b)) +
 			(mine
 				? ""
@@ -2341,7 +2361,7 @@ function drawUI(snap = false) {
 		view.focus(b, null, null, false, snap, false, near);
 		return;
 	}
-	const grid = mode === "catalog" || mode === "place";
+	const grid = ["catalog", "place", "reward"].includes(mode);
 	const board = !demo && !wide && mode === "select";
 	$("orders").hidden = !board;
 	if (board) $("orders").innerHTML = orderPicker(actions(), index, {
@@ -2530,7 +2550,7 @@ function drawUI(snap = false) {
 			cell("Unavailable", res.error);
 	const other = board && o.type === "move" ? otherSide(b) : null;
 	if ((input.pad || board) && !demo) {
-		if (["menu", "help", "lobby", "roster", "crafts"].includes(mode))
+		if (panels.includes(mode))
 			buttons = [
 				["tour", input.confirm + "  Select"],
 				["back", input.cancel + "  Back"],
@@ -2657,7 +2677,7 @@ function drawUI(snap = false) {
 					(band < 0 ? "All heights" : bands[band]),
 				garrison(cursor),
 			) +
-			cell(landmarkName(cursor), islandYield(cursor)) +
+			cell(settlement(cursor), islandYield(cursor)) +
 			(mine
 				? incomeCell(lands)
 				: cell(
@@ -2887,7 +2907,9 @@ function commit(build = null) {
 		report =
 			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);
 	if (o.type === "build")
-		report = kingdom(g, p) + " · Built " + plans[o.plan.kind].name;
+		report =
+			kingdom(g, p) + " · Built " + plans[o.plan.kind].name +
+			(o.reward ? " · " + a.name + " level " + level(a) : "");
 	if (o.type === "learn")
 		report = kingdom(g, p) + " · Learned " + crafts[o.craft].name;
 	if (o.type === "revive") {
@@ -2944,7 +2966,8 @@ function moveBuilding(dx, dy) {
 }
 // The kingdom's crafts, on one screen for every kind of control.
 const opens = (o) => ["build", "learn"].includes(o.type);
-let craft = "prospecting";
+let craft = "prospecting",
+	reward = "market";
 function openCrafts() {
 	mode = "crafts";
 	craft = firstCraft(g);
@@ -3146,6 +3169,14 @@ function key(k, auto = false, fromPad = false) {
 				save();
 			}
 		}
+	} else if (mode === "reward") {
+		const list = offers(source());
+		if (k === "back") mode = "place";
+		else if (arrow) reward = list[1 - list.indexOf(reward)];
+		else if (ok) {
+			commit({ type: "build", plan: { ...placement }, reward });
+			save();
+		}
 	} else if (mode === "catalog") {
 		if (k === "back") mode = "select";
 		else if (arrow) choosePlan(piece + step);
@@ -3165,7 +3196,11 @@ function key(k, auto = false, fromPad = false) {
 			);
 		else if (ok) {
 			const build = { type: "build", plan: { ...placement } };
-			if (!preview(g, id, build).error) {
+			if (preview(g, id, build).error) return true;
+			if (rising(source())) {
+				mode = "reward";
+				reward = offers(source())[0];
+			} else {
 				commit(build);
 				save();
 			}
@@ -3385,6 +3420,13 @@ document.onclick = (e) => {
 			(o) => o.kind === card.dataset.weather,
 		);
 		key("tour");
+		return;
+	}
+	const prize = e.target.closest("[data-reward]");
+	if (prize && mode === "reward") {
+		reward = prize.dataset.reward;
+		sound("step");
+		drawUI();
 		return;
 	}
 	const lesson = e.target.closest("[data-craft]");

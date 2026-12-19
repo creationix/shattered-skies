@@ -206,9 +206,10 @@ assert.equal(
 );
 assert.equal(garden.orders, 1);
 garden.ore[0] = 3;
-assert.equal(issue(garden, home, build(fit(site, "Factory"))).cost, 3);
+const second = { ...build(fit(site, "Factory")), reward: "market" };
+assert.equal(issue(garden, home, second).cost, 3);
 while (garden.player !== 0) issue(garden, owned(garden)[0].id, { type: "end" });
-assert.equal(garden.ore[0], 2);
+assert.equal(garden.ore[0], 3); // The rig and the Market each dig one.
 assert.equal(site.units, 10);
 const defended = garden.nodes[home + 1];
 defended.built = [{ kind: "Armory" }, { kind: "Keep" }, { kind: "Depot" }];
