@@ -4,6 +4,7 @@ export const commands = [
 	["move", "Send troops", ""],
 	["recruit", "Recruit 3", "2 ore"],
 	["build", "Build", "X"],
+	["learn", "Crafts", "Ore only"],
 	["map", "Island map", "Y"],
 	["repair", "Build bridge", bridgeCosts.repair + " ore"],
 	["cut", "Break bridge", bridgeCosts.cut + " ore"],
@@ -63,10 +64,10 @@ export function navigate(choices, index, key) {
 }
 
 // Preview exactly where a D-pad press will land, even with missing routes.
-export function orderPicker(choices, index) {
+export function orderPicker(choices, index, names = {}) {
 	const row = (key, i) => {
 		const { type } = choices[i];
-		const label = commands.find(([t]) => t === type)[1];
+		const label = names[type] ?? commands.find(([t]) => t === type)[1];
 		return `<button data-key="${key}" class="${key === "tour" ? "chosen" : key}">${label}</button>`;
 	};
 	return (

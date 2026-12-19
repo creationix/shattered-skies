@@ -269,7 +269,11 @@ const assert = require("node:assert/strict");
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
 		// Complete a two-player match using the TV gamepad interface alone.
 		// Two orders here, so the second one ends the turn.
-		await p.evaluate(() => (inspectMatch().g.orders = 2));
+		await p.evaluate(() => {
+			const { g } = inspectMatch();
+			g.orders = 2;
+			g.ore[0] = 4;
+		});
 		await pad("down");
 		assert.match(await p.locator("#orders .chosen").innerText(), /Recruit/);
 		await pad("tour", "tour");
@@ -400,7 +404,7 @@ const assert = require("node:assert/strict");
 		await p.goto(playUrl + "&pad");
 		await p.waitForFunction(() => window.tvAction);
 		await pad("down", "tour");
-		for (let chapter = 0; chapter <= 7; chapter++) {
+		for (let chapter = 0; chapter <= 8; chapter++) {
 			await snap("guide-" + chapter);
 			assert.equal(await p.locator(".guide").count(), 1);
 			assert.ok(

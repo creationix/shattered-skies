@@ -1,6 +1,7 @@
 import { instantiate } from "./encantis/module.js";
 import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
+import { crafts, price, recruits, unready } from "./crafts.mjs";
 import {
 	owned,
 	travelKind,
@@ -10,6 +11,7 @@ import {
 	team,
 	teamPoints,
 	outlook,
+	overWalls,
 	troopIncome,
 	choices,
 	preview,
@@ -110,8 +112,8 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		if (rival(x)) threat[to] = Math.max(threat[to], x.units - 1);
 	}
 	for (const e of g.edges) {
-		if (travelKind(e, e.a) !== "blocked") link(e.a, e.b);
-		if (travelKind(e, e.b) !== "blocked") link(e.b, e.a);
+		for (const [x, y] of [[e.a, e.b], [e.b, e.a]])
+			if (travelKind(e, x, g.nodes[x]) !== "blocked") link(x, y);
 	}
 	if (style !== "classic")
 		return strategy(g, style, {
@@ -218,6 +220,68 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		const safe = danger ? -4 : 0;
 		build("Keep", (remaining <= 1 ? 12 : remaining <= 3 ? 7 : 3) + safe);
 		build("Depot", (remaining <= 1 ? 8 : remaining <= 3 ? 5 : 1.5) + safe);
+	}
+	return best;
+}
+
+// What each craft should return over the rest of the game, in ore. Three
+// troops cost two ore, and a Keep sets the price of points.
+const troop = 2 / 3,
+	point = 0.5;
+// Each captain leans toward one branch.
+const tastes = { raider: "Rim", opportunist: "Rim", builder: "Valley", patient: "Valley", warden: "Hold" };
+function study(g, style, { remaining, holdings, exits, friend, defense, threatened, calm }) {
+	if (!g.crafts || g.learned) return;
+	const count = (kind, built) =>
+		holdings.reduce((sum, n) => sum + Number(n.kind === kind) + total(n, built), 0);
+	const mines = holdings.filter((n) => ["Mine", "Keep"].includes(n.kind)).length;
+	// Islands that only a climb would reach.
+	const climbs = g.edges.filter(
+		(e) =>
+			e.kind !== "bridge" &&
+			g.nodes[e.b].owner === g.player &&
+			!friend(g.nodes[e.a]) &&
+			!exits[e.b].includes(g.nodes[e.a]),
+	);
+	const rivers = g.edges.filter(
+		(e) =>
+			e.kind !== "bridge" &&
+			friend(g.nodes[e.a]) !== friend(g.nodes[e.b]),
+	);
+	const worth = {
+		prospecting: mines * remaining,
+		windriding:
+			(climbs.reduce(
+				(sum, e) =>
+					sum + (g.nodes[e.b].units > g.nodes[e.a].units ? value(g.nodes[e.a]) : 0.5) * 2,
+				0,
+			) +
+				rivers.reduce(
+					(sum, e) =>
+						sum + troop * armorBonus(g.nodes[friend(g.nodes[e.a]) ? e.b : e.a]),
+					0,
+				)) *
+			Math.min(1, remaining / 3),
+		harvest: count("Farm", "Farm") * remaining * troop,
+		muster: Math.min(remaining, 6) * 2 * troop * 0.8,
+		ramparts: threatened * 2 * troop * Math.min(1, remaining / 3),
+		coronation:
+			holdings.filter((n) => n.kind === "Keep").length * 2 * (remaining + 1) * point,
+	};
+	// A root also opens the craft behind it.
+	for (const [id, { needs }] of Object.entries(crafts))
+		if (needs) worth[needs] += 0.25 * worth[id];
+	// An adaptive captain has no favorite. Each seat and world differ a little.
+	const taste =
+		tastes[style] ?? ["Rim", "Valley", "Hold"][(g.seed + g.player * 7) % 3];
+	let best,
+		most = 1.2;
+	for (const id of Object.keys(crafts)) {
+		if (unready(g, id)) continue;
+		if (!calm && g.ore[g.player] - price(g, id) < 2) continue;
+		const lean = crafts[id].branch === taste ? 1.5 : 1;
+		const ratio = (lean * worth[id]) / price(g, id);
+		if (ratio > most) [best, most] = [id, ratio];
 	}
 	return best;
 }
@@ -346,10 +410,10 @@ function strategy(
 		// Ruins pay once, so they matter most while there is time to use them.
 		const find = n.ruin && remaining > 1 ? 4 : 0;
 		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock + find;
-		const tell = (units) => tactics.island(
+		const tell = (units, armor = armorBonus(n)) => tactics.island(
 			n.id,
 			units,
-			armorBonus(n),
+			armor,
 			value(n),
 			+enemy,
 			+(!friend(n) && !protectedKeep(g, n) && !waitForOpening(n)),
@@ -372,8 +436,10 @@ function strategy(
 				forces.set(
 					x.owner,
 					(forces.get(x.owner) ??
-						3 * Math.min(2, Math.floor(g.ore[x.owner] / 2))) +
-						x.units - 1 + troopIncome(x),
+						recruits(x) * Math.min(2, Math.floor(g.ore[x.owner] / 2))) +
+						x.units - 1 + troopIncome(x) +
+						// Walls are no help against windriders.
+						(overWalls(g, x.id, a.id) ? armorBonus(a) : 0),
 				);
 		return Math.max(0, ...forces.values());
 	};
@@ -384,6 +450,22 @@ function strategy(
 		!remaining && g.banked ? 0 : Math.max(tactics.danger(a.id), reachable(a));
 	for (const a of holdings)
 		reserves.set(a.id, Math.max(1, exposure(a) - armorBonus(a)));
+	const craft = study(g, style, {
+		remaining,
+		holdings,
+		exits,
+		friend,
+		defense,
+		threatened: holdings.filter((a) => exposure(a) > 0).length,
+		calm: holdings.every((a) => exposure(a) <= defense(a)),
+	});
+	if (craft)
+		return {
+			id: holdings[0].id,
+			order: { type: "learn", craft },
+			score: 0,
+			stance: "Learn " + crafts[craft].name,
+		};
 	// Land banks its points every turn, so losing it costs more early on.
 	const worth = (n) => value(n) * (1 + remaining / 3);
 	for (const a of holdings) {
@@ -472,6 +554,11 @@ function strategy(
 					.map((n) => ({ from: n.id, count: n.units - reserves.get(n.id) }))
 					.filter((h) => h.count > 0);
 				const pool = helpers.reduce((sum, h) => sum + h.count, 0);
+				const open = [a.id, ...helpers.map((h) => h.from)].some((from) =>
+					overWalls(g, from, b.id),
+				);
+				const walls = open ? b.units : defense(b);
+				if (open) islands.get(b.id)(b.units, 0);
 				if (pool) {
 					islands.get(a.id)(a.units + pool);
 					let score = tactics.attack(a.id, b.id);
@@ -493,14 +580,17 @@ function strategy(
 							team(g, b.owner),
 							value(b),
 							force,
-							defense(b),
+							walls,
 							+finalOrder,
 						);
 					if (score > 0 && joined.length)
 						consider({ ...o, joined }, score, count, "Join forces");
 				}
+				const alone = overWalls(g, a.id, b.id);
+				if (open && !alone) islands.get(b.id)(b.units);
 				let score = tactics.attack(a.id, b.id);
 				const count = tactics.troops();
+				if (alone) islands.get(b.id)(b.units);
 				// Don't march out and leave the island for a rival's muster.
 				if (count && a.units - count < reserve && exposed > armorBonus(a))
 					score -= 6 * worth(a);
@@ -509,7 +599,7 @@ function strategy(
 						team(g, b.owner),
 						value(b),
 						count,
-						defense(b),
+						alone ? b.units : defense(b),
 						+finalOrder,
 					);
 				if (score > 0)
@@ -543,7 +633,7 @@ function strategy(
 						consider(o, 4, spare);
 				}
 			} else if (o.type === "recruit" && ore >= 2) {
-				const opens = tactics.opening(a.id, a.units + 3);
+				const opens = tactics.opening(a.id, a.units + recruits(a));
 				if (g.orders >= 2 && opens)
 					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0));
 				if (danger)

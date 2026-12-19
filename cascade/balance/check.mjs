@@ -15,7 +15,9 @@ import { tales, upset } from "../tales.mjs";
 import { decide } from "../captain.mjs";
 const map = world(724);
 for (const mode of Object.keys(modes)) {
-	const a = init(map, mode, true),
+	// Three players get a ring of their own.
+	const land = generateMap(map.seed, modes[mode].players);
+	const a = init(land, mode, true, "v5"),
 		b = newMatch(map.seed, a.players, mode.startsWith("local") ? null : mode);
 	assert.deepEqual(a.edges, b.edges);
 	assert.deepEqual(a.ore, b.ore);

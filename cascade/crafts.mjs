@@ -1,0 +1,72 @@
+// Crafts a kingdom can learn with ore. Each branch follows one way to play:
+// out along the rim, down in the valleys, or holding what you have.
+export const crafts = {
+	prospecting: {
+		name: "Prospecting",
+		branch: "Rim",
+		cost: 4,
+		benefit: "+1 ore from each Mine and Capital",
+	},
+	windriding: {
+		name: "Windriding",
+		branch: "Rim",
+		needs: "prospecting",
+		cost: 3,
+		benefit: "March up rivers, and ignore armor along them",
+	},
+	harvest: {
+		name: "Harvest",
+		branch: "Valley",
+		cost: 3,
+		benefit: "+1 troop from each Farm",
+	},
+	muster: {
+		name: "Muster",
+		branch: "Valley",
+		needs: "harvest",
+		cost: 4,
+		benefit: "Recruit 5 troops instead of 3",
+	},
+	ramparts: {
+		name: "Ramparts",
+		branch: "Hold",
+		cost: 3,
+		benefit: "+1 guard on every island you hold",
+	},
+	coronation: {
+		name: "Coronation",
+		branch: "Hold",
+		needs: "ramparts",
+		cost: 5,
+		benefit: "+2 points from each Capital",
+	},
+};
+// Every island carries what its owner knows, so any rule about an island can
+// answer without the rest of the game.
+export const skilled = (n, craft) => !!n.crafts?.includes(craft);
+export function spread(g) {
+	for (const n of g.nodes) {
+		const known = g.crafts?.[n.owner];
+		if (known?.length) n.crafts = known;
+		else delete n.crafts;
+	}
+}
+export const recruits = (n) => (skilled(n, "muster") ? 5 : 3);
+// A wide kingdom takes longer to teach, so small ones can catch up.
+export function price(g, craft) {
+	const lands = g.nodes.filter((n) => n.owner === g.player).length;
+	return crafts[craft].cost + Math.floor(lands / 4);
+}
+// Why a kingdom can't learn a craft now, or nothing if it can.
+export function unready(g, craft) {
+	const known = g.crafts?.[g.player],
+		{ needs } = crafts[craft] ?? {};
+	if (!known || !crafts[craft]) return "Unknown craft";
+	const cost = price(g, craft);
+	if (known.includes(craft)) return "Already known";
+	if (needs && !known.includes(needs)) return "Learn " + crafts[needs].name + " first";
+	if (g.learned) return "One craft a turn";
+	if (g.ore[g.player] < cost)
+		return "Need " + (cost - g.ore[g.player]) + " more ore";
+	return "";
+}

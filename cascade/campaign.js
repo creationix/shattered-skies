@@ -73,6 +73,8 @@ import {
 	soundscape,
 } from "./effects.js";
 import { chapters, guide } from "./guide.js";
+import { crafts, recruits, unready } from "./crafts.mjs";
+import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
 import { orderPicker, navigate } from "./orders.js";
 import { aimOrder, controls, stepper, spatial } from "./sticks.mjs";
 import {
@@ -102,6 +104,7 @@ import {
 	winners,
 	linked,
 	approaches,
+	overWalls,
 	banksLeft,
 	projected,
 } from "./routes.mjs";
@@ -153,7 +156,8 @@ function restore() {
 		const data = JSON.parse(localStorage.getItem(saveKey));
 		if (
 			data &&
-			data.g.nodes.length === islandCount(data.g.players) &&
+			// Three players used to share a ring of four rivers.
+			[islandCount(data.g.players), islandCount(4)].includes(data.g.nodes.length) &&
 			(!data.version || data.version <= 3)
 		) {
 			g = data.g;
@@ -324,7 +328,7 @@ const cell = (title, text) =>
 	"<div><small>" + title + "</small><b>" + text + "</b></div>";
 function incomeCell(lands) {
 	if (!lands.length) return "";
-	const { base, mines, rigs, income } = oreIncome(lands);
+	const { base, mines, rigs, extra, income } = oreIncome(lands);
 	return cell(
 		"+" + income + " ore per turn",
 		base +
@@ -333,7 +337,8 @@ function incomeCell(lands) {
 			(mines === 1 ? " mine" : " mines") +
 			" · " +
 			rigs +
-			(rigs === 1 ? " rig" : " rigs"),
+			(rigs === 1 ? " rig" : " rigs") +
+			(extra ? " · " + extra + " craft" : ""),
 	);
 }
 const troops = (n) => n + (n === 1 ? " troop" : " troops");
@@ -878,6 +883,7 @@ function marches(from, to) {
 const verbFor = (b) => (allied(g, b.owner, g.player) ? "Reinforce" : "Attack");
 // Marches live on the map. The button hangs under the label of the island at
 // the far end: a target, or the island that can march on the selected one.
+const facing = (a, b) => b.units + (overWalls(g, a.id, b.id) ? 0 : armorBonus(b));
 const march = (at, from, order, title, detail) => {
 	const p = preview(g, from, order);
 	return {
@@ -907,7 +913,7 @@ function islandMarches(n) {
 				approaches(g, n)
 					.sort((a, b) => b.units - a.units)
 					.slice(0, 1)
-					.map((a) => march(n.id, a.id, marches(a, n)[0], "Attack", strength(n) + " defense"));
+					.map((a) => march(n.id, a.id, marches(a, n)[0], "Attack", facing(a, n) + " defense"));
 }
 function crossingMarches(e) {
 	return [e.a, e.b]
@@ -927,7 +933,7 @@ function islandActs(n) {
 			if (o.type === "build")
 				return act("Build", "From 1 ore", g.ore[g.player] ? () => begin(n.id, o) : null);
 			if (o.type === "recruit")
-				return act("Recruit 3", error || "2 ore", error ? null : () => begin(n.id, o));
+				return act("Recruit " + recruits(n), error || "2 ore", error ? null : () => begin(n.id, o));
 			return o.type === "revive"
 				? offer(n.id, o, "Give to " + kingdom(g, o.recipient))
 				: "";
@@ -1060,6 +1066,13 @@ function drawPicked(snap) {
 	$("orders").hidden = $("indicator").hidden = true;
 	$("dock").innerHTML =
 		act("Menu", "", () => key("menu")) +
+		(g.crafts
+			? act(
+					"Crafts",
+					g.learned ? "Learned this turn" : g.ore[g.player] + " ore",
+					() => openCrafts(),
+				)
+			: "") +
 		act(view.far() ? "Zoom in" : "Whole world", "", () => {
 			view.soar(subjects());
 			drawUI();
@@ -1151,7 +1164,7 @@ function skirmish({ from, order, count, result }, others = []) {
 		],
 		guard: {
 			units: b.units,
-			armor: friendly ? 0 : armorBonus(b),
+			armor: friendly ? 0 : result.armor,
 			color: b.owner === neutral ? "#cfd6c4" : ink(b.owner),
 		},
 		outcome: friendly
@@ -1203,8 +1216,9 @@ function drawForce() {
 	$("order").innerHTML =
 		cell(
 			(aid ? "Aid " : verbFor(b) + " ") + b.name,
-			force + " troop" + (force === 1 ? "" : "s") + " against " + strength(b),
-		).replace(p.result.friendly ? " against " + strength(b) : "", "") +
+			force + " troop" + (force === 1 ? "" : "s") +
+				(p.result.friendly ? "" : " against " + (b.units + p.result.armor)),
+		) +
 		cell(garrison(b), p.result.text);
 	for (const el of $("spots").querySelectorAll("[data-squad]")) {
 		el.setAttribute("aria-valuenow", squads[+el.dataset.squad].count);
@@ -1593,7 +1607,7 @@ function prepareCPU() {
 		},
 		fast
 			? 100
-			: g.orders === baseOrders(g, owned(g)) && !g.donations
+			: g.orders === baseOrders(g, owned(g)) && !g.donations && !g.learned
 				? 2100
 				: 900,
 	);
@@ -1628,7 +1642,8 @@ function cpuCaption(a, b) {
 			plans[o.plan.kind].cost +
 			" ore"
 		);
-	if (o.type === "recruit") return "Recruit 3 troops · 2 ore";
+	if (o.type === "recruit") return "Recruit " + recruits(source()) + " troops · 2 ore";
+	if (o.type === "learn") return "Learn " + crafts[o.craft].name;
 	return "End turn";
 }
 let weatherList = [],
@@ -1908,7 +1923,7 @@ function resultSummary(r, a, b) {
 			);
 		}
 		case "recruit":
-			return cell("Recruited 3 troops", a.name) + cell("Garrison", change(a));
+			return cell("Recruited " + recruits(a) + " troops", a.name) + cell("Garrison", change(a));
 		case "move":
 			return (
 				cell(a.name + " · " + a.units + " left", troops(r.sent) + " sent") +
@@ -2122,7 +2137,8 @@ function drawModal() {
 	modal.classList.toggle("manual", mode === "help");
 	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
 	document.body.classList.toggle("reading", mode === "help");
-	modal.hidden = !["menu", "help", "lobby", "roster"].includes(mode);
+	modal.classList.toggle("craftBoard", mode === "crafts");
+	modal.hidden = !["menu", "help", "lobby", "roster", "crafts"].includes(mode);
 	$("order").hidden = !modal.hidden;
 	if (mode === "lobby") {
 		modal.innerHTML = setupPanel(
@@ -2142,6 +2158,10 @@ function drawModal() {
 	}
 	if (mode === "roster") {
 		modal.innerHTML = rosterPanel(g, draftRoster, input);
+		$("keys").hidden = true;
+	}
+	if (mode === "crafts") {
+		modal.innerHTML = craftPanel(g, craft, input, touching());
 		$("keys").hidden = true;
 	}
 	if (mode === "menu") {
@@ -2324,7 +2344,9 @@ function drawUI(snap = false) {
 	const grid = mode === "catalog" || mode === "place";
 	const board = !demo && !wide && mode === "select";
 	$("orders").hidden = !board;
-	if (board) $("orders").innerHTML = orderPicker(actions(), index);
+	if (board) $("orders").innerHTML = orderPicker(actions(), index, {
+			recruit: "Recruit " + recruits(a),
+		});
 	const neighbors =
 		board || (passing && !weatherPass)
 			? [
@@ -2375,7 +2397,9 @@ function drawUI(snap = false) {
 				.join(""),
 		);
 	const type =
-		o.type === "build"
+		o.type === "learn"
+			? "Crafts"
+			: o.type === "build"
 			? "Construct"
 			: o.type === "recruit"
 				? "Recruit · 2 ore"
@@ -2499,23 +2523,24 @@ function drawUI(snap = false) {
 			["capture", input.confirm + "  Return"],
 		];
 	}
-	if (o.type !== "build" && res.error && mode === "select" && !wide)
+	if (!opens(o) && res.error && mode === "select" && !wide)
 		bar =
 			cell(kind(a), label(a)) +
 			cell(type, b?.name || "Recruit") +
 			cell("Unavailable", res.error);
 	const other = board && o.type === "move" ? otherSide(b) : null;
 	if ((input.pad || board) && !demo) {
-		if (["menu", "help", "lobby", "roster"].includes(mode))
+		if (["menu", "help", "lobby", "roster", "crafts"].includes(mode))
 			buttons = [
 				["tour", input.confirm + "  Select"],
 				["back", input.cancel + "  Back"],
 			];
 		else if (board) {
-			const blocked = o.type !== "build" && res.error;
+			const blocked = !opens(o) && res.error;
 			let verb = "Review";
 			if (o.type === "move") {
-				const defense = strength(b);
+				const defense = facing(a, b);
+				const armor = defense - b.units;
 				const friendly = allied(g, b.owner, g.player);
 				bar =
 					cell("From " + a.name, troops(a.units)) +
@@ -2527,7 +2552,7 @@ function drawUI(snap = false) {
 								: "Ally · P" + (b.owner + 1)
 							: defense +
 									" defense" +
-									(armorBonus(b) ? " (+" + armorBonus(b) + ")" : ""),
+									(armor ? " (+" + armor + ")" : ""),
 						blocked
 							? blocked === "Leave one troop behind"
 								? "Recruit first"
@@ -2543,12 +2568,17 @@ function drawUI(snap = false) {
 				bar =
 					cell(
 						"Recruit at " + a.name,
-						a.units + " → " + (a.units + 3) + " troops",
+						a.units + " → " + (a.units + recruits(a)) + " troops",
 					) + cell("2 ore · 1 action", blocked || "Ready this turn");
 			} else if (o.type === "end") {
 				bar =
 					cell("End turn", banking) +
 					cell("Unused actions", g.orders + " left");
+			} else if (o.type === "learn") {
+				bar =
+					cell("Crafts", g.learned ? "Learned one this turn" : "Learn a craft") +
+					cell("Cost", "Ore only · No action");
+				verb = "Crafts";
 			} else {
 				bar =
 					cell("Build on " + a.name, "Choose a building") +
@@ -2600,7 +2630,7 @@ function drawUI(snap = false) {
 				? [["rb", "Tab  Next island"]]
 				: []),
 			...(other ? [["swap", "⇄  From " + label(other)]] : []),
-			["tour", input.confirm + (o.type === "build" ? "  Plans" : "  Review")],
+			["tour", input.confirm + (o.type === "build" ? "  Plans" : o.type === "learn" ? "  Open" : "  Review")],
 			["capture", input.map + "  Island map"],
 			["back", input.cancel + "  Menu"],
 		];
@@ -2858,6 +2888,8 @@ function commit(build = null) {
 			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);
 	if (o.type === "build")
 		report = kingdom(g, p) + " · Built " + plans[o.plan.kind].name;
+	if (o.type === "learn")
+		report = kingdom(g, p) + " · Learned " + crafts[o.craft].name;
 	if (o.type === "revive") {
 		report =
 			kingdom(g, p) + " revived " + kingdom(g, o.recipient) + " at " + a.name;
@@ -2909,6 +2941,16 @@ function moveBuilding(dx, dy) {
 		Math.max(-Math.ceil(r * 1.3), Math.min(Math.ceil(r * 1.3), v));
 	placement.x = clamp(placement.x + dx, n.rx);
 	placement.z = clamp(placement.z + dy, n.rz);
+}
+// The kingdom's crafts, on one screen for every kind of control.
+const opens = (o) => ["build", "learn"].includes(o.type);
+let craft = "prospecting";
+function openCrafts() {
+	mode = "crafts";
+	craft = firstCraft(g);
+	index = Math.max(0, actions().findIndex((o) => o.type === "learn"));
+	drawUI();
+	return true;
 }
 function key(k, auto = false, fromPad = false) {
 	if (updating) return true;
@@ -3063,7 +3105,7 @@ function key(k, auto = false, fromPad = false) {
 			if (
 				(mode === "select" &&
 					!wide &&
-					current().type !== "build" &&
+					!opens(current()) &&
 					current().type !== "map" &&
 					preview(g, id, current()).error) ||
 				(mode === "place" &&
@@ -3094,7 +3136,17 @@ function key(k, auto = false, fromPad = false) {
 	const ok = k === "tour",
 		step = k === "left" || k === "up" ? -1 : 1,
 		arrow = ["left", "right", "up", "down"].includes(k);
-	if (mode === "catalog") {
+	if (mode === "crafts") {
+		if (k === "back") mode = "select";
+		else if (arrow) craft = stroll(craft, k);
+		else if (ok) {
+			if (unready(g, craft)) sound("error");
+			else {
+				commit({ type: "learn", craft });
+				save();
+			}
+		}
+	} else if (mode === "catalog") {
 		if (k === "back") mode = "select";
 		else if (arrow) choosePlan(piece + step);
 		else if (ok && !duplicateClock(placement) && !conflict(source(), placement))
@@ -3236,6 +3288,8 @@ function key(k, auto = false, fromPad = false) {
 			index = actions().findIndex((o) => o.type === "build");
 		const first = structures.findIndex((kind) => fit(source(), kind));
 		choosePlan(Math.max(0, first));
+	} else if (ok && current().type === "learn") {
+		return openCrafts();
 	} else if (
 		k === "capture" ||
 		k === "map" ||
@@ -3331,6 +3385,13 @@ document.onclick = (e) => {
 			(o) => o.kind === card.dataset.weather,
 		);
 		key("tour");
+		return;
+	}
+	const lesson = e.target.closest("[data-craft]");
+	if (lesson && mode === "crafts") {
+		craft = lesson.dataset.craft;
+		sound("step");
+		drawUI();
 		return;
 	}
 	const button = e.target.closest("[data-act]");

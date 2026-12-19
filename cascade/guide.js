@@ -7,6 +7,8 @@ import {
 import { donationCosts } from "./routes.mjs";
 import { cells, plans } from "./plots.mjs";
 import { commands, orderList } from "./orders.js";
+import { crafts } from "./crafts.mjs";
+import { branches } from "./craft-menu.js";
 const gold = "#ffda89",
 	ice = "#9be8ed",
 	red = "#ff6464",
@@ -317,6 +319,7 @@ export const chapters = [
 	"Take an island",
 	"Travel between heights",
 	"Fit a building",
+	"Learn a craft",
 	"Win the sky",
 	"Weather & revival",
 ];
@@ -423,7 +426,7 @@ export function guide(page, input, atTitle, limit) {
 				orderList(
 					"recruit",
 					commands
-						.filter(([type]) => !["revive", "cut"].includes(type))
+						.filter(([type]) => !["revive", "cut", "repair"].includes(type))
 						.map(([type]) => ({ type })),
 					3,
 					8,
@@ -522,6 +525,40 @@ export function guide(page, input, atTitle, limit) {
 			[
 				"The Grand Clock",
 				"Each Clock you hold at the start of your turn gives one extra action. You can build only one, but captured Clocks stack.",
+			],
+		],
+		[
+			() =>
+				svg(
+					branches
+						.map((b, i) => {
+							const x = 92 + i * 168;
+							const names = Object.values(crafts).filter((c) => c.branch === b);
+							return (
+								text(x, 62, b, gold, 24) +
+								text(x, 138, names[0].name, "#fff2db", 19) +
+								text(x, 164, names[0].cost + " ore", ice, 16) +
+								text(x, 200, "↓", gold, 26) +
+								text(x, 238, names[1].name, "#fff2db", 19) +
+								text(x, 264, names[1].cost + " ore", ice, 16)
+							);
+						})
+						.join(""),
+				),
+			[
+				"Pick a way to play",
+				(touch
+					? "Tap Crafts."
+					: "Find Crafts in the actions and press " + confirm + ".") +
+					" The Rim digs and rides rivers, the Valley raises armies and the Hold defends its crown.",
+			],
+			[
+				"Pay in ore, not actions",
+				"Learn one craft each turn. The first in a branch opens the second. Every four islands you hold add 1 ore to the price.",
+			],
+			[
+				"Counter your rivals",
+				"Dots on a card show who knows it. Windriders ignore armor when they attack along a waterfall or updraft, so walls alone won’t stop them.",
 			],
 		],
 		[

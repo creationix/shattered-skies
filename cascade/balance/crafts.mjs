@@ -1,0 +1,103 @@
+// Play craft games between captains and print one JSON line of totals.
+// node balance/crafts.mjs <players or team preset> <first seed> <count> <path> [rounds]
+// The path is what one rotating seat must learn, in order: "free" lets it
+// choose, "none" forbids crafts to that seat and "off" to everybody.
+import { issue, newMatch, winners, score, owned, maxActions, roundLimit, versus } from "../routes.mjs";
+import { crafts, unready } from "../crafts.mjs";
+import { surveyIsland } from "../crossing.js";
+import { stormChoices, resolveStorm } from "../storms.mjs";
+import { decide } from "../captain.mjs";
+const [, , players, first, count, path = "free", rounds] = process.argv;
+const preset = versus[players] ? players : null,
+	P = preset ? versus[preset].players : +players;
+const t = {
+	path, games: 0, wins: 0, seat: Array(P).fill(0), changes: 0, margin: 0, close: 0, outs: 0,
+	conquest: 0, learned: {}, learners: {}, openings: {}, when: {}, total: 0, sets: {},
+};
+const add = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
+for (let seed = +first; seed < +first + +count; seed++) {
+	const g = newMatch(seed, P, preset, rounds ? +rounds : P === 10 ? 20 : 10);
+	for (const n of g.nodes) surveyIsland(g, n);
+	Object.assign(g, {
+		secondChances: true,
+		chance: false,
+		captains: Array(P).fill("adaptive"),
+		rollState: (seed * 971) >>> 0,
+	});
+	if (path === "off") delete g.crafts;
+	for (const [p, n] of (process.env.SEATS ?? "").split(",").entries())
+		if (p < P) g.ore[p] += +n;
+	const hero = seed % P,
+		plan = path === "free" || path === "off" ? null : path === "none" ? [] : path.split("+");
+	const opening = Array(P).fill("");
+	let steps = 0,
+		top = -1;
+	while (!g.done) {
+		if (++steps > P * roundLimit(g) * (maxActions + 1)) throw Error("loop " + seed);
+		const storms = stormChoices(g);
+		if (storms.length) {
+			resolveStorm(g, storms[0]);
+			continue;
+		}
+		const p = g.player,
+			round = g.round;
+		let move;
+		if (plan && p === hero) {
+			const next = plan.find((id) => !g.crafts[p].includes(id));
+			if (next && !unready(g, next))
+				move = { id: owned(g)[0].id, order: { type: "learn", craft: next } };
+			else {
+				const was = g.learned;
+				g.learned = true;
+				move = decide(g);
+				if (was === undefined) delete g.learned;
+			}
+		} else move = decide(g);
+		const { id, order } = move;
+		const target = g.nodes[order.to];
+		if (round === 1 && opening[p].split(">").length < 3)
+			opening[p] += (opening[p] && ">") + (order.craft ?? order.plan?.kind ?? (target ? target.kind : order.type));
+		const r = issue(g, id, order, move.count);
+		if (r.error) throw Error(r.error + JSON.stringify([seed, id, order, move.count]));
+		if (order.craft) {
+			add(t.learned, order.craft);
+			add(t.when, order.craft, round);
+		}
+		if (g.round !== round) {
+			const s = g.ore.map((_, q) => score(g, q)),
+				m = Math.max(...s);
+			const lead = s.indexOf(m) === s.lastIndexOf(m) ? s.indexOf(m) : -1;
+			if (lead >= 0) {
+				if (top >= 0 && top !== lead) t.changes++;
+				top = lead;
+			}
+		}
+	}
+	const w = winners(g);
+	for (const p of w) {
+		t.seat[p] += 1 / w.length;
+		if (p === hero) t.wins += 1 / w.length;
+	}
+	for (let p = 0; p < P; p++) {
+		add(t.openings, opening[p]);
+		if (!owned(g, p).length) t.outs++;
+		const known = g.crafts?.[p] ?? [];
+		t.total += known.length;
+		const set = [...known].sort().join("+") || "nothing";
+		t.sets[set] ??= [0, 0];
+		t.sets[set][0]++;
+		if (w.includes(p)) t.sets[set][1] += 1 / w.length;
+		for (const id of Object.keys(crafts))
+			if (known.includes(id)) {
+				t.learners[id] ??= 0;
+				if (w.includes(p)) t.learners[id] += 1 / w.length;
+			}
+	}
+	const s = g.ore.map((_, q) => score(g, q)).sort((a, b) => b - a);
+	t.margin += s[0] - s[1];
+	// Within a tenth of the winner is a close game.
+	if (s[1] >= 0.9 * s[0]) t.close++;
+	if (g.round < roundLimit(g)) t.conquest++;
+	t.games++;
+}
+console.log(JSON.stringify(t));

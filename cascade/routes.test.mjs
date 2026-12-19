@@ -37,6 +37,7 @@ import {
 		base: 1,
 		mines: 1,
 		rigs: 2,
+		extra: 0,
 		income: 4,
 	});
 	assert.equal(oreIncome([]).income, 0);
@@ -59,14 +60,15 @@ function connected(g, id) {
 	return visited;
 }
 for (let seed = 700; seed < 800; seed++) {
-	const g = generateMap(seed, 2 + (seed % 3));
-	assert.equal(g.nodes.length, 33);
+	const g = generateMap(seed, 2 + (seed % 3)),
+		three = seed % 3 === 1;
+	assert.equal(g.nodes.length, three ? 27 : 33);
 	const sizes = g.nodes.map((n) => n.rx * n.rz);
 	assert.ok(Math.max(...sizes) > 4 * Math.min(...sizes));
-	assert.equal(g.edges.filter((e) => e.kind === "falls").length, 8);
+	assert.equal(g.edges.filter((e) => e.kind === "falls").length, three ? 6 : 8);
 	for (let p = 0; p < g.players; p++) {
 		const a = owned(g, p)[0];
-		assert.equal(connected(g, a.id).size, 33);
+		assert.equal(connected(g, a.id).size, g.nodes.length);
 		assert.equal(points(g, p), 2);
 		assert.ok(routes(g, a.id).some((r) => r.kind === "bridge"));
 		assert.ok(routes(g, a.id).some((r) => r.kind === "falls"));
@@ -90,7 +92,7 @@ for (let seed = 700; seed < 800; seed++) {
 		}
 	}
 	for (const e of g.edges) if (e.kind !== "bridge") e.updraft = true;
-	assert.equal(connected(g, 2).size, 33);
+	assert.equal(connected(g, 2).size, g.nodes.length);
 }
 const g = generateMap(724);
 assert.deepEqual(g, generateMap(724));
@@ -279,7 +281,7 @@ console.log(
 	const id = owned(late)[0].id;
 	issue(late, id, donation(late));
 	assert.equal(late.orders, 2);
-	assert.equal(late.ore[1], 7);
+	assert.equal(late.ore[1], 8); // The second player starts a duel with four.
 	assert.equal(late.player, 0);
 }
 console.log(

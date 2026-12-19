@@ -124,6 +124,23 @@ Gold outlines show land the current building can use in at least one rotation. A
 
 [World map](atlas.png) · [Placement](position.png) · [Rotation](rotate.png)
 
+### Crafts
+
+A kingdom learns crafts with ore. Learning takes no action, and you can learn one each turn. The first craft in a branch opens the second. Every four islands you hold add 1 ore to the price, so smaller kingdoms can catch up.
+
+| Branch | Craft | Ore | Benefit |
+| --- | --- | ---: | --- |
+| Rim | Prospecting | 4 | 1 more ore from each Mine and Capital |
+| Rim | Windriding | 3 | March up waterfalls and dry passes, and ignore armor when attacking along them |
+| Valley | Harvest | 3 | 1 more troop from each Farm |
+| Valley | Muster | 4 | Recruit 5 troops instead of 3 |
+| Hold | Ramparts | 3 | 1 more guard on every island you hold |
+| Hold | Coronation | 5 | 2 more points from each Capital |
+
+On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the actions. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
+
+Raider and Opportunist lean toward the Rim, Builder and Patient toward the Valley and Warden toward the Hold. Adaptive varies by seat and world. To measure a change, run `node balance/crafts.mjs 4 30001 200 free`. Replace `free` with a path such as `harvest+muster` to make one seat follow it, `none` to keep that seat from learning or `off` to play without crafts.
+
 ## Original map editor
 
 Open [Cascades.html](Cascades.html) directly in a WebGL-capable desktop browser. Everything is bundled. Start with **Tour** for an 18-second orbit, then try building in the shade beneath the highest island.

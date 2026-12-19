@@ -106,7 +106,7 @@ const assert = require("node:assert/strict");
 				const all = [];
 				const panel = document.querySelector(".guide");
 				all.push(panel.innerText);
-				for (let i = 2; i <= 7; i++) {
+				for (let i = 2; i <= 8; i++) {
 					if (kind === "Touch")
 						document.querySelector('.guideNav [data-key="tour"]').click();
 					else window.tvAction("right", kind === "Gamepad");
@@ -124,7 +124,8 @@ const assert = require("node:assert/strict");
 			assert.match(pages[4], /Ore Rig/);
 			assert.match(pages[4], /Guildhall/);
 			assert.match(pages[4], /Grand Clock/);
-			assert.match(pages[5], /Capital/);
+			assert.match(pages[5], /Windrid/);
+			assert.match(pages[6], /Capital/);
 			assert.doesNotMatch(all, /\b(factory|factories|depot)\b/i);
 			if (kind !== "TV remote") assert.doesNotMatch(all, /\bOK\b|\bremote\b/i);
 			if (kind !== "Gamepad")
@@ -132,7 +133,7 @@ const assert = require("node:assert/strict");
 			if (kind === "Keyboard") {
 				assert.match(pages[0], /Enter/);
 				assert.match(pages[0], /Esc/);
-				assert.match(pages[1], /Build\s+B\s+Island map\s+M/);
+				assert.match(pages[1], /Build\s+B\s+Crafts\s+Ore only\s+Island map\s+M/);
 				assert.match(pages[4], /Press R to rotate/);
 			}
 			if (kind === "Touch") assert.match(pages[0], /Pinch to zoom and twist/);

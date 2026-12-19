@@ -1,5 +1,6 @@
 import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures } from "./cultures.mjs";
+import { crafts, price, recruits, skilled, spread, unready } from "./crafts.mjs";
 import {
 	plans,
 	holdsClock,
@@ -7,7 +8,6 @@ import {
 	total,
 	conflict,
 	armorBonus,
-	strength,
 } from "./plots.mjs";
 // No rendering dependencies. The seed controls both geography and the transport graph.
 export const bands = ["Highlands", "Midlands", "Lowlands"];
@@ -25,13 +25,19 @@ export function roundLimit(g) {
 export const value = (n) =>
 	(n.kind === "Foundry" ? 3 : n.kind === "Keep" ? 2 : 1) +
 	total(n, "Keep") * 2 +
-	total(n, "Depot");
+	total(n, "Depot") +
+	(n.kind === "Keep" && skilled(n, "coronation") ? 2 : 0);
 // A capital is a settled island. A Keep built later only adds prestige.
 export const landmarkName = (n) =>
 	n.kind === "Keep" ? "Capital" : n.kind === "Harbor" ? "Sky Harbor" : n.kind;
 export const troopIncome = (n) =>
-	Number(n.kind === "Farm" || n.kind === "Keep") + total(n, "Farm");
-export const oreYield = (n) => Number(n.kind === "Mine") + total(n, "Factory");
+	Number(n.kind === "Farm" || n.kind === "Keep") +
+	total(n, "Farm") +
+	(skilled(n, "harvest") ? Number(n.kind === "Farm") + total(n, "Farm") : 0);
+const mined = (n) =>
+	Number(n.kind === "Mine") +
+	Number(["Mine", "Keep"].includes(n.kind) && skilled(n, "prospecting"));
+export const oreYield = (n) => mined(n) + total(n, "Factory");
 export function islandYield(n) {
 	const ore = oreYield(n);
 	const troops = troopIncome(n);
@@ -45,16 +51,21 @@ export function islandYield(n) {
 		.filter(Boolean)
 		.join(" · ");
 }
+// Capitals ring the rim, one to a river, with room for at least a duel and two
+// empty thrones. Three players fill a ring of three, so nobody sits between
+// the other two.
+export const rivers = (players) => (players === 3 ? 3 : Math.max(4, players));
 export function islandCount(players) {
 	if (!Number.isInteger(players) || players < 2 || players > maxPlayers)
 		throw RangeError("Choose 2–" + maxPlayers + " players");
-	const chains = Math.max(4, players);
+	const chains = rivers(players);
 	return 3 * (chains + Math.ceil((7 * chains) / 4));
 }
 export function generateMap(seed, players = 4, attempt = 0) {
-	const chains = Math.max(4, players),
+	const chains = rivers(players),
 		extra = islandCount(players) / 3 - chains,
-		scale = Math.sqrt(chains / 4),
+		// A ring of three bends too tightly at its fair share of the sky.
+		scale = chains === 3 ? 0.96 : Math.sqrt(chains / 4),
 		// Extend along the horizontal axis of the atlas. Keep older seeds intact.
 		width = scale * (chains > 6 ? 1 + (chains - 6) * 0.065 : 1);
 	let state = seed * 1327 + attempt * 977;
@@ -520,8 +531,10 @@ export function seatMap(
 		done: false,
 	};
 	if (variant >= "v4") {
-		if (players === 2) g.ore[0]++;
-		if (preset === "alliance") {
+		// Banking rewards the first mover, so from v5 the second one gets the ore.
+		if (players === 2) g.ore[variant >= "v5" ? 1 : 0]++;
+		// With crafts, even one ore more would buy the first team a head start.
+		if (preset === "alliance" && variant < "v5") {
 			g.ore[0]++;
 			g.ore[1]++;
 		}
@@ -530,6 +543,7 @@ export function seatMap(
 	if (variant >= "v5") {
 		hideRuins(g);
 		g.banked = g.ore.map(() => 0);
+		g.crafts = g.ore.map(() => []);
 	}
 	return g;
 }
@@ -560,6 +574,7 @@ function hideRuins(g) {
 }
 // Bring a saved match up to the current rules in place, keeping its board.
 export function migrate(g) {
+	g.crafts ??= g.ore.map(() => []);
 	if (g.variant >= "v5") return g;
 	g.variant = "v5";
 	for (const n of g.nodes) {
@@ -579,12 +594,14 @@ export function owned(g, p = g.player) {
 export function oreIncome(lands) {
 	const base = lands.length ? 1 : 0;
 	let mines = 0,
-		rigs = 0;
+		rigs = 0,
+		extra = 0;
 	for (const n of lands) {
 		if (n.kind === "Mine") mines++;
+		extra += mined(n) - Number(n.kind === "Mine");
 		rigs += total(n, "Factory");
 	}
-	return { base, mines, rigs, income: base + mines + rigs };
+	return { base, mines, rigs, extra, income: base + mines + rigs + extra };
 }
 export function points(g, p) {
 	return owned(g, p).reduce((s, n) => s + value(n), 0);
@@ -742,11 +759,11 @@ export function winners(g) {
 	return scores.flatMap((s, i) => (s === Math.max(...scores) ? [i] : []));
 }
 // The first bank of a vertical link is always the higher island.
-export function travelKind(e, from) {
+export function travelKind(e, from, n) {
 	if (e.broken) return "blocked";
 	if (e.kind === "bridge") return "bridge";
 	if (from === e.a) return e.kind === "falls" ? "falls" : "blocked";
-	return e.updraft ? "updraft" : "blocked";
+	return e.updraft || skilled(n, "windriding") ? "updraft" : "blocked";
 }
 export function routes(g, id) {
 	const result = [];
@@ -754,7 +771,7 @@ export function routes(g, id) {
 		const e = g.edges[i];
 		if (e.a !== id && e.b !== id) continue;
 		const to = e.a === id ? e.b : e.a;
-		result.push({ to, kind: travelKind(e, id), edge: i });
+		result.push({ to, kind: travelKind(e, id, g.nodes[id]), edge: i });
 	}
 	return result;
 }
@@ -781,7 +798,8 @@ export const donationCosts = [4, 6];
 // Three actions, plus one for every kingdom's Clock captured into one hand.
 export const maxBaseOrders = 3 + maxPlayers;
 // Each gift and the order it buys, and a beacon or two.
-export const maxActions = maxBaseOrders + 2 * donationCosts.length + 2;
+// One craft a turn is free of actions.
+export const maxActions = maxBaseOrders + 2 * donationCosts.length + 3;
 // From v5 every kingdom gives three actions a turn. Each Grand Clock held adds one.
 export function baseOrders(g, lands) {
 	return (g.variant >= "v5" ? 3 : 2) + clocks(lands);
@@ -823,6 +841,7 @@ export function choices(g, id, includeDonation = true) {
 		...revivalOrders(g),
 		{ type: "end" },
 		{ type: "build" },
+		...(g.crafts ? [{ type: "learn" }] : []),
 		...(offer ? [offer] : []),
 		...spans,
 	];
@@ -853,6 +872,10 @@ export function protectedKeep(g, n) {
 		!allied(g, n.owner, g.player)
 	);
 }
+// Windriders drop in over the walls. One company on a river is enough.
+export const overWalls = (g, from, to) =>
+	skilled(g.nodes[from], "windriding") &&
+	routes(g, from).some((r) => r.to === to && ["falls", "updraft"].includes(r.kind));
 // Islands that share a target can attack it together, as one action. The order
 // names the others in `joined`, each with the troops it sends.
 function joinedForce(g, id, order) {
@@ -900,6 +923,11 @@ export function preview(g, id, order, count) {
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		return { cost, text: benefit };
 	}
+	if (order.type === "learn") {
+		const error = unready(g, order.craft);
+		if (error) return fail(error);
+		return { cost: price(g, order.craft), text: crafts[order.craft].benefit };
+	}
 	if (order.type === "revive")
 		return { cost: 0, text: "Revive " + kingdom(g, order.recipient) };
 	if (order.type === "cut" || order.type === "repair") {
@@ -917,7 +945,7 @@ export function preview(g, id, order, count) {
 		const cost = 2;
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
-		return { cost, text: "Add 3 troops here" };
+		return { cost, text: "Add " + recruits(a) + " troops here" };
 	}
 	const b = g.nodes[order.to],
 		max = a.units - 1;
@@ -931,13 +959,19 @@ export function preview(g, id, order, count) {
 	const help = joinedForce(g, id, order);
 	if (help === undefined || (help && friendly)) return fail("Invalid force");
 	const force = count + help;
-	const attack = Math.max(0, force - armorBonus(b));
+	const armor = [id, ...(order.joined ?? []).map((j) => j.from)].some((from) =>
+		overWalls(g, from, order.to),
+	)
+		? 0
+		: armorBonus(b);
+	const attack = Math.max(0, force - armor);
 	if (g.chance && !friendly) {
-		const defense = strength(b);
+		const defense = b.units + armor;
 		const chance = odds(force, defense);
 		return {
 			count,
 			force,
+			armor,
 			max,
 			cost: 0,
 			friendly,
@@ -951,6 +985,7 @@ export function preview(g, id, order, count) {
 	return {
 		count,
 		force,
+		armor,
 		max,
 		cost: 0,
 		wins,
@@ -980,6 +1015,7 @@ function advance(g) {
 	}
 	delete g.wildWeather;
 	g.donations = 0;
+	delete g.learned;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
 	const calendar = weatherEnabled(g) ? g.ore.map((_, i) => i) : alive;
 	const next = calendar.find((p) => p > g.player);
@@ -1042,6 +1078,12 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		g.orders++;
 		return { ...result, passed: false };
 	}
+	if (order.type === "learn") {
+		g.crafts[p].push(order.craft);
+		g.learned = true;
+		spread(g);
+		return { ...result, passed: false };
+	}
 	if (order.type === "revive") {
 		a.owner = order.recipient;
 		(g.revived ??= [])[order.recipient] = true;
@@ -1049,7 +1091,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	if (order.type === "cut") g.edges[order.edge].broken = true;
 	if (order.type === "repair") delete g.edges[order.edge].broken;
 	if (order.type === "build") (a.built ??= []).push({ ...order.plan });
-	if (order.type === "recruit") a.units += 3;
+	if (order.type === "recruit") a.units += recruits(a);
 	if (order.type === "move") {
 		if (result.chance !== undefined) {
 			result.wins = result.chance === 1 || roll(g) < result.chance;
@@ -1074,6 +1116,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			delete b.ruin;
 		}
 	}
+	spread(g);
 	g.orders--;
 	if (order.type === "end" || !g.orders || survivingSides(g) === 1) {
 		if (!hold) advance(g);
@@ -1087,7 +1130,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 					Object.assign(receipt, {
 						type: "battle",
 						defender,
-						defense: before + armorBonus(b),
+						defense: before + result.armor,
 						wins: result.wins,
 						chance: result.chance,
 					});
