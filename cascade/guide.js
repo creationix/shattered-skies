@@ -557,8 +557,8 @@ export function guide(page, input, atTitle, limit) {
 				"Learn one craft each turn. The first in a branch opens the second. Every four islands you hold add 1 ore to the price.",
 			],
 			[
-				"Counter your rivals",
-				"Dots on a card show who knows it. Windriders ignore armor when they attack along a waterfall or updraft, so walls alone won’t stop them.",
+				"Train your own",
+				"Windriders attack as two and fly over armor along rivers. Archers defend as two. Dots on a card show which rivals know it.",
 			],
 		],
 		[

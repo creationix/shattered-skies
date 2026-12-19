@@ -1,6 +1,7 @@
 import { cultures } from "./cultures.mjs";
 import { skilled } from "./crafts.mjs";
 import { has } from "./levels.mjs";
+import { stand } from "./corps.mjs";
 export const armoryDefense = 4;
 export const watchtowerDefense = 2;
 // The internal kind is stable across saves. The name is the player-facing label.
@@ -107,7 +108,7 @@ export const armorBonus = (n) =>
 	total(n, "Watchtower") * watchtowerDefense +
 	(has(n, "citadel") ? 5 : 0) +
 	guard(n);
-export const strength = (n) => n.units + armorBonus(n);
+export const strength = (n) => stand(n) + armorBonus(n);
 export const key = (x, z) => x + "," + z;
 export function cells({ x, z, kind, turn }) {
 	return footprints[kind].tiles.map(([a, b]) => {

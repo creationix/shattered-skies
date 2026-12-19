@@ -15,7 +15,7 @@ const preset = versus[players] ? players : null,
 	P = preset ? versus[preset].players : +players;
 const t = {
 	path, games: 0, wins: 0, seat: Array(P).fill(0), changes: 0, margin: 0, close: 0, outs: 0,
-	conquest: 0, learned: {}, learners: {}, openings: {}, holders: {}, heights: {}, when: {}, total: 0, sets: {},
+	conquest: 0, learned: {}, learners: {}, openings: {}, holders: {}, heights: {}, trained: {}, when: {}, total: 0, sets: {},
 };
 const add = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
 for (let seed = +first; seed < +first + +count; seed++) {
@@ -71,11 +71,16 @@ for (let seed = +first; seed < +first + +count; seed++) {
 			add(t.when, move.order.reward, round);
 		}
 		const { id, order } = move;
+		if (process.env.PLAIN && order.unit) delete order.unit;
 		const target = g.nodes[order.to];
 		if (round === 1 && opening[p].split(">").length < 3)
 			opening[p] += (opening[p] && ">") + (order.craft ?? order.plan?.kind ?? (target ? target.kind : order.type));
 		const r = issue(g, id, order, move.count);
 		if (r.error) throw Error(r.error + JSON.stringify([seed, id, order, move.count]));
+		if (order.type === "recruit") {
+			const unit = order.unit ?? "troops";
+			add(t.trained, unit);
+		}
 		if (order.craft) {
 			add(t.learned, order.craft);
 			add(t.when, order.craft, round);

@@ -1,3 +1,4 @@
+import { settle } from "./corps.mjs";
 export function weatherDelta(kind, n) {
 	switch (kind) {
 		case "quake":
@@ -18,6 +19,7 @@ export function applyWeather(g, pick, when, wild = false) {
 	// Random troop swings are half strength, rounded up. Route changes are permanent.
 	const delta = weatherDelta(pick.kind, n);
 	n.units += wild ? Math.sign(delta) * Math.ceil(Math.abs(delta) / 2) : delta;
+	settle(n);
 	if (pick.kind === "quake") g.edges[pick.edge].broken = true;
 	if (pick.kind === "updraft") g.edges[pick.edge].updraft = true;
 	(g.stormLocks ??= [])[pick.id] = when + g.players;

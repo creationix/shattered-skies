@@ -1,6 +1,16 @@
 import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures } from "./cultures.mjs";
-import { crafts, price, recruits, skilled, spread, unready } from "./crafts.mjs";
+import { crafts, price, skilled, spread, unready } from "./crafts.mjs";
+import {
+	combine,
+	draft,
+	squad,
+	stand,
+	station,
+	strike,
+	survive,
+	trains,
+} from "./corps.mjs";
 import { has, offers, rewards, rising } from "./levels.mjs";
 import {
 	plans,
@@ -536,11 +546,15 @@ export function seatMap(
 	if (variant >= "v4") {
 		// Banking rewards the first mover, so from v5 the second one gets the ore.
 		if (players === 2) g.ore[variant >= "v5" ? 1 : 0]++;
-		// With crafts, even one ore more would buy the first team a head start.
 		if (preset === "alliance" && variant < "v5") {
 			g.ore[0]++;
 			g.ore[1]++;
 		}
+		// One ore more buys a craft a turn sooner. Simulated games come out most
+		// even when the middle seats get it, or one seat of the second team.
+		if (variant >= "v5" && (players === 3 || players === 4))
+			for (const p of players === 3 ? [1] : preset === "alliance" ? [2] : [1, 2])
+				g.ore[p]++;
 	}
 	if (preset) pair(g, preset);
 	if (variant >= "v5") {
@@ -841,6 +855,7 @@ export function choices(g, id, includeDonation = true) {
 	return [
 		...moves,
 		{ type: "recruit" },
+		...trains(g.nodes[id]).map((unit) => ({ type: "recruit", unit })),
 		...revivalOrders(g),
 		{ type: "end" },
 		{ type: "build" },
@@ -884,16 +899,27 @@ export const overWalls = (g, from, to) =>
 function joinedForce(g, id, order) {
 	const joined = order.joined ?? [];
 	if (new Set([id, ...joined.map((j) => j.from)]).size <= joined.length) return;
-	let force = 0;
+	let force = { units: 0 };
 	for (const { from, count } of joined) {
 		const ready = choices(g, from, false).some(
 			(o) => o.type === "move" && o.to === order.to,
 		);
 		const most = g.nodes[from]?.units - 1;
 		if (!ready || !Number.isInteger(count) || count < 1 || count > most) return;
-		force += count;
+		force = combine(force, squad(g.nodes[from], count));
 	}
 	return force;
+}
+// Who is left once the dice have fallen. At least one troop of the side that
+// keeps the island lives to tell of it.
+export function aftermath(b, { wins, party, power, armor, defense }) {
+	return wins
+		? survive(party, Math.min(defense, power - 1), "windriders")
+		: survive(
+				b,
+				Math.max(0, Math.min(stand(b) - 1, power - armor)),
+				"archers",
+			);
 }
 export function preview(g, id, order, count) {
 	const fail = (error) => ({ error });
@@ -905,6 +931,7 @@ export function preview(g, id, order, count) {
 				o.type === order.type &&
 				o.to === order.to &&
 				o.edge === order.edge &&
+				o.unit === order.unit &&
 				o.recipient === order.recipient,
 		)
 	)
@@ -952,10 +979,10 @@ export function preview(g, id, order, count) {
 	}
 	if (order.type === "end") return { text: "Pass to the next player", cost: 0 };
 	if (order.type === "recruit") {
-		const cost = 2;
+		const { cost, count, benefit } = draft(a, order.unit);
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
-		return { cost, text: "Add " + recruits(a) + " troops here" };
+		return { cost, text: benefit ?? "Add " + count + " troops here" };
 	}
 	const b = g.nodes[order.to],
 		max = a.units - 1;
@@ -967,20 +994,25 @@ export function preview(g, id, order, count) {
 	const friendly = !!order.aid || allied(g, b.owner, g.player);
 	const find = b.ruin && !friendly ? " · " + ruins[b.ruin].reward : "";
 	const help = joinedForce(g, id, order);
-	if (help === undefined || (help && friendly)) return fail("Invalid force");
-	const force = count + help;
+	if (!help || (help.units && friendly)) return fail("Invalid force");
+	// How many march, and how hard they hit.
+	const party = combine(squad(a, count), help),
+		force = party.units,
+		power = strike(party);
 	const armor = [id, ...(order.joined ?? []).map((j) => j.from)].some((from) =>
 		overWalls(g, from, order.to),
 	)
 		? 0
 		: armorBonus(b);
-	const attack = Math.max(0, force - armor);
+	const attack = Math.max(0, power - armor);
 	if (g.chance && !friendly) {
-		const defense = b.units + armor;
-		const chance = odds(force, defense);
+		const defense = stand(b) + armor;
+		const chance = odds(power, defense);
 		return {
 			count,
 			force,
+			power,
+			party,
 			armor,
 			max,
 			cost: 0,
@@ -990,11 +1022,19 @@ export function preview(g, id, order, count) {
 			text: percent(chance) + " to capture" + find,
 		};
 	}
-	const wins = !friendly && attack > b.units;
-	const after = friendly ? b.units + count : Math.abs(attack - b.units);
+	const wins = !friendly && attack > stand(b);
+	const left = friendly
+		? combine(b, party)
+		: wins
+			? survive(party, armor + stand(b), "windriders")
+			: survive(b, attack, "archers");
+	const after = left.units;
 	return {
 		count,
 		force,
+		power,
+		party,
+		left,
 		armor,
 		max,
 		cost: 0,
@@ -1081,6 +1121,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	// Capture pre-order numbers only when a local player may need a receipt.
 	const hold = pauseAfterOrder && !cpu(g) && order.type !== "end";
 	const before = hold ? (b ?? a).units : 0,
+		defended = hold && b ? stand(b) : 0,
 		defender = b?.owner;
 	g.ore[p] -= result.cost;
 	if (order.type === "donate") {
@@ -1106,18 +1147,26 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		if (order.reward) (a.rewards ??= []).push(order.reward);
 		if (order.reward === "militia") a.units += 4;
 	}
-	if (order.type === "recruit") a.units += recruits(a);
+	if (order.type === "recruit") {
+		const { count } = draft(a, order.unit);
+		a.units += count;
+		if (order.unit) a[order.unit] = (a[order.unit] ?? 0) + count;
+	}
 	if (order.type === "move") {
 		if (result.chance !== undefined) {
 			result.wins = result.chance === 1 || roll(g) < result.chance;
 			// A surprise winner still has to hold the island. Armor never creates troops.
-			result.after = result.wins
-				? Math.max(1, result.force - result.defense)
-				: Math.min(b.units, Math.max(1, result.defense - result.force));
+			result.left = aftermath(b, result);
+			result.after = result.left.units;
 		}
-		a.units -= result.count;
-		for (const j of order.joined ?? []) g.nodes[j.from].units -= j.count;
-		b.units = result.after;
+		for (const { from, count } of [
+			{ from: id, count: result.count },
+			...(order.joined ?? []),
+		]) {
+			const n = g.nodes[from];
+			station(n, combine(n, squad(n, count), -1));
+		}
+		station(b, result.left);
 		if (result.wins) {
 			if (g.banked && g.round >= roundLimit(g))
 				lastRound(g).taken.push([p, b.owner, b.id]);
@@ -1138,14 +1187,15 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		else {
 			const receipt = { type: order.type, from: id, before };
 			if (b) receipt.to = b.id;
+			if (order.unit) receipt.unit = order.unit;
 			if (order.type === "move") {
-				receipt.sent = result.force;
+				receipt.sent = result.friendly ? result.force : result.power;
 				if (result.ruin) receipt.ruin = result.ruin;
 				if (!result.friendly)
 					Object.assign(receipt, {
 						type: "battle",
 						defender,
-						defense: before + result.armor,
+						defense: defended + result.armor,
 						wins: result.wins,
 						chance: result.chance,
 					});

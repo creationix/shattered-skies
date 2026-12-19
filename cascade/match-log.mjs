@@ -45,7 +45,7 @@ export function record(log, before, action) {
 }
 
 export function orderEvent(from, order, result, defender) {
-	const { type, to, edge, recipient, aid, plan, joined, craft, reward } = order;
+	const { type, to, edge, recipient, aid, plan, joined, craft, reward, unit } = order;
 	const { cost, count, friendly, wins, after, defense, chance } = result;
 	return {
 		type,
@@ -57,6 +57,7 @@ export function orderEvent(from, order, result, defender) {
 		plan: plan && { ...plan },
 		craft,
 		reward,
+		unit,
 		joined: joined?.length ? joined.map((j) => ({ ...j })) : undefined,
 		cost,
 		count,

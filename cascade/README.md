@@ -131,10 +131,10 @@ A kingdom learns crafts with ore. Learning takes no action, and you can learn on
 | Branch | Craft | Ore | Benefit |
 | --- | --- | ---: | --- |
 | Rim | Prospecting | 4 | 1 more ore from each Mine and Capital |
-| Rim | Windriding | 3 | March up waterfalls and dry passes, and ignore armor when attacking along them |
+| Rim | Windriding | 3 | March up waterfalls and dry passes, ignore armor when attacking along them, and train Windriders |
 | Valley | Harvest | 3 | 1 more troop from each Farm |
-| Valley | Muster | 4 | Recruit 5 troops instead of 3 |
-| Hold | Ramparts | 3 | 1 more guard on every island you hold |
+| Valley | Muster | 3 | Recruit 5 troops instead of 3 |
+| Hold | Ramparts | 3 | 1 more guard on every island you hold, and train Archers |
 | Hold | Coronation | 5 | 2 more points from each Capital |
 
 On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the actions. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
@@ -153,6 +153,15 @@ Islands grow as you build on them. The second building brings level 2 and the fo
 | 3 | Citadel | 5 more defense |
 
 Rewards stay with the island, so a capture takes them too. The banner shows II or III. To measure a pair, run `node balance/crafts.mjs 4 30001 200 militia+gardens`. Use `flat` for a seat that ignores levels when it picks what to build.
+
+### Windriders and Archers
+
+| Unit | Craft | Ore | What they do |
+| --- | --- | ---: | --- |
+| 3 Windriders | Windriding | 4 | Each counts as two when attacking |
+| 3 Archers | Ramparts | 3 | Each counts as two when defending |
+
+They are part of an island's garrison and you never have to sort them. Windriders are the first to march, Archers are the last to leave and ordinary troops fall before either. In the actions, find **Recruit** and press left or right to change the kind. On touch each kind has its own button. Badges on the banner count them.
 
 ## Original map editor
 

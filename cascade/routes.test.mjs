@@ -275,7 +275,8 @@ console.log(
 	assert.equal(restored.orders, 3);
 	assert.equal(donation(restored).cost, 4);
 	const team = newMatch(725, 4, "alliance");
-	assert.equal(donation(team).recipient, 2);
+	// Seat 2 starts with an extra ore, so the gift goes to its partner.
+	assert.equal(donation(team).recipient, 3);
 	const late = newMatch(725, 2);
 	late.orders = 1;
 	late.ore[0] = 4;

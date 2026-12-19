@@ -30,7 +30,8 @@ import {
 	rosterKey,
 } from "./lobby.mjs";
 import { kingdom } from "./cultures.mjs";
-import { neutral, maxPlayers, islandCount, roundLimit } from "./routes.mjs";
+import {
+	aftermath, neutral, maxPlayers, islandCount, roundLimit } from "./routes.mjs";
 let draftLobby,
 	draftRoster,
 	pausedHandoff = null;
@@ -74,6 +75,7 @@ import {
 } from "./effects.js";
 import { chapters, guide } from "./guide.js";
 import { crafts, recruits, unready } from "./crafts.mjs";
+import { corps, draft, enough, squad, stand, strike, trains } from "./corps.mjs";
 import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
 import { growth, numeral, rewardPanel } from "./level-menu.js";
 import { level, offers, rewards, rising } from "./levels.mjs";
@@ -260,6 +262,8 @@ const icons = {
 	pts: icon("M5 .4l1.45 3 3.25.4-2.4 2.25.62 3.25L5 7.7 2.08 9.3l.62-3.25L.3 3.8l3.25-.4z"),
 	troops: icon("M5 .5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM1.2 9.6c0-2.7 1.7-4.3 3.8-4.3s3.8 1.6 3.8 4.3z"),
 	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
+	windriders: icon("M5 1.2L10 7.4 6.7 6.2 5 8.8 3.3 6.2 0 7.4z"),
+	archers: icon("M2.8.3C9 1.7 9 8.3 2.8 9.7L2.5 8.6C6.7 7.3 6.7 2.7 2.5 1.4zM2.3.9h.7v8.2h-.7zM0 4.6h7.4V3.3L10 5 7.4 6.7V5.4H0z"),
 	wall: icon("M.6 1h2v1.4h1.5V1h1.8v1.4h1.5V1h2v4.2C9.4 7.6 7.4 9 5 9.8 2.6 9 .6 7.6.6 5.2z"),
 };
 function gains(n) {
@@ -284,6 +288,12 @@ function shield(b) {
 			.join(" · ") || "No armor"
 	);
 }
+// How many of the garrison fight as two, and when.
+const badges = (n) =>
+	Object.keys(corps)
+		.filter((unit) => n[unit])
+		.map((unit) => ' <span class="corps">' + icons[unit] + n[unit] + "</span>")
+		.join("");
 function token(n, cls, text) {
 	// Mark land the player could strike from more than one island.
 	const sides =
@@ -300,6 +310,7 @@ function token(n, cls, text) {
 		'"><strong>' +
 		n.units +
 		"</strong>" +
+		badges(n) +
 		(n.ruin ? '<i class="ruin">✦</i>' : "") +
 		(level(n) > 1 ? '<i class="level">' + numeral(n) + "</i>" : "") +
 		text +
@@ -348,8 +359,8 @@ function incomeCell(lands) {
 const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const settlement = (n) =>
 	landmarkName(n) + (level(n) > 1 ? " · Level " + level(n) : "");
-const garrison = (n) => n.name + " · " + troops(n.units);
-const label = (n) => n.name + " · " + n.units;
+const garrison = (n) => n.name + " · " + troops(n.units) + badges(n);
+const label = (n) => n.name + " · " + n.units + badges(n);
 const kind = (n) => bands[n.tier] + " · " + settlement(n);
 let menuPage = "main";
 // Revision can finish downloading while a player is choosing an order.
@@ -759,7 +770,7 @@ function approach() {
 	const sides = approaches(g, inspected);
 	const from =
 		sides.find((n) => n.id === launch) ??
-		sides.sort((a, b) => b.units - a.units)[0];
+		sides.sort((a, b) => strike(b) - strike(a))[0];
 	return (
 		from && {
 			from,
@@ -872,7 +883,7 @@ const act = (title, detail, run, cls = "") =>
 	detail +
 	"</small></button>";
 const same = (o, x) =>
-	["type", "to", "edge", "recipient"].every((k) => o[k] === x[k]);
+	["type", "to", "edge", "recipient", "unit"].every((k) => o[k] === x[k]);
 function begin(from, order) {
 	id = from;
 	index = actions().findIndex((o) => same(o, order));
@@ -889,7 +900,7 @@ function marches(from, to) {
 const verbFor = (b) => (allied(g, b.owner, g.player) ? "Reinforce" : "Attack");
 // Marches live on the map. The button hangs under the label of the island at
 // the far end: a target, or the island that can march on the selected one.
-const facing = (a, b) => b.units + (overWalls(g, a.id, b.id) ? 0 : armorBonus(b));
+const facing = (a, b) => stand(b) + (overWalls(g, a.id, b.id) ? 0 : armorBonus(b));
 const march = (at, from, order, title, detail) => {
 	const p = preview(g, from, order);
 	return {
@@ -917,7 +928,7 @@ function islandMarches(n) {
 				)
 			: // An attack belongs to its target. The strongest neighbor leads it.
 				approaches(g, n)
-					.sort((a, b) => b.units - a.units)
+					.sort((a, b) => strike(b) - strike(a))
 					.slice(0, 1)
 					.map((a) => march(n.id, a.id, marches(a, n)[0], "Attack", facing(a, n) + " defense"));
 }
@@ -930,6 +941,9 @@ function crossingMarches(e) {
 				.map((o) => march(o.to, i, o, verbFor(g.nodes[o.to]))),
 		);
 }
+// "Recruit 3", or "3 Archers".
+const recruiting = (n, unit) =>
+	unit ? draft(n, unit).count + " " + corps[unit].name : "Recruit " + recruits(n);
 // The actions that stay put run down the side.
 function islandActs(n) {
 	if (n.owner !== g.player) return "";
@@ -939,7 +953,11 @@ function islandActs(n) {
 			if (o.type === "build")
 				return act("Build", "From 1 ore", g.ore[g.player] ? () => begin(n.id, o) : null);
 			if (o.type === "recruit")
-				return act("Recruit " + recruits(n), error || "2 ore", error ? null : () => begin(n.id, o));
+				return act(
+					recruiting(n, o.unit),
+					error || draft(n, o.unit).cost + " ore" + (o.unit ? " · " + corps[o.unit].benefit : ""),
+					error ? null : () => begin(n.id, o),
+				);
 			return o.type === "revive"
 				? offer(n.id, o, "Give to " + kingdom(g, o.recipient))
 				: "";
@@ -1150,14 +1168,13 @@ function skirmish({ from, order, count, result }, others = []) {
 		edge: g.edges[edge],
 		units: g.nodes[id].units,
 		count,
+		bonus: friendly ? 0 : squad(g.nodes[id], count).windriders,
+		windriders: g.nodes[id].windriders,
+		archers: g.nodes[id].archers,
 		color: ink(g.player),
 	});
 	const wins = likely(result);
-	let after = result.after;
-	if (after === undefined)
-		after = wins
-			? Math.max(1, force - result.defense)
-			: Math.min(b.units, Math.max(1, result.defense - force));
+	const after = result.after ?? aftermath(b, { ...result, wins }).units;
 	return {
 		target: b,
 		friendly,
@@ -1171,6 +1188,8 @@ function skirmish({ from, order, count, result }, others = []) {
 		guard: {
 			units: b.units,
 			armor: friendly ? 0 : result.armor,
+			windriders: b.windriders,
+			archers: b.archers,
 			color: b.owner === neutral ? "#cfd6c4" : ink(b.owner),
 		},
 		outcome: friendly
@@ -1222,8 +1241,11 @@ function drawForce() {
 	$("order").innerHTML =
 		cell(
 			(aid ? "Aid " : verbFor(b) + " ") + b.name,
-			force + " troop" + (force === 1 ? "" : "s") +
-				(p.result.friendly ? "" : " against " + (b.units + p.result.armor)),
+			p.result.friendly
+				? troops(force)
+				: troops(force) +
+					(p.result.power > force ? " as " + p.result.power : "") +
+					" against " + (stand(b) + p.result.armor),
 		) +
 		cell(garrison(b), p.result.text);
 	for (const el of $("spots").querySelectorAll("[data-squad]")) {
@@ -1651,7 +1673,10 @@ function cpuCaption(a, b) {
 			" ore" +
 			(o.reward ? " · " + rewards[o.reward].name : "")
 		);
-	if (o.type === "recruit") return "Recruit " + recruits(source()) + " troops · 2 ore";
+	if (o.type === "recruit") {
+		const { count, name, cost } = draft(source(), o.unit);
+		return "Recruit " + count + " " + (o.unit ? name : "troops") + " · " + cost + " ore";
+	}
 	if (o.type === "learn") return "Learn " + crafts[o.craft].name;
 	return "End turn";
 }
@@ -1932,7 +1957,11 @@ function resultSummary(r, a, b) {
 			);
 		}
 		case "recruit":
-			return cell("Recruited " + recruits(a) + " troops", a.name) + cell("Garrison", change(a));
+			return (
+				cell("Recruited " + (r.unit ? corps[r.unit].name : "troops"), a.name) +
+				cell("Garrison", change(a)) +
+				(r.unit ? cell(corps[r.unit].name, corps[r.unit].benefit) : "")
+			);
 		case "move":
 			return (
 				cell(a.name + " · " + a.units + " left", troops(r.sent) + " sent") +
@@ -2365,7 +2394,7 @@ function drawUI(snap = false) {
 	const board = !demo && !wide && mode === "select";
 	$("orders").hidden = !board;
 	if (board) $("orders").innerHTML = orderPicker(actions(), index, {
-			recruit: "Recruit " + recruits(a),
+			recruit: recruiting(a, o.unit),
 		});
 	const neighbors =
 		board || (passing && !weatherPass)
@@ -2422,7 +2451,7 @@ function drawUI(snap = false) {
 			: o.type === "build"
 			? "Construct"
 			: o.type === "recruit"
-				? "Recruit · 2 ore"
+				? (o.unit ? corps[o.unit].name : "Recruit") + " · " + draft(a, o.unit).cost + " ore"
 				: o.type === "end"
 					? "End turn"
 					: o.kind === "updraft"
@@ -2581,15 +2610,17 @@ function drawUI(snap = false) {
 								? b.units + " stationed"
 								: res.chance !== undefined
 									? res.text
-									: defense + 1 + " to capture",
+									: enough(a, defense + 1) + " to capture",
 					);
 				verb = "Choose troops";
 			} else if (o.type === "recruit") {
+				const { count, name, cost, benefit } = draft(a, o.unit);
 				bar =
 					cell(
-						"Recruit at " + a.name,
-						a.units + " → " + (a.units + recruits(a)) + " troops",
-					) + cell("2 ore · 1 action", blocked || "Ready this turn");
+						name + " at " + a.name,
+						a.units + " → " + (a.units + count) + " troops",
+					) +
+					cell(cost + " ore · 1 action", blocked || benefit || "Ready this turn");
 			} else if (o.type === "end") {
 				bar =
 					cell("End turn", banking) +
@@ -2611,6 +2642,9 @@ function drawUI(snap = false) {
 				["", "LT / RT  Zoom"],
 				...(owned(g).length > 1 ? [["rb", "LB / RB  Island"]] : []),
 				...(b ? [["right", "◀ ▶  Route"]] : []),
+				...(o.type === "recruit" && trains(a).length
+					? [["right", "◀ ▶  Kind"]]
+					: []),
 				...(other ? [["swap", "⇄  From " + label(other)]] : []),
 				...(blocked ? [] : [["tour", "A  " + verb]]),
 				["map", "Y  Map"],
@@ -2621,7 +2655,7 @@ function drawUI(snap = false) {
 				o.type === "move"
 					? "Send " + (plan().result.force ?? count)
 					: o.type === "recruit"
-						? "Spend 2 ore"
+						? "Spend " + draft(a, o.unit).cost + " ore"
 						: "End turn";
 			if (o.type === "end")
 				bar =
@@ -2645,7 +2679,12 @@ function drawUI(snap = false) {
 						["left", "◀"],
 						["right", "Route ▶"],
 					]
-				: []),
+				: o.type === "recruit" && trains(a).length
+					? [
+							["left", "◀"],
+							["right", "Kind ▶"],
+						]
+					: []),
 			...(input === keyboard && owned(g).length > 1
 				? [["rb", "Tab  Next island"]]
 				: []),
@@ -2899,7 +2938,7 @@ function commit(build = null) {
 			: o.type === "move"
 				? (r.friendly ? "Reinforced " : "Repelled at ") + b.name
 				: o.type === "recruit"
-					? "Recruited at " + a.name
+					? "Recruited " + (o.unit ? corps[o.unit].name + " " : "") + "at " + a.name
 					: "Passed");
 	if (r.ruin)
 		report += " · " + ruins[r.ruin].name + " " + ruins[r.ruin].reward;

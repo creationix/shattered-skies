@@ -1,3 +1,4 @@
+import { settle } from "./corps.mjs";
 import { weatherOptions, applyWeather } from "./weather-rules.mjs";
 export { weatherDelta } from "./weather-rules.mjs";
 import {
@@ -117,6 +118,7 @@ function apply(g, pick, locks, when) {
 	const n = g.nodes[pick.id];
 	if (pick.kind === "quake" || pick.kind === "squall")
 		n.units = Math.max(1, n.units - 2);
+	settle(n);
 
 	if (pick.kind === "updraft") g.edges[pick.edge].updraft = true;
 	if (pick.kind === "rain") n.units += 3;

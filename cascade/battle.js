@@ -48,7 +48,9 @@ function model() {
 		kit = new Batch(),
 		eyes = new Batch(),
 		crosses = new Batch(),
-		spear = new Batch();
+		spear = new Batch(),
+		wings = new Batch(),
+		bow = new Batch();
 	const white = 0xffffff,
 		tilt = (a) => new T.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
 	cloth.cylinder(V(0, 0.32, 0), 0.13, 0.25, 0.4, white, 8);
@@ -74,7 +76,23 @@ function model() {
 	}
 	spear.cylinder(V(0, 0.22, 0), 0.022, 0.026, 1.05, 0x7a5230, 5);
 	spear.cylinder(V(0, 0.82, 0), 0.004, 0.06, 0.2, 0xe9f0f4, 4);
-	return { cloth, kit, eyes, crosses, spear };
+	// Windriders wear a glider on their backs, Archers a hood and a longbow.
+	for (const side of [1, -1]) {
+		const [root, tip, tail] = [
+			V(side * 0.06, 0.72, -0.3),
+			V(side * 0.78, 1.02, -0.5),
+			V(side * 0.2, 0.2, -0.46),
+		];
+		wings.tri(root, tip, tail, 0xfff4d8);
+		wings.beam(root, tip, 0.05, 0x8a5a34);
+	}
+	bow.stone(V(0, 0.98, -0.1), 0.31, 0.24, 0.31, 0x3f7a4c);
+	const arc = [-2, -1, 0, 1, 2].map((i) =>
+		V(0.36, 0.45 + i * 0.22, 0.38 - 0.05 * i * i),
+	);
+	for (let i = 0; i < 4; i++) bow.beam(arc[i], arc[i + 1], 0.06, 0x8a5a34);
+	bow.beam(arc[0], arc[4], 0.02, 0xfff4d8);
+	return { cloth, kit, eyes, crosses, spear, wings, bow };
 }
 function swords(b) {
 	for (const a of [0.72, -0.72]) {
@@ -219,8 +237,8 @@ export function battlefield(parent, tv, land) {
 				pen.lineJoin = "round";
 				pen.strokeStyle = "#14222f";
 				pen.fillStyle = "#ffffff";
-				pen.strokeText(text, 72, 51);
-				pen.fillText(text, 72, 51);
+				pen.strokeText(text, 72, 51, 126);
+				pen.fillText(text, 72, 51, 126);
 				map.needsUpdate = true;
 			},
 		};
@@ -297,7 +315,7 @@ export function battlefield(parent, tv, land) {
 	let drawn = 0;
 	function soldier(at, yaw, o) {
 		if (drawn >= limit) return;
-		const { tint, dark = 0, fall = 0, gone = 0, level = 0, size = 1 } = o;
+		const { tint, kind, dark = 0, fall = 0, gone = 0, level = 0, size = 1 } = o;
 		pose.position.copy(at);
 		pose.position.y += (o.hop ?? 0) + 0.12 * fall - gone * 0.5;
 		pose.rotation.set(0, yaw, 0);
@@ -307,7 +325,7 @@ export function battlefield(parent, tv, land) {
 		pose.updateMatrix();
 		const i = drawn++;
 		const lit = 1 - 0.72 * dark;
-		for (const name of ["cloth", "kit", "eyes", "crosses", "spear"]) {
+		for (const name of ["cloth", "kit", "eyes", "crosses", "spear", "wings", "bow"]) {
 			const m = crew[name];
 			let { matrix } = pose;
 			if (name === "spear") {
@@ -317,6 +335,8 @@ export function battlefield(parent, tv, land) {
 				matrix = spear.multiplyMatrices(pose.matrix, hand.matrix);
 			}
 			if (name === (dark > 0.5 ? "eyes" : "crosses")) matrix = nothing;
+			if (name === "wings" && kind !== "windriders") matrix = nothing;
+			if (name === (kind === "archers" ? "spear" : "bow")) matrix = nothing;
 			m.setMatrixAt(i, matrix);
 			color.set(0xffffff);
 			if (name === "cloth") color.set(tint);
@@ -365,6 +385,12 @@ export function battlefield(parent, tv, land) {
 				all = road.camp.length,
 				sent = min(all, ceil(side.count / per)),
 				[, dead] = figures(side.count, lost[k], per);
+			// Windriders lead and Archers stay behind, and both are the last to fall.
+			const wing = min(all, ceil((side.windriders ?? 0) / per)),
+				hood = all - min(all - wing, ceil((side.archers ?? 0) / per));
+			const kind = (i) => (i < wing ? "windriders" : i >= hood ? "archers" : "");
+			const riding = min(wing, sent),
+				dies = (i) => (i < riding ? sent - riding + i : i - riding) < dead;
 			// Even a full column halts short of the far bank until the order.
 			const start = 0.06 * road.length,
 				halt = 0.74 * road.length;
@@ -396,10 +422,11 @@ export function battlefield(parent, tv, land) {
 				const c = {
 					at,
 					// The doomed look at you while you can still change your mind.
-					yaw: fight || !goes || i >= dead ? m.yaw : yaw,
+					yaw: fight || !goes || !dies(i) ? m.yaw : yaw,
 					tint: side.color,
+					kind: kind(i),
 					hop: moved > 0.002 ? abs(sin(t * 0.016 + i)) * 0.13 : 0,
-					dies: goes && i < dead,
+					dies: goes && dies(i),
 				};
 				(goes ? fighters : []).push(c);
 				if (!goes) soldier(at, c.yaw, c);
@@ -408,7 +435,7 @@ export function battlefield(parent, tv, land) {
 			const f = (flags[k] ??= flag()),
 				spot = road.at(head);
 			f.group.visible = f.grip.visible = !fight;
-			f.write(String(side.count), side.color);
+			f.write(side.count + (side.bonus ? "+" + side.bonus : ""), side.color);
 			const big = clamp(34 / (0.68 * tile), 0.9, 2.2);
 			float(f.group, spot, big);
 			f.group.quaternion.copy(face);
@@ -438,7 +465,9 @@ export function battlefield(parent, tv, land) {
 		const heart = land.heart(target);
 		guardFlag.group.visible = !fight;
 		guardFlag.grip.visible = false;
-		guardFlag.write(String(guard.units) + (guard.armor ? "+" + guard.armor : ""), guard.color);
+		// Archers stand for two, so the flag adds them to the armor.
+		const cover = guard.armor + (friendly ? 0 : (guard.archers ?? 0));
+		guardFlag.write(String(guard.units) + (cover ? "+" + cover : ""), guard.color);
 		guardFlag.fly(0);
 		const tall = clamp(30 / (0.68 * tile), 0.9, 2);
 		float(guardFlag.group, heart.clone().add(V(0, 0.9, 0)), tall);
@@ -479,6 +508,14 @@ export function battlefield(parent, tv, land) {
 			c.yaw = fight && !friendly ? heading(c.at, middle) : yaw;
 			c.tint = guard.color;
 			c.dies = i < felled;
+			const rank = foes.length - 1 - i,
+				hoods = ceil((guard.archers ?? 0) / per);
+			c.kind =
+				rank < hoods
+					? "archers"
+					: rank < hoods + ceil((guard.windriders ?? 0) / per)
+						? "windriders"
+						: "";
 		});
 		const done = fight
 			? clamp((now - fight.march - 500 - fight.clashing) / 450, 0, 1)

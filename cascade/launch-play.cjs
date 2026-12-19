@@ -35,7 +35,17 @@ const { pathToFileURL } = require("node:url");
 					await page.locator("#flightHints").innerText(),
 					/Main menu/,
 				);
-				if (touch) await page.locator('#flightHints [data-key="back"]').tap();
+				// The controls fade after a moment. A tap on the sky brings them back.
+				if (touch) {
+					const leave = page.locator('#flightHints [data-key="back"]');
+					const flying = () => page.locator("body.flying").count();
+					for (let i = 0; i < 20 && (await flying()); i++) {
+						if (!(await page.locator("#flight.hints").count()))
+							await page.touchscreen.tap(560, 300);
+						await leave.tap({ timeout: 4000 }).catch(() => {});
+						await page.waitForTimeout(300);
+					}
+				}
 				else await keys("right", "tour", "back");
 				await open();
 				assert.equal(

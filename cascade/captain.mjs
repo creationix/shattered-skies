@@ -2,6 +2,7 @@ import { instantiate } from "./encantis/module.js";
 import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
 import { crafts, price, recruits, unready } from "./crafts.mjs";
+import { draft, enough, holding, power, stand, strike } from "./corps.mjs";
 import { has, rising, steps } from "./levels.mjs";
 import {
 	owned,
@@ -270,7 +271,9 @@ function study(g, style, { remaining, holdings, exits, friend, defense, threaten
 	);
 	const worth = {
 		prospecting: mines * remaining,
+		// Both also train troops that fight as two.
 		windriding:
+			Math.min(remaining, 5) * troop * 1.2 +
 			(climbs.reduce(
 				(sum, e) =>
 					sum + (g.nodes[e.b].units > g.nodes[e.a].units ? value(g.nodes[e.a]) : 0.5) * 2,
@@ -284,7 +287,8 @@ function study(g, style, { remaining, holdings, exits, friend, defense, threaten
 			Math.min(1, remaining / 3),
 		harvest: count("Farm", "Farm") * remaining * troop,
 		muster: Math.min(remaining, 6) * 2 * troop * 0.8,
-		ramparts: threatened * 2 * troop * Math.min(1, remaining / 3),
+		ramparts:
+			(threatened * 2 * troop + (threatened ? 2 : 0)) * Math.min(1, remaining / 3),
 		coronation:
 			holdings.filter((n) => n.kind === "Keep").length * 2 * (remaining + 1) * point,
 	};
@@ -431,10 +435,12 @@ function strategy(
 		// Ruins pay once, so they matter most while there is time to use them.
 		const find = n.ruin && remaining > 1 ? 4 : 0;
 		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock + find;
+		// The planner knows one number for both roles, so armor makes up the
+		// difference between how a garrison strikes and how it stands.
 		const tell = (units, armor = armorBonus(n)) => tactics.island(
 			n.id,
 			units,
-			armor,
+			armor + stand(n) - strike(n),
 			value(n),
 			+enemy,
 			+(!friend(n) && !protectedKeep(g, n) && !waitForOpening(n)),
@@ -443,7 +449,7 @@ function strategy(
 			pressure,
 			+!!rush,
 		);
-		tell(n.units);
+		tell(strike(n));
 		islands.set(n.id, tell);
 	}
 	for (const a of g.nodes)
@@ -458,7 +464,7 @@ function strategy(
 					x.owner,
 					(forces.get(x.owner) ??
 						recruits(x) * Math.min(2, Math.floor(g.ore[x.owner] / 2))) +
-						x.units - 1 + troopIncome(x) +
+						strike(x) - 1 + troopIncome(x) +
 						// Walls are no help against windriders.
 						(overWalls(g, x.id, a.id) ? armorBonus(a) : 0),
 				);
@@ -471,6 +477,9 @@ function strategy(
 		!remaining && g.banked ? 0 : Math.max(tactics.danger(a.id), reachable(a));
 	for (const a of holdings)
 		reserves.set(a.id, Math.max(1, exposure(a) - armorBonus(a)));
+	// How many can leave an island and still let it stand.
+	const spares = (n) => n.units - Math.min(n.units, Math.max(1, holding(n, reserves.get(n.id))));
+	const holds = (n, count) => n.units - count >= holding(n, reserves.get(n.id));
 	const craft = study(g, style, {
 		remaining,
 		holdings,
@@ -532,8 +541,8 @@ function strategy(
 				if (
 					rival(b) &&
 					!protectedKeep(g, a) &&
-					b.units - 1 > defense(a) &&
-					b.units - 1 === exposed &&
+					strike(b) - 1 > defense(a) &&
+					strike(b) - 1 === exposed &&
 					(remaining || b.owner > player)
 				)
 					consider(
@@ -560,7 +569,7 @@ function strategy(
 							.map((x) => x.units - 1),
 					);
 					const help = incoming - defense(b);
-					if (help > 0 && help <= a.units - reserve && value(b) >= 2)
+					if (help > 0 && help <= spares(a) && value(b) >= 2)
 						consider(
 							{ ...o, aid: true },
 							11 + value(b) * 3,
@@ -572,29 +581,30 @@ function strategy(
 				// if this island held the whole force, then share out the march.
 				const helpers = holdings
 					.filter((n) => n !== a && exits[n.id].includes(b))
-					.map((n) => ({ from: n.id, count: n.units - reserves.get(n.id) }))
+					.map((n) => ({ from: n.id, count: spares(n) }))
 					.filter((h) => h.count > 0);
-				const pool = helpers.reduce((sum, h) => sum + h.count, 0);
+				const pool = helpers.reduce((sum, h) => sum + power(g.nodes[h.from], h.count), 0);
 				const open = [a.id, ...helpers.map((h) => h.from)].some((from) =>
 					overWalls(g, from, b.id),
 				);
-				const walls = open ? b.units : defense(b);
-				if (open) islands.get(b.id)(b.units, 0);
+				const walls = open ? stand(b) : defense(b);
+				if (open) islands.get(b.id)(strike(b), 0);
 				if (pool) {
-					islands.get(a.id)(a.units + pool);
+					islands.get(a.id)(strike(a) + pool);
 					let score = tactics.attack(a.id, b.id);
 					const force = tactics.troops();
-					islands.get(a.id)(a.units);
+					islands.get(a.id)(strike(a));
 					let rest = force - 1;
 					const joined = helpers
 						.map((h) => {
-							const count = Math.min(h.count, rest);
-							rest -= count;
+							const n = g.nodes[h.from],
+								count = Math.min(h.count, enough(n, Math.max(0, rest)));
+							rest -= power(n, count);
 							return { from: h.from, count };
 						})
 						.filter((h) => h.count > 0);
-					const count = force - joined.reduce((sum, j) => sum + j.count, 0);
-					if (a.units - count < reserve && exposed > armorBonus(a))
+					const count = Math.min(a.units - 1, enough(a, Math.max(1, rest + 1)));
+					if (!holds(a, count) && exposed > armorBonus(a))
 						score -= 6 * worth(a);
 					if (!remaining && force)
 						score += tactics.finish(
@@ -608,19 +618,20 @@ function strategy(
 						consider({ ...o, joined }, score, count, "Join forces");
 				}
 				const alone = overWalls(g, a.id, b.id);
-				if (open && !alone) islands.get(b.id)(b.units);
+				if (open && !alone) islands.get(b.id)(strike(b));
 				let score = tactics.attack(a.id, b.id);
-				const count = tactics.troops();
-				if (alone) islands.get(b.id)(b.units);
+				const force = tactics.troops(),
+					count = Math.min(a.units - 1, enough(a, force));
+				if (alone) islands.get(b.id)(strike(b));
 				// Don't march out and leave the island for a rival's muster.
-				if (count && a.units - count < reserve && exposed > armorBonus(a))
+				if (count && !holds(a, count) && exposed > armorBonus(a))
 					score -= 6 * worth(a);
 				if (!remaining && count)
 					score += tactics.finish(
 						team(g, b.owner),
 						value(b),
-						count,
-						alone ? b.units : defense(b),
+						force,
+						alone ? stand(b) : defense(b),
 						+finalOrder,
 					);
 				if (score > 0)
@@ -631,7 +642,7 @@ function strategy(
 						tactics.has_followup() ? "Chain captures" : stance,
 					);
 			} else if (o.type === "move") {
-				const spare = a.units - reserve;
+				const spare = spares(a);
 				if (spare < 1) continue;
 				const save =
 					tactics.danger(b.id) > defense(b) &&
@@ -644,7 +655,7 @@ function strategy(
 						"Reinforce",
 					);
 				if (b.owner === player) {
-					const opens = tactics.opening(b.id, b.units + spare);
+					const opens = tactics.opening(b.id, strike(b) + power(a, spare));
 					if (opens) consider(o, (g.orders > 1 ? 6 : 3) + opens * 0.74, spare);
 					else if (
 						remaining > 0 &&
@@ -653,21 +664,32 @@ function strategy(
 					)
 						consider(o, 4, spare);
 				}
-			} else if (o.type === "recruit" && ore >= 2) {
-				const opens = tactics.opening(a.id, a.units + recruits(a));
+			} else if (o.type === "recruit" && ore >= draft(a, o.unit).cost) {
+				const { count, cost } = draft(a, o.unit),
+					bow = o.unit === "archers",
+					rider = o.unit === "windriders";
+				// Weigh what each kind adds in its own role against plain troops.
+				const extra = (gain) => 0.6 * (gain - recruits(a)) - 0.5 * (cost - 2);
+				const hit = extra(rider ? 2 * count : count),
+					hold = extra(bow ? 2 * count : count);
+				const opens = tactics.opening(a.id, strike(a) + (rider ? 2 : 1) * count);
 				if (g.orders >= 2 && opens)
-					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0));
-				if (danger)
+					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0) + hit);
+				if (danger) {
+					const saves = exposed <= defense(a) + (bow ? 2 : 1) * count;
 					consider(
 						o,
-						7 + worth(a) * (cautious ? 4 : 2),
+						7 + worth(a) * (cautious ? 4 : 2) + hold + (o.unit && saves ? 2 : 0),
 						undefined,
 						"Reinforce",
 					);
+				}
 				if (remaining && frontier.length)
 					consider(
 						o,
-						(opens ? 7 + opens * 0.28 : near ? 5 : 3) + (rush ? 2 : 0),
+						(opens ? 7 + opens * 0.28 : near ? 5 : 3) +
+							(rush ? 2 : 0) +
+							(near || opens ? Math.max(hit, hold) : Math.min(hit, 0)),
 					);
 			}
 		}

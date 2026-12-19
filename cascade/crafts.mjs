@@ -12,7 +12,7 @@ export const crafts = {
 		branch: "Rim",
 		needs: "prospecting",
 		cost: 3,
-		benefit: "March up rivers, and ignore armor along them",
+		benefit: "Ride rivers up and past armor. Train Windriders",
 	},
 	harvest: {
 		name: "Harvest",
@@ -24,14 +24,14 @@ export const crafts = {
 		name: "Muster",
 		branch: "Valley",
 		needs: "harvest",
-		cost: 4,
+		cost: 3,
 		benefit: "Recruit 5 troops instead of 3",
 	},
 	ramparts: {
 		name: "Ramparts",
 		branch: "Hold",
 		cost: 3,
-		benefit: "+1 guard on every island you hold",
+		benefit: "+1 guard on every island. Train Archers",
 	},
 	coronation: {
 		name: "Coronation",
