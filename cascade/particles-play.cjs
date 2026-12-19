@@ -49,18 +49,19 @@ const { pathToFileURL } = require("node:url");
 		const url =
 			pathToFileURL(__dirname + "/Kingdoms.html").href + "?test&tv&native&pad";
 		await page.goto(url);
-		const view = (key) =>
-			page.evaluate((key) => {
-				if (key) tvAction(key, true);
+		const view = (...keys) =>
+			page.evaluate((keys) => {
+				for (const key of keys) tvAction(key, true);
 				return advance(14);
-			}, key);
+			}, keys);
 		const board = await view();
 		assert.equal(board.glints, 1);
 		assert.ok(board.pools > 0);
-		const overview = await view("map");
-		assert.equal(overview.glints, 0);
+		// Up from the top of the turn menu wraps to Whole world, then Zoom in.
+		const overview = await view("map", "up", "tour");
+		assert.ok(await page.evaluate(() => inspectMatch().far));
 		assert.equal(overview.pools, 8);
-		const restored = await view("back");
+		const restored = await view("map", "up", "tour");
 		assert.deepEqual(restored, board);
 		assert.equal((await view("build")).glints, 0);
 		await page.goto(url + "&benchmark");

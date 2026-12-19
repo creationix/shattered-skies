@@ -4,9 +4,8 @@ import {
 	touchscreen,
 	remote as tvRemote,
 } from "./control-guide.js";
-import { donationCosts } from "./routes.mjs";
+import { bridgeCosts, donationCosts } from "./routes.mjs";
 import { cells, plans } from "./plots.mjs";
-import { commands, orderList } from "./orders.js";
 import { crafts } from "./crafts.mjs";
 import { branches } from "./craft-menu.js";
 const gold = "#ffda89",
@@ -143,23 +142,25 @@ function keyboardDiagram() {
 				text(w / 2, 35, label, color, 23),
 		);
 	return svg(
-		text(115, 33, "Action", ice) +
+		text(115, 33, "Move", gold) +
 			key(84, 48, 62, "▲") +
 			key(12, 116, 62, "◀") +
 			key(84, 116, 62, "▼") +
 			key(156, 116, 62, "▶") +
-			text(115, 207, "Route", ice) +
+			text(115, 207, "to any island", ice, 18) +
 			key(266, 48, 115, "Enter", gold) +
-			text(448, 82, "Select", gold) +
+			text(448, 82, "Choose", gold) +
 			key(266, 116, 115, "Esc", gold) +
 			text(448, 150, "Back", gold) +
 			line("13,226 500,226", "#466279", 2) +
 			key(10, 250, 58, "M") +
-			text(109, 284, "Map", ice) +
-			key(173, 250, 58, "B") +
-			text(279, 284, "Build", ice) +
-			key(346, 250, 58, "R") +
-			text(459, 284, "Rotate", ice),
+			text(124, 274, "Turn", ice) +
+			text(124, 298, "menu", ice) +
+			key(185, 250, 58, "B") +
+			text(285, 284, "Build", ice) +
+			key(340, 250, 74, "Tab") +
+			text(466, 274, "Next", ice) +
+			text(466, 298, "of yours", ice, 18),
 	);
 }
 function controller() {
@@ -183,7 +184,7 @@ function controller() {
 				)
 				.join("") +
 			text(260, 32, "Zoom − / +", ice, 19) +
-			text(260, 65, "Island", gold, 18) +
+			text(260, 65, "Your islands", gold, 16) +
 			stick(145, 133, "LS") +
 			stick(313, 201, "RS") +
 			at(
@@ -197,9 +198,9 @@ function controller() {
 			badge(349, 130, "X", "#79cbfc", 16) +
 			badge(382, 98, "Y", gold, 16) +
 			line("111,133 75,133 60,120", ice, 2) +
-			text(35, 111, "Aim", ice) +
+			text(38, 111, "Move", gold) +
 			line("205,238 205,274 171,294", gold, 2) +
-			text(166, 323, "D-pad", gold) +
+			text(166, 323, "Move", gold) +
 			line("313,237 313,277 349,294", ice, 2) +
 			text(350, 323, "Camera", ice),
 	);
@@ -214,14 +215,16 @@ function remote() {
 			text(219, 97, "◀", ice, 16) +
 			text(301, 97, "▶", ice, 16) +
 			badge(260, 207, "↶", ice, 25) +
-			text(94, 52, "Action") +
+			text(94, 52, "Arrows") +
+			text(94, 78, "Move", ice) +
 			line("139,49 182,49 214,57") +
-			text(423, 102, "Route") +
-			line("317,92 370,92") +
-			text(99, 211, "Back", ice) +
-			line("145,204 223,204", ice) +
-			text(423, 228, "Hold OK") +
-			text(423, 254, "for map", ice),
+			text(423, 82, "OK") +
+			text(423, 108, "Choose", ice) +
+			line("288,91 375,91") +
+			text(99, 211, "Go back", ice) +
+			line("150,204 223,204", ice) +
+			text(423, 198, "Hold OK") +
+			text(423, 224, "Turn menu", ice),
 	);
 }
 function attack() {
@@ -233,10 +236,10 @@ function attack() {
 		text(260, y - 16, n) +
 		arrow(190, y + 6, 140);
 	return svg(
-		row(103, "Send 5", 8, 2, blue) +
-			row(269, "Take the island", 3, 3, red) +
-			text(99, 319, "3 stay", ice) +
-			text(419, 319, "3 arrive", ice),
+		row(103, "Send 7", 8, 2, blue) +
+			row(269, "It’s yours", 1, 5, red) +
+			text(99, 319, "1 stays", ice) +
+			text(419, 319, "5 remain", ice),
 	);
 }
 function crossing() {
@@ -294,355 +297,235 @@ function shapes() {
 			.join(""),
 	);
 }
-function points() {
+// What an island pays, every turn it is held.
+function pays() {
+	const rows = [
+		["Foundry", "Foundry", "3 points"],
+		["Capital", "Capital", "2 points", "+1 troop"],
+		["Farm", "Farm", "1 point", "+1 troop"],
+	];
 	return svg(
-		[
-			["Foundry", 3],
-			["Capital", 2],
-			["Farm", 1],
-		]
-			.map(([name, value], i) => {
+		rows
+			.map(([name, kind, pts, extra], i) => {
 				const x = 92 + i * 168;
 				return (
-					island(x, 152, 0.78, red, name) +
-					text(x, 267, name, "#fff2db") +
-					badge(x, 202, value, gold, 21)
+					island(x, 140, 0.8, [gold, red, blue][i], kind) +
+					text(x, 248, name, "#fff2db", 23) +
+					text(x, 279, pts, gold) +
+					(extra ? text(x, 307, extra, ice, 19) : "")
 				);
 			})
-			.join("") + text(260, 319, "3 + 2 + 1 = 6 points"),
+			.join(""),
 	);
 }
-export const chapters = [
-	"The Cascades",
-	"Meet the controls",
-	"Choose an action",
-	"Take an island",
-	"Travel between heights",
-	"Fit a building",
-	"Learn a craft",
-	"Win the sky",
-	"Weather & revival",
-];
-const lessons = new Map([
-	[
-		keyboard,
-		[
-			keyboardDiagram,
-			[
-				"Mouse or trackpad",
-				"Click an island to select or inspect. Drag to orbit on any turn. Scroll or pinch to zoom. Shift-drag to pan. 0 resets.",
-			],
-			[
-				"Enter · Select     Esc · Back",
-				"Use ↑ ↓ for actions and ← → for routes or troop counts. Press Enter to review and again to confirm. Esc cancels.",
-			],
-			[
-				"M · Map     B · Build     R · Rotate",
-				"Press M for the map, B for plans and R to rotate a building. Drag to pan the map or building grid.",
-			],
-		],
-	],
-	[
-		touchscreen,
-		[
-			touchScreen,
-			[
-				"Tap · Select",
-				"Tap any island, bridge or waterfall to center it. Buttons show what you can do there. Tap open sky to let go.",
-			],
-			[
-				"Drag · Move the view",
-				"One finger moves the world. Pinch to zoom and twist to turn it, all at once. Look around during any turn.",
-			],
-			[
-				"Whole world · End turn",
-				"Whole world shows every island. Tap one to fly down to it. Menu and End turn stay in the corners.",
-			],
-		],
-	],
-	[
-		gamepad,
-		[
-			controller,
-			[
-				"Left stick · Aim",
-				"Aim and press Y to look at an island, then hop from neighbor to neighbor. LB and RB switch your islands. The D-pad picks actions.",
-			],
-			[
-				"A · Select     B · Back",
-				"X builds. Center the stick and press Y for the map. Press B at handoff or during CPU play for Menu → Player controls.",
-			],
-			[
-				"Right stick · Camera",
-				"Orbit even during CPU turns, or pan the map. LT zooms out, RT zooms in. Click the right stick to reset.",
-			],
-		],
-	],
-	[
-		tvRemote,
-		[
-			remote,
-			[
-				"Left and right",
-				"Choose a route or recipient. Up and down select an action.",
-			],
-			[
-				"OK · Select",
-				"OK reviews and confirms. Use Back → Player controls at handoff or during CPU play.",
-			],
-			[
-				"Hold OK · Map",
-				"Hold OK, then move to any island with the arrows. OK stands on yours or looks at another. Back cancels.",
-			],
-		],
-	],
+// Three things to do with an action.
+function turns() {
+	const card = (x, title, detail, body) =>
+		at(
+			x,
+			34,
+			1,
+			'<rect width="156" height="262" rx="14" fill="#0f2b41" stroke="#5f8296" stroke-width="2"/>' +
+				body +
+				text(78, 205, title, gold, 25) +
+				text(78, 238, detail, ice, 17),
+		);
+	const people = (x, y, n, c) =>
+		Array.from({ length: n }, (_, i) =>
+			at(x + i * 30, y, 1, disc(0, -19, 9, c) + `<path fill="${c}" d="M-13 10q0 -22 13 -22t13 22z"/>`),
+		).join("");
+	return svg(
+		card(
+			14,
+			"Attack",
+			"Take an island",
+			island(44, 130, 0.33, red) + island(112, 70, 0.33, blue) + line("62,104 94,82", gold, 4) + line("82,80 95,81 91,94", gold, 4),
+		) +
+			card(182, "Recruit", "2 ore, 3 troops", people(48, 112, 3, red)) +
+			card(350, "Build", "From 1 ore", at(78, 118, 1.15, landmarkArt("Farm", red))),
+	);
+}
+function branchesArt() {
+	return svg(
+		branches
+			.map((b, i) => {
+				const x = 92 + i * 168;
+				const [first, second] = Object.values(crafts).filter((c) => c.branch === b);
+				return (
+					text(x, 62, b, gold, 26) +
+					text(x, 138, first.name, "#fff2db", 20) +
+					text(x, 165, first.cost + " ore", ice, 17) +
+					text(x, 204, "↓", gold, 26) +
+					text(x, 243, second.name, "#fff2db", 20) +
+					text(x, 270, second.cost + " ore", ice, 17)
+				);
+			})
+			.join(""),
+	);
+}
+function gift() {
+	return svg(
+		island(122, 157, 0.84, red) +
+			island(396, 157, 0.84, blue) +
+			text(260, 68, "Give an island", gold, 24) +
+			text(260, 150, "→", gold, 60) +
+			text(122, 249, "Ember", red) +
+			text(396, 249, "Tide", blue) +
+			text(260, 307, "Tide is back in the game", ice),
+	);
+}
+const pictures = new Map([
+	[keyboard, keyboardDiagram],
+	[touchscreen, touchScreen],
+	[gamepad, controller],
+	[tvRemote, remote],
 ]);
-export function guide(page, input, atTitle, limit) {
-	const { confirm, cancel, pad } = input;
-	const touch = input === touchscreen;
-	const keys = input === keyboard;
-
-	const pages = [
-		[
+// One idea a page: a picture, a sentence and a few short facts. The first
+// match teaches the rest, so a page never needs more than a glance.
+function pages(input, limit) {
+	const { confirm, pad } = input,
+		touch = input === touchscreen,
+		keys = input === keyboard;
+	return [
+		{
+			title: "Hold the sky",
 			art,
-			[
-				"The old engines still turn",
-				"When the earth shattered, great engines lifted whole cities into the sky. Now their gears are wearing out. Only the old foundries can cast replacements.",
+			lead: "The world broke, and its cities float on failing engines. Hold the best islands until the last bell.",
+			facts: [
+				["Every turn", "you bank points for each island you hold."],
+				["Most points wins", limit ? "after round " + limit + "." : "after the last round."],
+				["Or win early", "by taking the last rival island."],
 			],
-			[
-				limit
-					? limit + " rounds until the last bell"
-					: "The race to the last bell",
-				"You rule a sky kingdom. Drill for ore, feed your garrisons and win the backing of the guilds. When the last bell rings, the kingdom with the most points takes the crown.",
+		},
+		{
+			title: "Point, then choose",
+			art: pictures.get(input),
+			lead: touch
+				? "Tap an island, bridge or waterfall. Buttons show what you can do there."
+				: "Move to any island and press " + confirm + ". A list shows what you can do there.",
+			facts: touch
+				? [
+						["Drag", "with one finger to move the world."],
+						["Pinch and twist", "to zoom and turn it."],
+						["Whole world", "shows every island at once."],
+					]
+				: pad
+					? [
+							["Y", "opens the turn menu: End turn, Crafts and Whole world."],
+							["B", "goes back one step."],
+							["Right stick and triggers", "turn and zoom the view. Click the stick to reset."],
+						]
+					: keys
+						? [
+								["M", "opens the turn menu: End turn, Crafts and Whole world."],
+								["Click", "an island to choose it. Drag to move, scroll to zoom."],
+								["Right-drag", "turns the view. 0 resets it."],
+							]
+						: [
+								["Hold OK", "for the turn menu: End turn, Crafts and Whole world."],
+								["Back", "goes back one step."],
+							],
+		},
+		{
+			title: "Three actions a turn",
+			art: turns,
+			lead: "Attack, recruit or build, in any order. Then the next player goes.",
+			facts: [
+				["Crafts are extra.", "Learning one costs ore, not an action."],
+				["One more?", "Give " + donationCosts[0] + " ore to the player in last place for an extra action."],
 			],
-		],
-		lessons.get(input),
-		[
-			() =>
-				'<div class="sample"><small>' +
-				"▲ ▼　" +
-				(input === gamepad ? "D-pad" : "Actions") +
-				"</small>" +
-				orderList(
-					"recruit",
-					commands
-						.filter(([type]) => !["revive", "cut", "repair"].includes(type))
-						.map(([type]) => ({ type })),
-					3,
-					8,
-					input,
-				) +
-				"</div>",
-			[
-				"Three actions a turn",
-				touch
-					? "Each turn gives three actions. Select one of your islands and tap Attack on a neighbor. Or tap a target and attack it from every side you hold."
-					: `Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
+		},
+		{
+			title: "What islands give",
+			art: pays,
+			lead: "The badges on each island show what it pays every turn.",
+			facts: [
+				["Mines", "add 1 ore. Everyone gets 1 ore to start with."],
+				["The Great Engine", "in the middle pays more each turn you hold it, up to 4 points."],
+				["✦ Ruins", "hold a prize for whoever takes them first."],
 			],
-			[
-				"Spend ore or expand",
-				"Recruit adds three troops for two ore. " +
-					(touch
-						? "Tap End turn when you are done. The next player taps Start turn."
-						: `Check your last action, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`),
+		},
+		{
+			title: "Attack",
+			art: attack,
+			lead: "Choose the island you want. Bring more troops than its defense. Each defender stops one attacker.",
+			facts: [
+				["Ties", "go to the defender."],
+				["Islands next door", "can join the same attack. One troop always stays home."],
+				["High Chance", "in Settings rolls dice instead."],
 			],
-			[
-				"Extra action",
-				"Donate " +
-					donationCosts[0] +
-					" ore to the lowest-scoring rival for another action this turn. A second costs " +
-					donationCosts[1] +
-					". You spend ore only. One action becomes two.",
+		},
+		{
+			title: "Roads in the sky",
+			art: crossing,
+			lead: "Bridges go both ways. Waterfalls only go down. Rising wind also goes back up.",
+			facts: [
+				["Break a bridge", "for " + bridgeCosts.cut + " ore to block an attack. Building one costs " + bridgeCosts.repair + "."],
+				["Capitals", "start safe from rivals for two rounds."],
 			],
-		],
-		[
-			attack,
-			[
-				"Pick a target",
-				(touch
-					? "Tap a target, then Attack."
-					: pad
-						? "Aim with the left stick and press A."
-						: "Choose a route and press " + confirm + ".") +
-					(touch
-						? " Drag each counter to send troops."
-						: " Left and right change the troops, up and down the island.") +
-					" Islands that share a target march together. Each leaves one behind.",
+		},
+		{
+			title: "Build",
+			art: shapes,
+			lead: "Pick a plan and fit it on open ground.",
+			facts: [
+				[
+					touch ? "Tap the ground" : pad ? "LB or RB" : keys ? "Press R" : "Hold OK",
+					touch ? "to turn it. Drag to move it." : "to turn it.",
+				],
+				["Two buildings", "raise an island to level 2, and four to level 3. Each level brings a reward."],
+				["Whoever takes the island", "gets its buildings too."],
 			],
-			[
-				"Predictable combat",
-				"Five against two leaves three attackers in control. Ties favor the defender. Held islands keep a guard worth one more defense.",
+		},
+		{
+			title: "Crafts",
+			art: branchesArt,
+			lead: "Spend ore to learn a craft, one each turn. The first in each branch opens the second.",
+			facts: [
+				["Rim", "digs ore and rides rivers."],
+				["Valley", "raises armies."],
+				["Hold", "defends its land."],
 			],
-			[
-				"High Chance",
-				"Choose Settings → Combat. Either side can win. Check your odds, then " +
-					(touch
-						? "tap the swords or ✕."
-						: "press " + confirm + " to roll or " + cancel + " to cancel."),
+		},
+		{
+			title: "Nobody is out for good",
+			art: gift,
+			lead: "With three or more players, a kingdom without land can still change the game.",
+			facts: [
+				["Lost everything?", "Choose the weather each turn."],
+				["Bring someone back", "with one of your islands. Choose Give to in its list."],
 			],
-		],
-		[
-			crossing,
-			[
-				"Bridges go both ways",
-				"Break a bridge for 2 ore or rebuild from either bank for 1. Each costs one action. Rival capitals start disconnected and safe for two rounds.",
-			],
-			[
-				"Waterfalls go down only",
-				"You can ride a waterfall to a lower island. Leave enough troops above to hold the high ground.",
-			],
-			[
-				"Ride the wind back up",
-				"Watch for a rising spiral at a pass or waterfall. Weather opens a permanent uphill route. Anyone can march up it.",
-			],
-		],
-		[
-			shapes,
-			[
-				"Choose a plan",
-				touch
-					? "Select your island, tap Build and pick a plan. Plans that don’t fit say why."
-					: (input.build
-							? `Press ${input.build}, then left or right.`
-							: "Find Build and press OK.") +
-						" Gold squares fit this plan in at least one rotation. Press " +
-						confirm +
-						" to position it.",
-			],
-			[
-				"Turn it to fit",
-				(touch
-					? "Drag to move it. Tap the ground or Rotate to turn it."
-					: pad
-						? "Move with the stick or D-pad. Rotate with LB or RB."
-						: keys
-							? "Move with the arrow keys. Press R to rotate."
-							: "Move with arrows. Hold OK to rotate.") +
-					" Red squares are blocked. " +
-					(touch ? "Tap Build" : "Press " + confirm) +
-					" to build for one action.",
-			],
-			[
-				"Grow an island",
-				"Two buildings bring level 2 and four bring level 3. Each level offers a choice of two rewards, and they stay if the island is captured. So do Grand Clocks, which give an extra action each turn.",
-			],
-		],
-		[
-			() =>
-				svg(
-					branches
-						.map((b, i) => {
-							const x = 92 + i * 168;
-							const names = Object.values(crafts).filter((c) => c.branch === b);
-							return (
-								text(x, 62, b, gold, 24) +
-								text(x, 138, names[0].name, "#fff2db", 19) +
-								text(x, 164, names[0].cost + " ore", ice, 16) +
-								text(x, 200, "↓", gold, 26) +
-								text(x, 238, names[1].name, "#fff2db", 19) +
-								text(x, 264, names[1].cost + " ore", ice, 16)
-							);
-						})
-						.join(""),
-				),
-			[
-				"Pick a way to play",
-				(touch
-					? "Tap Crafts."
-					: "Find Crafts in the actions and press " + confirm + ".") +
-					" The Rim digs and rides rivers, the Valley raises armies and the Hold defends its crown.",
-			],
-			[
-				"Pay in ore, not actions",
-				"Learn one craft each turn. The first in a branch opens the second. Every four islands you hold add 1 ore to the price.",
-			],
-			[
-				"Train your own",
-				"Windriders attack as two and fly over armor along rivers. Archers defend as two. Dots on a card show which rivals know it.",
-			],
-		],
-		[
-			points,
-			[
-				"Hold valuable land",
-				"Foundries score 3, capitals 2, others 1. The Great Engine adds 1 a turn held, up to 4. Gold ✦ ruins pay once.",
-			],
-			[
-				"Grow your supply",
-				"From round two, collect 1 ore plus 1 per Mine or Ore Rig. Each Farm and Capital adds 1 local troop. A built Keep only scores points.",
-			],
-			[
-				"Bank points every turn",
-				"Your turn ends by banking your points. The → score is your finish if no land changes hands. " +
-					(limit
-						? "The highest total after round " + limit + " wins."
-						: "Set the round limit in New match. The highest total wins.") +
-					" Take the last rival island to win early.",
-			],
-		],
-		[
-			() =>
-				svg(
-					island(122, 157, 0.84, red) +
-						island(396, 157, 0.84, blue) +
-						text(260, 68, "Give an island · 1 action") +
-						text(260, 150, "→", gold, 60) +
-						text(122, 249, "Ember", red) +
-						text(396, 249, "Tide", blue) +
-						text(260, 307, "Troops and buildings stay"),
-				),
-			[
-				"Lost your last island?",
-				"In free-for-all with 3–10 players, " +
-					(touch ? "tap a card" : "press " + confirm) +
-					" to lock in weather, then aim. If nobody gets a weather turn, a random event comes between rounds.",
-			],
-			[
-				"A way out",
-				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before your actions.",
-			],
-			[
-				"Bring someone back",
-				"Keep at least one island. Choose Revive on another. The island changes hands immediately. Each player can return once.",
-			],
-		],
+		},
 	];
-	const [picture, ...steps] = pages[page];
+}
+export const chapters = pages(keyboard).map((p) => p.title);
+export function guide(page, input, atTitle, limit) {
+	const { title, art, lead, facts } = pages(input, limit)[page];
 	const last = page === chapters.length - 1;
 	const button = (k, t) => '<button data-key="' + k + '">' + t + "</button>";
 	return (
 		'<section class="guide"><div class="guideTitle"><div><small>' +
-		(page
-			? input.name.toUpperCase() +
-				"　 /　 " +
-				page +
-				" OF " +
-				(chapters.length - 1)
-			: "A TALE OF THE SKY KINGDOMS") +
+		input.name.toUpperCase() +
+		"　 /　 " +
+		(page + 1) +
+		" OF " +
+		chapters.length +
 		"</small><h1>" +
-		chapters[page] +
+		title +
 		'</h1></div><div class="pips">' +
 		chapters
 			.map((_, i) => '<i class="' + (i === page ? "lit" : "") + '"></i>')
 			.join("") +
 		'</div></div><div class="lesson"><div class="diagram">' +
-		picture() +
-		'</div><div class="notes">' +
-		steps
-			.map(
-				([title, copy]) => "<div><b>" + title + "</b><p>" + copy + "</p></div>",
-			)
-			.join("") +
+		art() +
+		'</div><div class="notes"><p class="lead">' +
+		lead +
+		"</p>" +
+		facts.map(([name, copy]) => "<p><b>" + name + "</b> " + copy + "</p>").join("") +
 		'</div></div><div class="guideNav">' +
 		(page ? button("left", "◀　Previous") : "") +
-		(!atTitle && (page === 4 || page === 5)
-			? button("seed", (touch ? "" : input.build || "Hold OK") + "　Watch demo")
-			: "") +
-		button("back", cancel + "　Menu") +
-		button(
-			"tour",
-			confirm + "　" + (last ? "Menu" : page ? "Next　▶" : "How to play　▶"),
-		) +
+		button("back", input.cancel + "　Close") +
+		button("tour", input.confirm + "　" + (last ? "Done" : "Next　▶")) +
 		"</div></section>"
 	);
 }

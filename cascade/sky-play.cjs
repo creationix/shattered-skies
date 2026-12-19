@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const list = require("./choose.cjs");
 const { pathToFileURL } = require("node:url");
 (async () => {
 	const browser = await chromium.launch({
@@ -40,6 +41,11 @@ const { pathToFileURL } = require("node:url");
 				});
 			}
 		};
+		const pick = (name) => list.choose(page, name, true);
+		const attack = async () => {
+			await list.seek(page, "Attack", true);
+			await pick("Attack");
+		};
 		const legacy = await (async () => {
 			await open();
 			return state();
@@ -52,7 +58,7 @@ const { pathToFileURL } = require("node:url");
 			g.rollState = 1816; // 99.98% roll defeats even the new 7-to-1 opening.
 			g.captains = ["raider", null, null, null];
 			g.ore[0] = 0;
-			tvAction("recenter", true);
+			tvAction("left", true); // Any redraw hands the turn to the captain.
 			tvAction("tour", true);
 		});
 		await page.waitForFunction(() => inspectMatch().g.player === 1);
@@ -63,12 +69,12 @@ const { pathToFileURL } = require("node:url");
 		// Track the incoming island's projected position before and after A.
 		const centered = async () => {
 			await page.waitForFunction(() => {
-				const n = document.querySelector("#labels .source");
+				const n = document.querySelector("#labels .source, #labels .dest");
 				if (!n) return false;
 				const box = n.getBoundingClientRect();
 				return Math.abs(box.x + box.width / 2 - innerWidth / 2) <= 2;
 			});
-			const source = page.locator("#labels .source");
+			const source = page.locator("#labels .source, #labels .dest");
 			const id = Number(await source.getAttribute("data-id"));
 			const { g } = await page.evaluate(
 				() =>
@@ -80,7 +86,7 @@ const { pathToFileURL } = require("node:url");
 		};
 		const opening = await centered();
 		assert.equal((await state()).mode, "pass");
-		assert.ok(await page.locator("#orders").isHidden());
+		assert.ok(await page.locator("#list").isHidden());
 		await pad("tour");
 		assert.equal(await centered(), opening);
 		assert.equal((await state()).mode, "select");
@@ -91,7 +97,10 @@ const { pathToFileURL } = require("node:url");
 			g.chance = true;
 			g.rollState = 0;
 		});
-		await pad("tour", "left", "left", "left", "left", "left", "left", "tour");
+		await list.aim(page, 1); // Two defenders make a lone attacker an underdog.
+		await pad("tour");
+		await pick("Attack");
+		await pad("left", "left", "left", "left", "left", "left", "tour");
 		await page.waitForSelector("#battle.story");
 		assert.equal((await state()).mode, "result");
 		await snap("last-upset");
@@ -110,7 +119,8 @@ const { pathToFileURL } = require("node:url");
 			g.orders = 1;
 			g.round = 4;
 		});
-		await pad("tour", "tour");
+		await attack();
+		await pad("tour");
 		await page.waitForFunction(() => inspectMatch().mode === "result");
 		await snap("last-battle", 1050);
 		await pad("back", "right");
@@ -145,9 +155,9 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(s.g.captains[1], "raider");
 		assert.equal(s.g.nodes.length, 51);
 		await pad("map");
-		assert.ok((await state()).wide);
+		await pick("Whole world");
+		assert.ok((await state()).far);
 		await snap("six");
-		await pad("back");
 		await pad("back", "down", "down", "down", "tour");
 		await choose("count:8");
 		await snap("ten-lobby");
@@ -168,16 +178,11 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(s.g.captains[9], "adaptive");
 		assert.equal(new Set(s.g.palette).size, 10);
 		assert.equal(await page.locator("#scores span").count(), 10);
-		const picker = page.locator("#orders");
-		const rect = await picker.boundingBox();
-		assert.ok(
-			rect.y > 720 * 0.75 && rect.width * rect.height < 1280 * 720 * 0.02,
-		);
-		assert.equal(await picker.locator("button").count(), 3);
-		const next = await picker.locator(".down").innerText();
-		await pad("down");
-		assert.equal(await picker.locator(".chosen").innerText(), next);
-		await pad("up");
+		// The choices stay beside the board, even with ten kingdoms on it.
+		await pad("map");
+		const rect = await page.locator("#list").boundingBox();
+		assert.ok(rect.x > 1280 * 0.7 && rect.x + rect.width <= 1280 && rect.y >= 0 && rect.y + rect.height <= 720);
+		await pad("back");
 		await snap("ten-board");
 		await pad("back", "down", "tour", "down", "left");
 		await snap("ten-controls");
@@ -190,51 +195,49 @@ const { pathToFileURL } = require("node:url");
 		assert.equal((await state()).g.computers[1], true);
 		assert.equal((await state()).g.captains[1], "raider");
 		await pad("map");
-		assert.match(
-			await page.locator("#order").innerText(),
-			/1 base · 0 mines · 0 rigs/i,
-		);
+		await pick("Whole world");
 		await snap("ten-map");
-		await pad("back");
+		await pad("map");
+		await pick("Zoom in");
 		await page.evaluate(() => {
 			inspectMatch().g.ore[0] = 10;
 		});
-		await pad("up", "up");
-		assert.match(
-			await page.locator("#orders .chosen").innerText(),
-			/Extra action/i,
-		);
-		await pad("tour");
-		assert.ok(await picker.isHidden());
-		assert.match(await page.locator("#order").innerText(), /No action spent/i);
+		await pad("map");
+		assert.match(await page.locator("#list").innerText(), /Extra action\s+Give 4 ore/);
 		await snap("donate");
 		await pad("back");
 		assert.equal((await state()).g.ore[0], 10);
-		await pad("tour", "tour");
+		await pad("map");
+		await pick("Extra action");
 		assert.equal((await state()).g.orders, 4);
 		assert.match(await page.locator("#stock").innerText(), /6 ore · 4 actions/i);
 		await snap("extra-confirmed");
 		assert.equal((await state()).g.ore[1], 7);
-		await pad("up", "up", "tour", "tour");
+		await pad("map");
+		await pick("Extra action");
 		assert.equal((await state()).g.orders, 5);
 		assert.match(await page.locator("#stock").innerText(), /0 ore · 5 actions/i);
 		console.log("Two purchases show 3 to 4 to 5 actions");
 		assert.equal((await state()).g.ore[2], 9);
 		assert.equal((await state()).g.ore[0], 0);
-		assert.doesNotMatch(
-			await page.locator("#orders").innerText(),
-			/Extra action/i,
-		);
+		await pad("map");
+		assert.equal(await page.locator("#list .act:not(.off)", { hasText: "Extra action" }).count(), 0);
+		await pad("back");
+		await page.evaluate(() => {
+			const { g } = inspectMatch();
+			g.captains.fill(null);
+			g.computers?.fill(false);
+		});
+		await pad("map");
+		await pick("End turn");
+		await pad("tour");
 		for (const kind of ["squall", "quake", "updraft"]) {
 			await page.evaluate(() => {
 				const { g } = inspectMatch();
 				g.round++;
-				g.captains.fill(null);
-				g.computers?.fill(false);
 				for (const n of g.nodes)
 					if (n.owner === g.player) n.owner = (g.player + 1) % g.players;
 				g.orders = 0;
-				tvAction("recenter", true);
 			});
 			if ((await state()).mode === "pass") await pad("tour");
 			assert.equal((await state()).mode, "storm");
@@ -276,14 +279,14 @@ const { pathToFileURL } = require("node:url");
 		await saves({ version: 3, g: long.g, id: long.id, index: 0, mood: 0 });
 		assert.match(await page.locator("#title").innerText(), /11 \/ 30/);
 		await snap("round-eleven");
-		await pad("back", "up", "tour", "down", "tour");
-		assert.match(await page.locator("#title").innerText(), /1 \/ 30/);
+		await pad("back", "up", "up", "tour", "down", "tour"); // Restart map
+		assert.match(await page.locator("#title").innerText(), /\b1 \/ 30/);
 		await saves({ version: 2, g: oldSix.g, id: oldSix.id, index: 0, mood: 0 });
 		assert.equal(await page.locator("#scores span").count(), 6);
 		const migrated = async () =>
 			page.evaluate(() => {
 				// Toggle combat to write the restored game in the current format.
-				for (const k of ["back", "up", "up", "tour", "tour"])
+				for (const k of ["back", "up", "up", "up", "tour", "tour"])
 					tvAction(k, false);
 				return JSON.parse(localStorage.getItem("cascades-match-v1"));
 			});
@@ -302,7 +305,8 @@ const { pathToFileURL } = require("node:url");
 			index: 0,
 			mood: 0,
 		});
-		await pad("down", "tour", "tour");
+		await pad("tour");
+		await pick("Recruit");
 		const saved = () =>
 			page.evaluate(() =>
 				JSON.parse(localStorage.getItem("cascades-match-v1")),
@@ -363,7 +367,7 @@ const { pathToFileURL } = require("node:url");
 		await pad("menu", "down", "tour", "right", "tour", "back");
 		assert.equal((await saved()).g.computers[1], true);
 		await page.waitForTimeout(3000);
-		assert.equal((await saved()).g.orders, 2);
+		assert.equal((await saved()).g.orders, handoff.g.orders);
 		await pad("down", "tour", "left", "tour");
 		const returned = await saved();
 		assert.equal(returned.g.computers[1], false);
@@ -373,16 +377,17 @@ const { pathToFileURL } = require("node:url");
 		await reload();
 		assert.match(await page.locator("#order").innerText(), /Pass to P2/i);
 		await pad("tour");
-		assert.ok(await page.locator("#orders").isVisible());
+		assert.ok(await page.locator("#order").isVisible());
 		assert.equal(await centered(), incoming);
 		assert.equal((await saved()).handoff, undefined);
 		console.log("Recruit result, reload and A-only handoff passed");
 		const last = structuredClone(legacy);
 		last.g.orders = 1;
 		last.g.round = 4;
-		last.g.nodes[4].units = 20;
+		for (const n of last.g.nodes) if (n.owner !== 0) n.units = 20;
 		await saves({ version: 3, g: last.g, id: last.id, index: 0, mood: 0 });
-		await pad("tour", "tour");
+		await attack();
+		await pad("tour");
 		await page.waitForFunction(() =>
 			document
 				.querySelector("#order")

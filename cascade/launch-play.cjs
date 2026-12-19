@@ -165,7 +165,7 @@ const { pathToFileURL } = require("node:url");
 			await choose("return");
 			assert.deepEqual((await saved()).g, g);
 			await choose("continue");
-			assert.ok(await page.locator(touch ? "#dock" : "#orders").isVisible());
+			assert.ok(await page.locator(touch ? "#dock" : "#order").isVisible());
 			await keys("back");
 			await choose("new");
 			await keys("right", "right", "right", "right", "down", "down", "down");

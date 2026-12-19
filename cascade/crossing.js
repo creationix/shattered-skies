@@ -15,13 +15,7 @@ import { bloom } from "./bloom.js";
 import { levels } from "./levels.js";
 import { sky } from "./sky.js";
 import { flyover, skyline } from "./flyover.js";
-import { frameAction } from "./framing.mjs";
 const atlasPitch = 1.42;
-// The overhead camera looks down the X axis. Match label positions even
-// during the flight to the map, before the camera reaches its final pose.
-export function atlasPoint(n) {
-	return [-n.z, n.x * Math.sin(atlasPitch) - (n.y + 1) * Math.cos(atlasPitch)];
-}
 const letters = [];
 export const ink = (i) =>
 	letters[i] ?? "#" + colors[i].toString(16).padStart(6, "0");
@@ -362,10 +356,8 @@ export function landscape(tv) {
 	}
 	function load(state) {
 		network([]);
-		subject = null;
+		subject = before = null;
 		free.distance = 17;
-		shot = null;
-		shots.clear();
 		heights.clear();
 		recenter();
 		compact = false;
@@ -445,7 +437,6 @@ export function landscape(tv) {
 				});
 			}
 		dress();
-		lastBand = -2;
 		roads();
 	}
 	function raise(n, preview) {
@@ -473,9 +464,7 @@ export function landscape(tv) {
 		pan = 1.09,
 		last = 0,
 		overview = false;
-	let grid, previewIsland, shot;
-	// The same subject always frames the same way, whatever came before it.
-	const shots = new Map();
+	let grid, previewIsland;
 	function plan(n, p, preview) {
 		focus(n, null, null, false, false, true);
 		slant = preview ? 0.8 : 1.15;
@@ -496,15 +485,24 @@ export function landscape(tv) {
 	const worldCenter = V();
 	// Fill the space between the score bar and the footer with the world.
 	function measure() {
-		const r = (n) => Math.max(n.rx, n.rz);
-		const top = Math.min(...g.nodes.map((n) => n.x - r(n))),
-			bottom = Math.max(...g.nodes.map((n) => n.x + r(n))),
-			side = Math.max(...g.nodes.map((n) => Math.abs(n.z) + r(n)));
+		const sin = Math.sin(free.angle),
+			cos = Math.cos(free.angle);
+		// Where an axis of the screen starts and ends on the map.
+		const span = (along) => {
+			const ends = [-1, 1].map((side) =>
+				Math.max(...g.nodes.map((n) => side * along(n) + Math.max(n.rx, n.rz))),
+			);
+			return [ends[0] + ends[1], (ends[1] - ends[0]) / 2];
+		};
+		const [wide, x] = span((n) => n.x * cos - n.z * sin),
+			[tall, y] = span((n) => n.x * sin + n.z * cos);
 		worldSpan = Math.max(
-			(bottom - top) / 1.3,
-			(1.08 * side * innerHeight) / innerWidth,
+			tall / 1.32,
+			(0.54 * wide * innerHeight) / innerWidth,
 		);
-		worldCenter.set((top + bottom) / 2, 0, 0);
+		// The footer is deeper than the score bar, so sit a little high.
+		const low = y + 0.07 * worldSpan;
+		worldCenter.set(x * cos + low * sin, 0, low * cos - x * sin);
 	}
 	function focus(
 		a,
@@ -513,7 +511,6 @@ export function landscape(tv) {
 		wide = false,
 		snap = false,
 		planning = false,
-		neighbors = null,
 	) {
 		if (grid) {
 			dispose(grid);
@@ -525,7 +522,7 @@ export function landscape(tv) {
 			previewIsland = null;
 		}
 		measure();
-		if (free.on && a && !planning) {
+		if (a && !planning) {
 			// Follow a new subject once. Redraws never take back a player's pan,
 			// and a view of the whole world already shows the next subject.
 			const next = wide ? "world" : a.id + ":" + (b?.id ?? "");
@@ -542,70 +539,7 @@ export function landscape(tv) {
 				subject = next;
 			}
 		}
-		a ??= g.nodes[0];
-		overview = wide;
-		aim.copy(point(a));
-		if (b && !wide && !neighbors) aim.lerp(point(b), 0.49);
-		goal = Math.max(13.6, (17 * innerHeight) / innerWidth);
-		if (wide) {
-			goal = worldSpan;
-			aim.copy(worldCenter);
-			aim.x += goal * 0.12;
-			slant = atlasPitch;
-			pan = Math.PI / 2;
-		} else if (!planning) {
-			// Score once per subject, never per frame or per flick of the aim stick.
-			const targets = neighbors ?? (b ? [b] : []);
-			const key = a.id + ":" + targets.map((n) => n.id).join(",");
-			if (shot?.key !== key) {
-				shot = shots.get(key) ?? {
-					key,
-					...frameAction(g.nodes, a, targets, shot?.pan ?? 0.81),
-				};
-				shots.set(key, shot);
-				// A spectator who has turned the camera keeps that heading as
-				// the next order starts. Recenter still reveals the new best shot.
-				if (yaw) yaw += pan - shot.pan;
-				if (tilt) tilt += slant - shot.slant;
-			}
-			pan = shot.pan;
-			slant = shot.slant;
-		}
-		if (neighbors) {
-			// Anchor the source while aiming so cycling routes never moves the board.
-			for (const n of neighbors) {
-				const d = point(n).sub(point(a)),
-					r = Math.hypot(d.x, d.z);
-				goal = Math.max(
-					goal,
-					Math.min(
-						24,
-						1.35 * (r * Math.sin(slant) + Math.abs(d.y) * Math.cos(slant) + 2),
-					),
-					((r + 2) * innerHeight) / innerWidth,
-				);
-			}
-		} else if (!wide && b) {
-			const span = point(b).sub(point(a));
-			const height = Math.abs(
-				span.y * Math.cos(slant) -
-					(span.x * Math.sin(pan) + span.z * Math.cos(pan)) * Math.sin(slant),
-			);
-			const width = Math.abs(span.x * Math.cos(pan) - span.z * Math.sin(pan));
-			goal = Math.max(
-				goal,
-				(height + 4) / 1.16,
-				((width + 8) * innerHeight) / (1.7 * innerWidth),
-			);
-		}
-		if (!wide) aim.y -= goal * 0.025;
 		if (snap && freeing()) settle();
-		else if (snap) {
-			center.copy(aim);
-			distance = goal * zoom;
-			pitch = cameraPitch();
-			angle = pan + yaw;
-		}
 		if (marker) dispose(marker);
 		marker = new T.Group();
 		scene.add(marker);
@@ -696,19 +630,6 @@ export function landscape(tv) {
 			});
 		scene.add(web);
 	}
-	let lastBand = -1;
-	function filter(band) {
-		if (lastBand === band) return;
-		lastBand = band;
-		for (const w of world)
-			w.group.visible = band < 0 || g.nodes[w.id].tier === band;
-		links.children.forEach(
-			(m, t) =>
-				(m.visible =
-					(band < 0 || band === t) && m.geometry.attributes.position.count > 0),
-		);
-		renderer.shadowMap.needsUpdate = true;
-	}
 	function resize() {
 		drone.aspect = innerWidth / innerHeight;
 		drone.updateProjectionMatrix();
@@ -720,12 +641,10 @@ export function landscape(tv) {
 		renderer.setSize(innerWidth, innerHeight);
 	}
 	resize();
-	// Camera offsets survive route changes. The atlas and the grid keep their
-	// axes fixed, so panning there never changes which way a tile step goes.
+	// The construction grid and the title have their own framing. The grid keeps
+	// its axes fixed, so panning never changes which way a tile step goes.
 	const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-	let yaw = 0,
-		tilt = 0,
-		zoom = 1,
+	let zoom = 1,
 		shiftX = 0,
 		shiftY = 0,
 		context = "";
@@ -735,12 +654,7 @@ export function landscape(tv) {
 	}
 	function recenter() {
 		shiftX = shiftY = 0;
-		yaw = tilt = 0;
 		zoom = 1;
-	}
-	// Camera elevation varies by shot. Never orbit over the pole or below the rim.
-	function cameraPitch() {
-		return clamp(slant + tilt, 0.31, 1.48);
 	}
 	function cameraMode(name) {
 		if (context !== name) {
@@ -748,19 +662,10 @@ export function landscape(tv) {
 			recenter();
 		}
 	}
-	function limitZoom(value) {
-		return context === "map"
-			? clamp(value, 0.24, 1.15)
-			: clamp(value, 0.38, 2.25);
-	}
-	function panLimit() {
-		if (context === "map") return 40 * Math.sqrt(g.nodes.length / 33);
-		return context === "board" ? goal : 6;
-	}
 	function gesture(from, to) {
 		// Unproject the two midpoints onto the horizontal plane. The world
 		// position that was between the fingers stays there as they spread.
-		const next = limitZoom((zoom * from.span) / to.span);
+		const next = clamp((zoom * from.span) / to.span, 0.38, 2.25);
 		const scale = (2 * goal) / innerHeight;
 		const dx =
 			scale *
@@ -768,32 +673,28 @@ export function landscape(tv) {
 		const dy =
 			(scale *
 				((from.y - innerHeight / 2) * zoom - (to.y - innerHeight / 2) * next)) /
-			Math.sin(cameraPitch());
-		const limit = panLimit();
-		// Offsets live in the island's original frame, even after orbiting.
-		shiftX = clamp(
-			shiftX + dx * Math.cos(yaw) + dy * Math.sin(yaw),
-			-limit,
-			limit,
-		);
-		shiftY = clamp(
-			shiftY + (dy * Math.cos(yaw) - dx * Math.sin(yaw)) * Math.sin(slant),
-			-limit,
-			limit,
-		);
+			Math.sin(slant);
+		shiftX = clamp(shiftX + dx, -6, 6);
+		shiftY = clamp(shiftY + dy * Math.sin(slant), -6, 6);
 		zoom = next;
 	}
-	// Touch keeps one camera for the whole match: a point, a heading and a
-	// distance. The view tilts from the board up to the atlas with zoom.
-	const free = { on: false, at: V(), angle: 0.81, distance: 17 };
+	// One camera serves the whole match: a point, a heading and a distance. The
+	// view tilts from the board up to the atlas with zoom. Nothing but the player
+	// turns it, so right stays right from one island to the next.
+	const heading = 1.09;
+	const free = { at: V(), angle: heading, lean: 0, distance: 17 };
 	const freeLow = 0.78;
 	let worldSpan = 37,
 		subject = "";
 	function freePitch() {
 		const f = clamp((free.distance - 17) / Math.max(1, worldSpan - 17), 0, 1);
-		return freeLow + (atlasPitch - freeLow) * f * f * (3 - 2 * f);
+		return clamp(
+			freeLow + (atlasPitch - freeLow) * f * f * (3 - 2 * f) + free.lean,
+			0.4,
+			1.48,
+		);
 	}
-	const freeing = () => free.on && context !== "grid" && context !== "title";
+	const freeing = () => context !== "grid" && context !== "title";
 	// Fingers move the picture at once. Only automatic moves ease.
 	function settle() {
 		center.copy(free.at);
@@ -853,7 +754,7 @@ export function landscape(tv) {
 						s;
 			return (
 				x - r / s > 0 &&
-				x + r / s < innerWidth - 130 &&
+				x + r / s < innerWidth * 0.87 &&
 				y - (r * tall + roof * lean) / s > 60 &&
 				y + (r * tall) / s < innerHeight - 60
 			);
@@ -889,9 +790,21 @@ export function landscape(tv) {
 		while (free.distance < worldSpan && !fits(places)) {
 			free.distance *= 1.04;
 		}
-		if (!inside || was.distance > free.distance * 1.25) return;
+		if (!inside || was.distance > free.distance * 1.25) {
+			before ??= was;
+			return;
+		}
 		free.distance = was.distance;
 		free.at.copy(was.at);
+	}
+	// Step back from a battle to the view the player came from.
+	let before = null;
+	function leave() {
+		if (!before) return;
+		free.at.copy(before.at);
+		free.distance = before.distance;
+		before = null;
+		subject = "";
 	}
 	function lookAt(a, b) {
 		if (!b && inView(a)) return;
@@ -901,6 +814,7 @@ export function landscape(tv) {
 	// Show the whole world, or come back down to the chosen islands.
 	function soar([a, b = a]) {
 		const high = free.distance > worldSpan * 0.8;
+		measure();
 		free.distance = high ? free.back ?? 17 : worldSpan;
 		if (high) {
 			if (a) free.at.copy(point(a)).lerp(point(b), 0.5);
@@ -945,21 +859,32 @@ export function landscape(tv) {
 		const z = world[a.id].stream(a.rx);
 		return [local(a, a.rx + 0.4, 0, z), local(a, a.rx + 0.9, b.y - a.y, z)];
 	};
-	// The map and construction grid keep their axes aligned with the screen.
-	function drag(from, to, pan = false) {
-		if (pan || context !== "board") gesture(from, to);
-		else adjust(from.x - to.x, to.y - from.y, 0, 2 / innerHeight);
+	// A mouse drags the world along, or turns it.
+	function drag(from, to, turn = false) {
+		if (turn && freeing())
+			adjust(from.x - to.x, to.y - from.y, 0, 2 / innerHeight);
+		else grab(from, to);
 	}
 	function adjust(u, v, z, dt) {
-		if (context === "board") {
-			yaw += u * dt * 2.45;
-			tilt = clamp(tilt - v * dt * 1.55, 0.31 - slant, 1.48 - slant);
-		} else {
-			const limit = panLimit();
-			shiftX = clamp(shiftX + u * dt * distance * 1.45, -limit, limit);
-			shiftY = clamp(shiftY + v * dt * distance * 1.45, -limit, limit);
+		const scale = Math.exp(-z * dt * 1.38);
+		if (freeing()) {
+			if (z) before = null;
+			free.angle += u * dt * 2.45;
+			free.lean = clamp(free.lean - v * dt * 1.55, -0.38, 0.7);
+			free.distance = clamp(free.distance * scale, 6.5, worldSpan * 1.2);
+			return;
 		}
-		zoom = limitZoom(zoom * Math.exp(-z * dt * 1.38));
+		shiftX = clamp(shiftX + u * dt * distance * 1.45, -6, 6);
+		shiftY = clamp(shiftY + v * dt * distance * 1.45, -6, 6);
+		zoom = clamp(zoom * scale, 0.38, 2.25);
+	}
+	// The usual angle and distance, on whatever is selected.
+	function home([a, b = a]) {
+		recenter();
+		free.angle = heading;
+		free.lean = 0;
+		free.distance = 17;
+		if (a) free.at.copy(point(a)).lerp(point(b), 0.5);
 	}
 	// Project through the rendered camera, including any unfinished camera
 	// movement. Test only visible land and its buildings, never sky or links.
@@ -991,12 +916,6 @@ export function landscape(tv) {
 				y * Math.cos(pitch),
 		];
 	}
-	function followMap(n) {
-		if (!n || zoom >= 0.94) return;
-		const [x, y] = atlasPoint(n);
-		shiftX = x + aim.z;
-		shiftY = y - aim.x * Math.sin(atlasPitch);
-	}
 	// Keep the top island and its waterfall on the open side of the title.
 	function showcase() {
 		cameraMode("title");
@@ -1018,7 +937,6 @@ export function landscape(tv) {
 		t,
 		labels,
 		instant = false,
-		indicator,
 		rate = 1,
 		selected,
 		subjects = [],
@@ -1055,11 +973,11 @@ export function landscape(tv) {
 		center.lerp(target, k);
 		distance += ((roam ? free.distance : goal * zoom) - distance) * k;
 		const turn =
-			(roam ? free.angle : pan + yaw) +
+			(roam ? free.angle : pan) +
 			(context === "title" ? 0.115 * Math.sin(t * 0.00018) : 0) -
 			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
-		pitch += ((roam ? freePitch() : cameraPitch()) - pitch) * k;
+		pitch += ((roam ? freePitch() : slant) - pitch) * k;
 		mapDetail(allowCompact && overview && pitch > 1.33 && distance > 29);
 		camera.top = distance;
 		camera.bottom = -distance;
@@ -1106,10 +1024,6 @@ export function landscape(tv) {
 				y = Math.round((1 - pos.y) * 0.5 * innerHeight);
 			const transform =
 				"translate(" + x + "px," + y + "px) translate(-50%,-50%)";
-			if (indicator && !indicator.hidden && el.classList.contains("source")) {
-				indicator.style.left = x + "px";
-				indicator.style.top = y + "px";
-			}
 			if (el.dataset.last !== transform) {
 				el.style.transform = transform;
 				el.dataset.last = transform;
@@ -1130,10 +1044,10 @@ export function landscape(tv) {
 		cast,
 		sync,
 		network,
-		filter,
 		plan,
 		focus,
 		gather,
+		leave,
 		army: {
 			...army,
 			// The same places on the screen, for the fingers.
@@ -1156,7 +1070,6 @@ export function landscape(tv) {
 		resize,
 		adjust,
 		drag,
-		gesture,
 		islandAt,
 		hitAt,
 		crossingSpan,
@@ -1167,23 +1080,14 @@ export function landscape(tv) {
 		inView,
 		far: () => freeing() && free.distance > worldSpan * 0.62,
 		tile: () => innerHeight / (2 * distance),
-		roam: (on) => {
-			if (free.on === on) return;
-			free.on = on;
-			// Pick up exactly where the other camera was looking.
-			if (on && g) {
-				subject = null;
-				free.angle = angle;
-			}
-		},
+		home,
 		centerOnIsland,
 		recenter,
 		cameraMode,
 		direction,
-		followMap,
 		cameraState: () =>
 			freeing()
 				? { ...free, at: free.at.toArray(), pitch: freePitch() }
-				: { yaw, tilt, zoom, shiftX, shiftY },
+				: { zoom, shiftX, shiftY },
 	};
 }

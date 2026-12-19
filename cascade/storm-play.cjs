@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { aim, choose } = require("./choose.cjs");
 const { pathToFileURL } = require("node:url");
 (async () => {
 	const browser = await chromium.launch({
@@ -50,7 +51,7 @@ const { pathToFileURL } = require("node:url");
 			pathToFileURL(__dirname + "/Kingdoms.html").href + "?tv&pad",
 		);
 		await page.locator('nav [data-action="continue"]').click();
-		await pad("up", "tour", "tour");
+		await pad("map", "tour", "tour");
 		assert.match(await page.locator("#order").innerText(), /wild weather/i);
 		const after = await saved();
 		assert.equal(after.g.round, 2);
@@ -68,21 +69,8 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(resumed.handoff, undefined);
 		console.log("Wild weather applied once and preserved handoff on reload");
 		await open();
-		const pick = async (label) => {
-			for (let i = 0; i < 12; i++) {
-				if (
-					(await page.locator("#orders .chosen").innerText()).toLowerCase() ===
-					label
-				)
-					return;
-				await pad("down");
-			}
-			throw Error("Missing order " + label);
-		};
-		await pick("break bridge");
 		await pad("tour");
-		await snap("bridge-review");
-		await pad("tour");
+		await choose(page, "Break bridge", true);
 		const broken = (await state()).g.edges.filter((e) => e.broken);
 		assert.equal(broken.length, 1);
 		// The capital's broken and intact bridges, and the island below its falls.
@@ -96,38 +84,19 @@ const { pathToFileURL } = require("node:url");
 			below = top + 1;
 		await page.waitForTimeout(650);
 		await snap("bridge-break");
-		// Sweep across the broken bridge, an intact bridge, and the falls
-		// without resetting the stick or manually changing tools.
-		await pick("send troops");
-		const aim = async (to, label) => {
-			const selected = await page.evaluate(async (to) => {
-				const center = (el) => {
-					const r = el.getBoundingClientRect();
-					return [r.x + r.width / 2, r.y + r.height / 2];
-				};
-				const [x, y] = center(document.querySelector(".source"));
-				const [a, b] = center(
-					document.querySelector('#labels [data-id="' + to + '"]'),
-				);
-				const scale = 95 / Math.hypot(a - x, b - y);
-				tvAxes([(a - x) * scale, (b - y) * scale]);
-				await new Promise(requestAnimationFrame);
-				return [
-					document.querySelector("#orders .chosen").innerText,
-					Number(document.querySelector("#labels .dest").dataset.id),
-				];
-			}, to);
-			assert.deepEqual(selected, [label, to]);
+		// Each island offers what can be done there, whatever happened next door.
+		const offered = async (to) => {
+			await aim(page, to);
+			await pad("tour");
+			return page.locator("#list").innerText();
 		};
-		await aim(cut, "Build bridge");
-		await aim(span, "Send troops");
-		await aim(cut, "Build bridge");
-		await aim(below, "Send troops");
-		await aim(cut, "Build bridge");
-		await page.evaluate(() => tvAxes([]));
+		for (const [to, name] of [[span, /Attack/], [below, /Attack/], [cut, /Build bridge/]]) {
+			assert.match(await offered(to), name);
+			if (to !== cut) await pad("back");
+		}
 		assert.equal((await state()).g.orders, 1);
-		console.log("Aiming switches between repairs, open bridges and waterfalls");
-		await pad("tour", "tour");
+		console.log("Islands offer repairs, open bridges and waterfalls");
+		await choose(page, "Build bridge", true);
 		const repaired = await state();
 		assert.equal(repaired.g.edges.filter((e) => e.broken).length, 0);
 		assert.equal(repaired.g.lastOrder.type, "repair");
@@ -139,9 +108,8 @@ const { pathToFileURL } = require("node:url");
 			g.nodes.find((n) => n.owner === 1).owner = 0;
 			g.nodes[id].units = 6;
 		});
-		await pad("up", "up");
-		console.log(await page.locator("#order").innerText());
 		await pad("tour");
+		await choose(page, "Give to", true);
 		assert.equal((await state()).mode, "review");
 		await pad("back");
 		assert.equal((await state()).g.orders, 2);
@@ -150,7 +118,7 @@ const { pathToFileURL } = require("node:url");
 		assert.equal(s.g.orders, 1);
 		assert.ok(s.g.revived[1]);
 		assert.equal(s.g.nodes[s.id].owner, 0);
-		await pad("up", "tour", "tour");
+		await pad("map", "tour", "tour");
 		s = await state();
 		assert.equal(s.g.player, 1);
 		assert.equal(s.g.orders, 2);
@@ -170,11 +138,7 @@ const { pathToFileURL } = require("node:url");
 		assert.equal((await state()).weather.kind, locked);
 		await pad("rb");
 		const target = (await state()).weather;
-		await page.evaluate(() => {
-			tvAxes([90, 0]);
-			tvAction("map", true);
-			tvAxes([]);
-		});
+		await pad("tour");
 		assert.equal((await state()).weatherStage, "review");
 		assert.deepEqual((await state()).weather, target);
 		await snap("storm");
@@ -205,7 +169,7 @@ const { pathToFileURL } = require("node:url");
 			g.round = 4;
 			for (const n of g.nodes) if (n.owner === 1) n.owner = 0;
 		});
-		await pad("up", "tour", "tour");
+		await pad("map", "tour", "tour");
 		assert.equal((await state()).mode, "pass");
 		assert.match(
 			await page.locator("#order").innerText(),

@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { aim, choose } = require("./choose.cjs");
 const { pathToFileURL } = require("node:url");
 (async () => {
 	const browser = await chromium.launch({
@@ -78,79 +79,53 @@ const { pathToFileURL } = require("node:url");
 				await frame();
 			}, b);
 		};
-		await press(13);
-		assert.match(await page.locator("#orders .chosen").innerText(), /Recruit/);
-		await press(12);
-		await send([7], [0.82, 0.1, 0.65, 0.3]);
+		const rest = (await state()).camera;
+		await send([7], [0, 0, 0.65, 0.3]);
 		await page.waitForTimeout(140);
 		await send();
 		const camera = (await state()).camera;
 		assert.ok(
-			camera.yaw > 0 && camera.zoom < 1 && camera.tilt < 0,
+			camera.angle !== rest.angle && camera.distance < rest.distance && camera.lean !== rest.lean,
 			JSON.stringify(camera),
 		);
 		await press(11);
-		assert.equal((await state()).camera.zoom, 1);
-		await page.waitForTimeout(650);
-		const aim = await page.evaluate(() => {
-			const center = (el) => {
-				const r = el.getBoundingClientRect();
-				return [r.x + r.width / 2, r.y + r.height / 2];
-			};
-			const [x, y] = center(document.querySelector(".source"));
-			const target = document.querySelector(".dest");
-			const [a, b] = center(target),
-				d = Math.hypot(a - x, b - y);
-			return {
-				id: Number(target.dataset.id),
-				axes: [(a - x) / d, (b - y) / d, 0, 0],
-			};
-		});
-		const home = (await state()).id;
-		await send([], aim.axes);
-		assert.match(await page.locator("#keys").innerText(), /Y +Inspect/);
-		await send([3], aim.axes);
-		assert.equal((await state()).mode, "inspect");
-		assert.equal((await state()).id, home);
-		await send();
-		await press(1);
-		await page.evaluate((id) => {
-			const { g } = inspectMatch();
-			g.nodes[id].owner = g.player;
-		}, aim.id);
+		assert.equal((await state()).camera.angle, rest.angle);
+		const home = (await state()).picked.island;
 		const initial = (await state()).g;
-		// Let the camera return before aiming at the same place on screen.
-		await page.waitForTimeout(650);
-		await send([], aim.axes);
-		assert.match(await page.locator("#keys").innerText(), /Y +Select/);
-		await send([3], aim.axes);
-		await send([], aim.axes);
-		assert.equal((await state()).id, aim.id);
-		assert.equal((await state()).wide, false);
-		await send();
-		await press(3);
-		assert.ok((await state()).wide);
-		await press(3);
-		assert.equal((await state()).cursor, home);
-		await send([3], aim.axes);
-		await send();
-		assert.equal((await state()).wide, false);
-		assert.equal((await state()).id, home);
-		assert.deepEqual((await state()).g, initial);
-		console.log(
-			"Aim + Y inspected a neutral island and selected owned islands on board and map without an order",
-		);
-		await press(3);
-		assert.ok((await state()).wide);
+		// The D-pad steps to an island nobody here owns and A shows its choices.
+		await press(14);
+		const there = (await state()).picked.island;
+		assert.notEqual(there, home);
+		assert.notEqual(initial.nodes[there].owner, 0);
+		await aim(page, 1);
+		await press(0);
+		assert.equal((await state()).list.title, initial.nodes[1].name);
 		await press(1);
+		assert.equal((await state()).list, null);
+		// LB goes home from anywhere, and the left stick points too.
+		await press(4);
+		assert.equal((await state()).picked.island, home);
+		await send([], [-0.95, 0, 0, 0]);
+		await page.waitForFunction((id) => inspectMatch().picked.island !== id, home);
+		await send();
+		await aim(page, home);
+		await press(3);
+		assert.equal((await state()).list.title, "Your turn");
+		await choose(page, "Whole world", true);
+		assert.ok((await state()).far);
+		await press(3);
+		await choose(page, "Zoom in", true);
+		assert.equal((await state()).far, false);
+		assert.deepEqual((await state()).g, initial);
+		console.log("Stick and D-pad reached any island, its choices and the turn menu");
 		await press(2);
 		assert.equal((await state()).mode, "catalog");
+		await press(1);
 		await press(1);
 		await press(9);
 		assert.equal((await state()).mode, "menu");
 		await press(1);
-		await press(12);
-		assert.match(await page.locator("#orders .chosen").innerText(), /End turn/);
+		await press(3);
 		await press(0);
 		await send([0]);
 		assert.equal((await state()).mode, "pass");

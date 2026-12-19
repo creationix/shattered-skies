@@ -16,9 +16,13 @@ const { pathToFileURL } = require("node:url");
 		const state = () => p.evaluate(() => inspectMatch());
 		const camera = async () => (await state()).camera;
 		const initial = await state();
+		const rest = initial.camera;
+		const close = (a, b) => Math.abs(a - b) < 1e-6;
 		const reset = async () => {
 			await p.keyboard.press("0");
-			assert.deepEqual(await camera(), initial.camera);
+			const now = await camera();
+			assert.ok(close(now.angle, rest.angle) && close(now.lean, rest.lean) && close(now.distance, rest.distance));
+			return now;
 		};
 		const drag = async (x, y, dx, dy, button = "left") => {
 			await p.mouse.move(x, y);
@@ -28,32 +32,32 @@ const { pathToFileURL } = require("node:url");
 		};
 		if (process.env.SHOTS)
 			await p.screenshot({ path: process.env.SHOTS + "/mouse.png" });
-		await drag(520, 350, 150, 60);
-		const orbit = await camera();
-		assert.ok(Math.abs(orbit.yaw) > 0.5 && Math.abs(orbit.tilt) > 0.1);
-		assert.equal(orbit.shiftX, 0);
+		// A plain drag moves the world and keeps its directions.
+		await drag(400, 350, 150, 60);
+		const moved = await camera();
+		assert.notDeepEqual(moved.at, rest.at);
+		assert.equal(moved.angle, rest.angle);
+		assert.equal((await state()).list, null);
 		assert.equal((await state()).mode, "select");
-		await p.mouse.move(440, 300);
-		await p.mouse.wheel(0, -110);
-		await p.waitForFunction(() => inspectMatch().camera.zoom < 0.95);
-		const zoomed = await camera();
-		assert.ok(Math.abs(zoomed.shiftX) > 0.1);
-		await p.mouse.wheel(0, 110);
-		await p.waitForFunction(() => inspectMatch().camera.zoom > 0.99);
-		assert.ok(Math.abs((await camera()).shiftX) < 1e-6);
+		// Right-drag and Shift-drag turn it.
 		await reset();
-		await p.mouse.wheel(90, 0);
-		await p.waitForFunction(() => Math.abs(inspectMatch().camera.yaw) > 0.1);
+		await drag(410, 300, 100, 50, "right");
+		const turned = await camera();
+		assert.ok(Math.abs(turned.angle - rest.angle) > 0.1 && turned.lean !== rest.lean);
 		await reset();
 		await p.keyboard.down("Shift");
 		await drag(400, 300, 125, -50);
 		await p.keyboard.up("Shift");
-		assert.ok((await camera()).shiftX < -1);
-		assert.equal((await camera()).yaw, 0);
-		await reset();
-		await drag(410, 300, 100, 50, "right");
-		assert.ok((await camera()).shiftX < -1);
-		await reset();
+		assert.notEqual((await camera()).angle, rest.angle);
+		const before = await reset();
+		await p.mouse.move(440, 300);
+		await p.mouse.wheel(0, -110);
+		await p.waitForFunction((d) => inspectMatch().camera.distance < d * 0.97, before.distance);
+		await p.mouse.wheel(0, 110);
+		await p.waitForFunction((d) => inspectMatch().camera.distance > d * 0.99, before.distance);
+		await p.mouse.wheel(90, 0);
+		await p.waitForFunction((x) => inspectMatch().camera.at[0] !== x, before.at[0]);
+		const still = await reset();
 		await p.evaluate(() => {
 			for (const [type, scale] of [
 				["gesturestart", 1],
@@ -70,25 +74,25 @@ const { pathToFileURL } = require("node:url");
 				document.querySelector("canvas").dispatchEvent(e);
 			}
 		});
-		assert.ok(Math.abs((await camera()).zoom - 1 / 1.6) < 1e-5);
+		assert.ok(Math.abs((await camera()).distance - still.distance / 1.6) < 1e-3);
 		await reset();
-		await p.keyboard.press("m");
-		await drag(460, 300, 130, 20);
-		assert.ok((await state()).wide && Math.abs((await camera()).shiftX) > 1);
-		assert.equal((await camera()).yaw, 0);
-		await p.keyboard.press("Escape");
+		// Arranging a building has its own flat view.
 		await p.keyboard.press("b");
 		await drag(390, 300, 130, 50);
-		assert.equal((await camera()).yaw, 0);
 		assert.ok(Math.abs((await camera()).shiftX) > 1);
 		await p.keyboard.press("Escape");
-		await p.waitForTimeout(650);
-		const label = p.locator('#labels [data-id="1"]');
-		const dest = await label.boundingBox();
-		await p.mouse.click(dest.x + dest.width / 2, dest.y + dest.height / 2);
-		assert.equal((await state()).mode, "inspect");
-		assert.match(await p.locator("#keys").innerText(), /Esc/i);
 		await p.keyboard.press("Escape");
+		await p.waitForTimeout(650);
+		// One click points at an island and shows its choices. Open sky closes them.
+		const dest = await p.locator('#labels [data-id="1"]').boundingBox();
+		await p.mouse.click(dest.x + dest.width / 2, dest.y + dest.height / 2);
+		assert.equal((await state()).picked.island, 1);
+		assert.equal((await state()).list.title, initial.g.nodes[1].name);
+		await p.locator("#list .act", { hasText: "Attack" }).click();
+		assert.equal((await state()).mode, "review");
+		await p.keyboard.press("Escape");
+		await p.keyboard.press("Escape");
+		assert.equal((await state()).list, null);
 		assert.deepEqual((await state()).g, initial.g);
 		await p.reload();
 		await p.waitForFunction(() => !!window.inspectMatch);
@@ -98,24 +102,25 @@ const { pathToFileURL } = require("node:url");
 		await p.clock.pauseAt(new Date(2026, 1, 1, 0, 1));
 		await p.evaluate(() => {
 			inspectMatch().g.computers = [false, true, false, false];
-			for (const a of ["up", "tour", "tour"]) tvAction(a);
+			for (const a of ["capture", "tour", "tour"]) tvAction(a);
 		});
 		const waiting = await state();
 		assert.equal(waiting.mode, "cpu");
 		await drag(420, 310, 125, 0);
-		assert.ok(Math.abs((await camera()).yaw) > 0.5);
+		assert.equal((await camera()).angle, rest.angle);
+		await drag(420, 310, 125, 0, "right");
+		assert.notEqual((await camera()).angle, rest.angle);
 		await reset();
 		await p.keyboard.press("ArrowLeft");
-		assert.ok((await camera()).yaw < 0);
+		assert.notEqual((await camera()).angle, rest.angle);
 		assert.deepEqual((await state()).g, waiting.g);
 		await p.keyboard.press("Enter");
 		await p.clock.resume();
 		await p.waitForFunction(() => inspectMatch().mode === "pass");
-		assert.equal((await camera()).yaw, 0);
 		console.log("Mouse and arrow orbit during CPU play, fast forward and fresh handoff passed");
 		assert.deepEqual(errors, []);
 		console.log(
-			"Mouse orbit, scroll, pinch, reset, board/map/grid panning and island clicks passed",
+			"Mouse pan, turn, scroll, pinch, reset, grid panning and island clicks passed",
 		);
 	} finally {
 		await browser.close();

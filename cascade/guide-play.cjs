@@ -121,24 +121,29 @@ const assert = require("node:assert/strict");
 				return all;
 			}, kind);
 			const all = pages.join("\n");
-			assert.match(pages[4], /Ore Rig/);
-			assert.match(pages[4], /Guildhall/);
-			assert.match(pages[4], /Grand Clock/);
-			assert.match(pages[5], /Windrid/);
-			assert.match(pages[6], /Capital/);
+			const find = (title) => pages.find((p) => p.replace(/\s+/g, " ").includes(" OF 9 " + title + " ")) ?? "";
+			const build = find("Build"),
+				point = find("Point, then choose");
+			assert.match(find("What islands give"), /Capital/);
+			assert.match(build, /Ore Rig/);
+			assert.match(build, /Guildhall/);
+			assert.match(build, /Grand Clock/);
+			assert.match(find("Crafts"), /Windrid/);
 			assert.doesNotMatch(all, /\b(factory|factories|depot)\b/i);
 			if (kind !== "TV remote") assert.doesNotMatch(all, /\bOK\b|\bremote\b/i);
 			if (kind !== "Gamepad")
 				assert.doesNotMatch(all, /D-pad|\bLB\b|\bRB\b|\bLT\b|\bRT\b/);
 			if (kind === "Keyboard") {
-				assert.match(pages[0], /Enter/);
-				assert.match(pages[0], /Esc/);
-				assert.match(pages[1], /Build\s+B\s+Crafts\s+Ore only\s+Island map\s+M/);
-				assert.match(pages[4], /Press R to rotate/);
+				assert.match(point, /Enter/);
+				assert.match(point, /M opens the turn menu/);
+				assert.match(build, /Press R to turn it/);
 			}
-			if (kind === "Touch") assert.match(pages[0], /Pinch to zoom and twist/);
-			if (kind === "TV remote") assert.match(pages[4], /Hold OK/);
-			if (kind === "Gamepad") assert.match(pages[4], /LB or RB/);
+			if (kind === "Touch") assert.match(point, /Pinch and twist/);
+			if (kind === "TV remote") {
+				assert.match(point, /Hold OK for the turn menu/);
+				assert.match(build, /Hold OK to turn it/);
+			}
+			if (kind === "Gamepad") assert.match(build, /LB or RB/);
 			if (tablet) await page.locator('.guideNav [data-key="back"]').tap();
 			else await press("back");
 			await choose(page.locator('nav [data-action="new"]'));
@@ -147,23 +152,21 @@ const assert = require("node:assert/strict");
 			assert.match(
 				await hints(),
 				kind === "Keyboard"
-					? /Enter +Review/
+					? /Enter +Choose/
 					: kind === "TV remote"
-						? /Hold OK/
+						? /Hold OK +Turn menu/
 						: kind === "Touch"
 							? /Recruit 3/
-							: /Y +Map/,
+							: /Y +Turn menu/,
 			);
 			if (kind === "Keyboard") {
 				await page.keyboard.press("m");
-				assert.match(await hints(), /Esc +Cancel/);
+				assert.match(await hints(), /Esc +Close/);
 				await page.keyboard.press("Escape");
 				await page.keyboard.press("b");
 				await page.keyboard.press("Enter");
 				assert.match(await hints(), /R +Rotate/);
-				await page.keyboard.press("Escape");
-				await page.keyboard.press("Escape");
-				await page.keyboard.press("Escape");
+				for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
 				await page.locator('[data-action="help"]').click();
 				await page.locator('.guideNav [data-key="tour"]').click();
 				await expectKind("Keyboard");

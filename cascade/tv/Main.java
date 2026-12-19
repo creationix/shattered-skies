@@ -71,7 +71,7 @@ public class Main extends Activity {
   });
   setContentView(view);
   if(benchmark)view.loadUrl(gameUrl+"&test&benchmark");
-  else if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl(gameUrl+(getIntent().getBooleanExtra("demo",false)?"&demo":"")+(getIntent().getBooleanExtra("construction",false)?"&construction":""));
+  else if(!getIntent().getBooleanExtra("profile",false)&&!getIntent().getBooleanExtra("editor",false))view.loadUrl(gameUrl);
   else view.loadUrl("file:///android_asset/index.html?tv"+(getIntent().getBooleanExtra("profile",false)?"&profile":"")+(getIntent().getBooleanExtra("compare",false)?"&compare":""));
  }
  private void releaseView() {

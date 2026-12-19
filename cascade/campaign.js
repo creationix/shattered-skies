@@ -77,12 +77,13 @@ import {
 import { chapters, guide } from "./guide.js";
 import { crafts, recruits, unready } from "./crafts.mjs";
 import { engineName, hasEngine } from "./engine.mjs";
-import { corps, draft, enough, squad, stand, strike, trains } from "./corps.mjs";
+import { corps, draft, squad, stand, strike } from "./corps.mjs";
 import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
 import { growth, numeral, rewardPanel } from "./level-menu.js";
+import { lessons, nextTip } from "./tips.mjs";
 import { level, offers, rewards, rising } from "./levels.mjs";
-import { orderPicker, navigate } from "./orders.js";
-import { aimOrder, controls, stepper, spatial } from "./sticks.mjs";
+import { controls, stepper } from "./sticks.mjs";
+import { deeds, hop, senders } from "./pointing.mjs";
 import {
 	cells,
 	fit,
@@ -115,7 +116,7 @@ import {
 	projected,
 } from "./routes.mjs";
 import { finale } from "./finale.mjs";
-import { landscape, ink, atlasPoint } from "./crossing.js";
+import { landscape, ink } from "./crossing.js";
 const $ = (id) => document.getElementById(id),
 	params = new URLSearchParams(location.search),
 	tv = params.has("tv"),
@@ -126,25 +127,22 @@ lockPageZoom();
 let g = generateMap(724),
 	id = owned(g, 0)[0].id,
 	index = 0,
-	wide = false,
-	band = -1;
+	wide = false;
 const saveKey = "cascades-match-v1";
 const persist = !params.has("test");
-let demo = params.has("demo"),
-	atTitle = persist && !demo,
+let atTitle = persist,
 	hasSave = false,
-	returnMatch = null,
 	previous = null,
 	handoff = null,
 	resultPad = false;
-const updates = persist && !demo ? window.appUpdate : null;
+const updates = persist ? window.appUpdate : null;
 const website =
 	/^https?:$/.test(location.protocol) && location.pathname.startsWith("/play/");
 // Every saved game keeps a journal of its turns and actions, on every device,
 // and finished games stay on the device for feedback and training.
 const recording = persist && !params.has("benchmark"),
 	appVersion = updates?.current ?? SKIES_VERSION;
-// The desktop, TV and tablet packages, demos and test boards never send games.
+// The desktop, TV and tablet packages and test boards never send games.
 const submit =
 	website && updates && !params.has("native") && !params.has("benchmark")
 		? reports()
@@ -206,7 +204,7 @@ function restore() {
 	} catch {}
 }
 function save(updateStamp) {
-	if (!persist || demo || atTitle) return false;
+	if (!persist || atTitle) return false;
 	if (journal && !journal.finish && journal.turns.length) {
 		const last = journal.turns.at(-1);
 		if (g.wildWeather) last.wild = g.wildWeather;
@@ -244,18 +242,14 @@ function save(updateStamp) {
 	} catch {}
 	return false;
 }
-if (!demo) restore();
+restore();
 const resumeAfterUpdate = hasSave && !atTitle;
-g.secondChances = !demo;
+g.secondChances = true;
 const view = landscape(tv);
 view.load(g);
 const battlefield = view.army;
 const source = () => g.nodes[id],
-	actions = () => {
-		const list = choices(g, id);
-		if (!demo && list.length && !cpu(g)) list.push({ type: "map" });
-		return list;
-	},
+	actions = () => choices(g, id),
 	current = () => actions()[index];
 // What an island gives each turn: points, troops and ore, as small badges.
 const icon = (path) =>
@@ -333,7 +327,7 @@ let mode = atTitle ? "menu" : savedMode(),
 	page = 0;
 wide = !atTitle && g.done;
 const wrap = (n, len) => (n + len) % len;
-const touching = () => input === touchscreen && !demo;
+const touching = () => input === touchscreen;
 const keys = (items) =>
 	items
 		// Touch shows only things to tap. The guide teaches the gestures.
@@ -366,11 +360,28 @@ const settlement = (n) =>
 const garrison = (n) => n.name + " · " + troops(n.units) + badges(n);
 const label = (n) => n.name + " · " + n.units + badges(n);
 const kind = (n) => bands[n.tier] + " · " + settlement(n);
+// Tips belong to the device, like the sound settings.
+const tipsKey = "skies-tips-v1";
+let learned = lessons;
+try {
+	if (persist) learned = JSON.parse(localStorage.getItem(tipsKey)) ?? [];
+} catch {}
+function teach(list) {
+	learned = list;
+	try {
+		if (persist) localStorage.setItem(tipsKey, JSON.stringify(list));
+	} catch {}
+}
+function did(lesson) {
+	if (lessons.includes(lesson) && !learned.includes(lesson))
+		teach([...learned, lesson]);
+}
+const tipsOn = () => lessons.some((lesson) => !learned.includes(lesson));
 let menuPage = "main";
 // Revision can finish downloading while a player is choosing an order.
 // Only the idle title or an explicit command from the pause menu may reload.
 async function applyUpdate() {
-	if (!updates?.waiting || updating || demo) return;
+	if (!updates?.waiting || updating) return;
 	if (!navigator.onLine) {
 		updateError = "Reconnect to update";
 	} else if (!atTitle && !save(String(Date.now()))) {
@@ -400,6 +411,7 @@ function menu() {
 			["effects", "Sound effects", effectsSetting()],
 			["ambience", "Island ambience", ambienceSetting()],
 			["anthem", "Victory music", anthemSetting()],
+			["tips", "First-match tips", tipsOn() ? "On" : "Off"],
 			...(!atTitle && fixed(g) && !g.done
 				? [["split", "Switch to free-for-all"]]
 				: []),
@@ -409,7 +421,7 @@ function menu() {
 		return [
 			...(hasSave ? [["continue", g.done ? "Final score" : "Continue"]] : []),
 			["new", "New match"],
-			["help", "Story &amp; how to play"],
+			["help", "How to play"],
 			["fly", "Fly the Isles"],
 			["settings", "Settings"],
 			...(website ? [["website", "Back to website"]] : []),
@@ -605,6 +617,9 @@ function menuKey(k, step, arrow) {
 		case "anthem":
 			toggleAnthem();
 			break;
+		case "tips":
+			teach(tipsOn() ? lessons : []);
+			break;
 		case "effects":
 			toggleEffects();
 			break;
@@ -639,7 +654,7 @@ function toTitle() {
 	hasSave = true;
 	handoff = pausedHandoff ? { report, pad: pausedHandoff.pad } : null;
 	resultPad = !!g.lastOrder && input.pad;
-	pausedHandoff = cursor = null;
+	pausedHandoff = null;
 	atTitle = true;
 	wide = false;
 	row = 0;
@@ -737,145 +752,37 @@ let input =
 	(!atTitle && device !== touchscreen && (resultPad || handoff?.pad))
 		? gamepad
 		: device;
-let cursor = null,
-	inspected = null,
-	launch = null;
-// The map cursor visits every island. Next jumps between the player's own.
-function selectOnMap(k, ax = 0, ay = 0) {
-	const candidates = g.nodes.filter((n) => band < 0 || n.tier === band),
-		mine = candidates.filter((n) => n.owner === g.player);
-	if (!candidates.includes(cursor))
-		cursor = mine.includes(source()) ? source() : mine[0] ?? candidates[0];
-	if (!k && !ax && !ay) return;
-	if (k === "next") {
-		if (mine.length) cursor = mine[(mine.indexOf(cursor) + 1) % mine.length];
-	} else
-		cursor = spatial(
-			candidates,
-			cursor,
-			atlasPoint,
-			k ? Number(k === "right") - Number(k === "left") : ax,
-			k ? Number(k === "down") - Number(k === "up") : ay,
-		);
-}
-// Change islands, keeping the same target when the new one can reach it too.
-function standOn(next) {
-	const to = current()?.to;
-	id = next;
-	index = Math.max(
-		0,
-		actions().findIndex((o) => o.type === "move" && o.to === to),
-	);
-}
-// The order A would review against the inspected island, and where it starts.
-function approach() {
-	if (inspected.owner === g.player) return null;
-	if (!wide && launch == null && current()?.to === inspected.id)
-		return { from: source(), order: current() };
-	const sides = approaches(g, inspected);
-	const from =
-		sides.find((n) => n.id === launch) ??
-		sides.sort((a, b) => strike(b) - strike(a))[0];
-	return (
-		from && {
-			from,
-			order: choices(g, from.id).find(
-				(o) => o.type === "move" && o.to === inspected.id,
-			),
-		}
-	);
-}
-// The next of the player's islands that can also reach this target.
-function otherSide(b) {
-	const sides = approaches(g, b);
-	return sides.length > 1
-		? sides[(sides.indexOf(source()) + 1) % sides.length]
-		: null;
-}
-function look(n) {
-	inspected = n;
-	launch = null;
-	mode = "inspect";
-}
-// Step from the inspected island to the neighbor lying that way on screen.
-function hop(x, y) {
-	const near = linked(g, inspected);
-	const i = aimOrder(
-		near.map((n) => ({ to: n.id })),
-		(to) => view.direction(inspected, g.nodes[to]),
-		x,
-		y,
-	);
-	sound(i < 0 ? "error" : "step");
-	if (i < 0) return;
-	look(near[i]);
-	view.centerOnIsland();
-	drawUI();
-}
-// Which connections to draw: the whole web on the map, the neighbors of an
-// inspected island, or the other sides from which the target can be reached.
+// The crossings that meet at whatever is selected.
 function connections() {
-	if (demo || g.done || cpu(g) || ["pass", "review", "travel"].includes(mode)) return [];
-	const line = (a, b, e, width) => ({
-		a: e.a,
-		b: e.b,
-		width,
-		owner:
-			a.owner === b.owner && a.owner !== neutral
-				? a.owner
-				: width > 0.1 && (a.owner === g.player || b.owner === g.player)
-					? g.player
-					: null,
-		oneWay: width > 0.1 && e.kind === "falls" && !e.updraft,
-	});
-	const near = touching() && mode === "select";
-	if (near && picked?.edge != null) {
-		const e = g.edges[picked.edge];
-		return [line(g.nodes[e.a], g.nodes[e.b], e, 0.2)];
-	}
-	if (near && !picked) return [];
-	const close = near || mode === "inspect",
-		seen = near ? g.nodes[picked.island] : close ? inspected : wide ? cursor : null;
-	if (!close && (mode !== "select" || !wide)) {
-		const to = mode === "select" ? current()?.to : null;
-		if (to == null || current().type !== "move") return [];
-		const sides = approaches(g, g.nodes[to]).filter((n) => n.id !== id);
-		return g.edges
-			.filter((e) =>
-				sides.some((n) =>
-					(e.a === n.id && e.b === to) || (e.b === n.id && e.a === to)),
-			)
-			.map((e) => line(g.nodes[e.a], g.nodes[e.b], e, 0.11));
-	}
-	return g.edges.flatMap((e) => {
-		const a = g.nodes[e.a],
-			b = g.nodes[e.b],
-			joined = a === seen || b === seen;
-		if (e.broken || (close && !joined)) return [];
-		if (wide && band >= 0 && (a.tier !== band || b.tier !== band)) return [];
-		return [line(a, b, e, close ? 0.11 : joined ? 0.3 : 0.1)];
-	});
+	if (g.done || cpu(g) || mode !== "select" || !picked) return [];
+	const line = (e) => {
+		const [a, b] = [g.nodes[e.a], g.nodes[e.b]];
+		return {
+			a: e.a,
+			b: e.b,
+			width: picked.edge != null ? 0.2 : 0.11,
+			owner:
+				a.owner === b.owner && a.owner !== neutral
+					? a.owner
+					: a.owner === g.player || b.owner === g.player
+						? g.player
+						: null,
+			oneWay: e.kind === "falls" && !e.updraft,
+		};
+	};
+	if (picked.edge != null) return [line(g.edges[picked.edge])];
+	return g.edges
+		.filter((e) => !e.broken && [e.a, e.b].includes(picked.island))
+		.map(line);
 }
-// Tappable names of the islands a march on this one could start from.
-const sideButtons = (sides, chosen) =>
-	'<span class="sides">' +
-	sides
-		.map(
-			(n) =>
-				'<button data-from="' +
-				n.id +
-				'"' +
-				(n === chosen ? ' class="chosen"' : "") +
-				">" +
-				label(n) +
-				"</button>",
-		)
-		.join("") +
-	"</span>";
-// Touch: whatever is selected decides which buttons appear. The selection is
-// an island, or a bridge or waterfall by its edge.
+// Whatever is selected decides what can be done. Fingers and the mouse tap an
+// island, and arrows and sticks point at one. Touch also selects a bridge or
+// waterfall by its edge.
 let picked = { island: id },
 	acts = [];
+// The open list on the right: an island's deeds, the plans or the turn.
+let list = null,
+	opened = null;
 const act = (title, detail, run, cls = "") =>
 	'<button class="act ' +
 	cls +
@@ -889,10 +796,29 @@ const act = (title, detail, run, cls = "") =>
 	"</small></button>";
 const same = (o, x) =>
 	["type", "to", "edge", "recipient", "unit"].every((k) => o[k] === x[k]);
-function begin(from, order) {
+function begin(from, order, giving = false) {
 	id = from;
 	index = actions().findIndex((o) => same(o, order));
-	key("tour");
+	opened = list;
+	list = null;
+	if (order.type === "build") openPlans();
+	else if (!preview(g, id, current()).error) {
+		mode = "review";
+		aid = giving;
+		count = 0;
+		if (order.type === "move") muster();
+	}
+	sound("open");
+	drawUI();
+}
+// The list already showed the price and the result, so choosing is deciding.
+function settle(from, order) {
+	id = from;
+	index = actions().findIndex((o) => same(o, order));
+	list = null;
+	commit();
+	save();
+	drawUI();
 }
 // One button for an order, with its odds or the reason it can't be given.
 function offer(from, order, title) {
@@ -1039,7 +965,269 @@ function placeSpots() {
 		if (el.style.transform !== to) el.style.transform = to;
 	}
 }
+// Everything on offer at the island under the cursor.
+function islandItems(n) {
+	const name = (i) => g.nodes[i].name,
+		help = senders(g, n).length;
+	return deeds(g, n).map(({ kind, from, order, text, error }) => {
+		const item = (title, detail, run = () => settle(from, order)) => ({
+			kind,
+			title,
+			detail: error || detail,
+			run: error ? null : run,
+		});
+		const other = name(order.to === n.id ? from : order.to ?? from);
+		switch (kind) {
+			case "attack":
+				return item(
+					"Attack",
+					text.replace("Capture · ", "") +
+						" · From " +
+						(help > 1 ? help + " sides" : other),
+					() => begin(from, order),
+				);
+			case "recruit":
+				return item(
+					recruiting(n, order.unit),
+					draft(n, order.unit).cost + " ore · " + n.units + " → " +
+						(n.units + draft(n, order.unit).count) + " troops",
+				);
+			case "build":
+				return item("Build", "From 1 ore", () => begin(from, order));
+			case "bring":
+				return item(
+					"Bring troops",
+					"From " + (help > 1 ? help + " islands" : other),
+					() => begin(from, order),
+				);
+			case "aid":
+				return item("Give troops", "To " + kingdom(g, n.owner), () =>
+					begin(from, order, true),
+				);
+			case "cut":
+			case "repair":
+				return item(
+					kind === "cut" ? "Break bridge" : "Build bridge",
+					bridgeCosts[kind] + " ore · To " + other,
+				);
+			case "revive":
+				return item("Give to " + kingdom(g, order.recipient), "Brings them back", () =>
+					begin(from, order),
+				);
+		}
+	});
+}
+// What belongs to the turn instead of a place.
+function turnItems() {
+	const gift = actions().find((o) => o.type === "donate"),
+		short = gift && preview(g, id, gift).error;
+	return [
+		{
+			title: "End turn",
+			detail: "Bank " + points(g, g.player) + " pts",
+			run: () => begin(id, { type: "end" }),
+		},
+		...(g.crafts
+			? [
+					{
+						title: "Crafts",
+						detail: g.learned ? "Learned this turn" : g.ore[g.player] + " ore to spend",
+						run: openCrafts,
+					},
+				]
+			: []),
+		...(gift
+			? [
+					{
+						title: "Extra action",
+						detail:
+							short || "Give " + gift.cost + " ore to " + kingdom(g, gift.recipient),
+						run: short ? null : () => settle(id, gift),
+					},
+				]
+			: []),
+		{
+			title: view.far() ? "Zoom in" : "Whole world",
+			detail: view.far() ? "Back to the island" : "See every island",
+			run: () => {
+				list = null;
+				view.soar(subjects());
+				drawUI();
+			},
+		},
+	];
+}
+function planItems() {
+	const a = source();
+	return structures.map((kind, i) => {
+		const plan = plans[kind];
+		const why = duplicateClock({ kind })
+			? "Already hold one"
+			: g.ore[g.player] < plan.cost
+				? "Needs " + plan.cost + " ore"
+				: fit(a, kind)
+					? ""
+					: "No room";
+		return {
+			title: plan.name + " · " + plan.cost + " ore",
+			detail: why || plan.benefit,
+			run: why
+				? null
+				: () => {
+						choosePlan(i);
+						mode = "place";
+						drawUI();
+					},
+		};
+	});
+}
+// Choices always open in the same place, whatever they are about.
+function listed() {
+	if (mode === "catalog")
+		return { title: "Build on " + source().name, items: planItems(), at: piece };
+	if (!list) return null;
+	const n = g.nodes[picked.island];
+	return list.turn
+		? { title: "Your turn", items: turnItems(), at: list.at }
+		: { title: n.name, items: islandItems(n), at: list.at };
+}
+function chosen() {
+	const { items, at } = listed();
+	if (items[at].run) items[at].run();
+	else sound("error");
+}
+function openList(turn = false, kind) {
+	list = { turn, at: 0 };
+	const { items } = listed();
+	if (!items.length) {
+		list = null;
+		return false;
+	}
+	list.at = Math.max(0, items.findIndex((o) => (kind ? o.kind === kind : o.run)));
+	return true;
+}
+function drawList() {
+	const open = listed();
+	$("list").hidden = !open;
+	if (!open) return;
+	$("list").innerHTML =
+		"<h2>" +
+		open.title +
+		"</h2>" +
+		open.items
+			.map((o, i) => act(o.title, o.detail, o.run, i === open.at ? "chosen" : ""))
+			.join("");
+}
+// The board for controllers and keys. The cursor can rest on any island.
+function drawPointed(snap) {
+	acts = [];
+	if (!g.nodes[picked?.island]) picked = { island: id };
+	const n = g.nodes[picked.island],
+		mine = n.owner === g.player,
+		[lead] = senders(g, n);
+	const { text, error } =
+		deeds(g, n).find((d) => ["attack", "bring"].includes(d.kind)) ?? {};
+	$("labels").innerHTML = g.nodes
+		.map((x) =>
+			token(
+				x,
+				x === n ? "dest cursor" : x.owner === g.player ? "candidate" : "neighbor",
+				x === n ? x.name : "",
+			),
+		)
+		.join("");
+	$("order").innerHTML =
+		cell(mine ? "Yours" : kingdom(g, n.owner) || "Neutral", garrison(n)) +
+		cell(settlement(n), islandYield(n)) +
+		cell(strength(n) + " defense", shield(n)) +
+		(mine
+			? ""
+			: lead
+				? cell(verbFor(n) + " from " + lead.name, error || text)
+				: cell("Out of reach", "No way here from your land"));
+	const { items, at } = listed() ?? {};
+	$("keys").hidden = false;
+	$("keys").innerHTML = keys(
+		items
+			? [
+					["", "▲ ▼  Choose"],
+					...(items[at].run ? [["tour", input.confirm + "  " + items[at].title]] : []),
+					["back", input.cancel + "  Close"],
+				]
+			: [
+					["", (input.pad ? "LS" : "✥") + "  Move"],
+					// Islands out of reach are only for looking at.
+					...(deeds(g, n).length ? [["tour", input.confirm + "  Choose"]] : []),
+					["map", input.map + "  Turn menu"],
+					...(input.pad && owned(g).length > 1 ? [["rb", "LB / RB  Yours"]] : []),
+					["back", input.cancel + "  Pause"],
+				],
+	);
+	drawList();
+	view.cameraMode("board");
+	view.leave();
+	view.focus(n, null, null, false, snap);
+	drawModal();
+}
+// Move the cursor to the next island that way on the screen.
+function point(x, y) {
+	const from = g.nodes[picked?.island] ?? source();
+	const next = hop(g.nodes, from, (n) => view.direction(from, n), x, y);
+	if (next === from) return sound("error");
+	pick({ island: next.id });
+	drawUI();
+}
+function pointKey(k) {
+	unlock();
+	const open = listed(),
+		x = Number(k === "right") - Number(k === "left"),
+		y = Number(k === "down") - Number(k === "up");
+	if (k === "menu" || (k === "back" && !open)) {
+		sound("back");
+		openMenu();
+	} else if (k === "back") {
+		sound("back");
+		list = null;
+	} else if (k === "map" || k === "capture") {
+		if (list?.turn) list = null;
+		else openList(true);
+		sound(list ? "open" : "back");
+	} else if (k === "build" || k === "seed") {
+		const n = g.nodes[picked.island];
+		if (n.owner !== g.player || !g.ore[g.player]) sound("error");
+		else {
+			openList(false, "build");
+			begin(n.id, { type: "build" });
+		}
+		return;
+	} else if (k === "lb" || k === "rb") {
+		const mine = owned(g),
+			i = mine.findIndex((n) => n.id === picked.island);
+		list = null;
+		pick({ island: mine[wrap(i < 0 ? 0 : i + (k === "lb" ? -1 : 1), mine.length)].id });
+	} else if (k === "tour") {
+		if (open) return chosen();
+		sound(openList() ? "open" : "error");
+	} else if (open) {
+		if (!y) return;
+		list.at = wrap(open.at + y, open.items.length);
+		sound("step");
+	} else if (x || y) return point(x, y);
+	drawUI();
+}
+function touchKey(k) {
+	if (k === "capture" || k === "map") view.soar(subjects());
+	// The system Back gesture clears a selection before it opens the menu.
+	else if (k === "back" && picked) picked = null;
+	else if (k === "back" || k === "menu") {
+		unlock();
+		sound("back");
+		openMenu();
+	}
+	drawUI();
+}
 function drawPicked(snap) {
+	list = null;
 	acts = [];
 	const n = picked && g.nodes[picked.island],
 		e = picked && g.edges[picked.edge];
@@ -1092,7 +1280,6 @@ function drawPicked(snap) {
 	$("keys").innerHTML = buttons;
 	$("keys").hidden = !buttons;
 	stackButtons();
-	$("orders").hidden = $("indicator").hidden = true;
 	$("dock").innerHTML =
 		act("Menu", "", () => key("menu")) +
 		(g.crafts
@@ -1137,8 +1324,17 @@ function muster() {
 			// Call on neighbors only until the island should fall.
 			if (route) squads.push(squad(a, route.edge, likely(plan().result) ? 0 : a.units - 1));
 		}
-	if (touching())
-		view.gather(b, squads.map((s) => [g.nodes[s.id], g.edges[s.edge]]));
+	view.gather(b, squads.map((s) => [g.nodes[s.id], g.edges[s.edge]]));
+}
+// Friendly troops leave from one island at a time. Change which.
+function nextSender(step) {
+	const b = g.nodes[current().to],
+		ready = senders(g, b).filter((a) => a.units > 1);
+	if (ready.length < 2) return false;
+	id = ready[wrap(ready.indexOf(source()) + step, ready.length)].id;
+	index = actions().findIndex((o) => o.type === "move" && o.to === b.id);
+	muster();
+	return true;
 }
 const likely = (r) => r.wins ?? r.chance > 0.5;
 // The order that the squads add up to.
@@ -1213,8 +1409,7 @@ function actOut(from, order, count, rate = 1) {
 	const result = issue(structuredClone(g), from, order, count);
 	if (result.error) return 0;
 	const scene = skirmish({ from, order, count, result });
-	if (touching())
-		view.gather(scene.target, scene.sides.map((s) => [s.node, s.edge]));
+	view.gather(scene.target, scene.sides.map((s) => [s.node, s.edge]));
 	return battlefield.play(scene, rate, () => sound("clash"));
 }
 // Controllers and keys change one island at a time.
@@ -1227,8 +1422,14 @@ function marchBar(b, who = b.name) {
 			"◀ Send " + count + " of " + n.units + " ▶",
 		) +
 		cell(
-			squads.length > 1 ? "▲▼ From " + n.name : "At " + n.name,
-			n.units - count + " stay behind",
+			(squads.length > 1 ||
+			((aid || allied(g, b.owner, g.player)) &&
+				senders(g, b).filter((a) => a.units > 1).length > 1)
+				? "▲▼ "
+				: "") +
+				"From " +
+				n.name,
+			n.units - count + (n.units - count === 1 ? " stays" : " stay") + " behind",
 		) +
 		cell(garrison(b), result.text)
 	);
@@ -1329,28 +1530,8 @@ function drawPlans() {
 	$("order").innerHTML =
 		cell("Build on " + a.name, g.ore[g.player] + " ore") + cell("Growth", growth(a));
 	$("keys").innerHTML =
-		structures
-			.map((kind, i) => {
-				const plan = plans[kind];
-				const why = duplicateClock({ kind })
-					? "Already hold one"
-					: g.ore[g.player] < plan.cost
-						? "Needs " + plan.cost + " ore"
-						: fit(a, kind)
-							? ""
-							: "No room";
-				return act(
-					plan.name + " · " + plan.cost + " ore",
-					why || plan.benefit,
-					why
-						? null
-						: () => {
-								choosePlan(i);
-								mode = "place";
-								drawUI();
-							},
-				);
-			})
+		planItems()
+			.map((o) => act(o.title, o.detail, o.run))
 			.join("") + act("Cancel", "", () => key("back"));
 	stackButtons();
 }
@@ -1401,6 +1582,7 @@ function lookAt(hit) {
 	view.lookAt(g.nodes[hit.island] ?? g.nodes[e.a], e && g.nodes[e.b]);
 }
 function pick(hit) {
+	did("look");
 	picked = hit;
 	if (g.nodes[hit.island]?.owner === g.player) {
 		id = hit.island;
@@ -1417,6 +1599,9 @@ function choosePlan(i) {
 		a = source();
 	placement = fit(a, kind, true) || { kind, x: 0, z: 0, turn: 0 };
 	mode = "catalog";
+}
+function openPlans() {
+	choosePlan(Math.max(0, structures.findIndex((kind) => fit(source(), kind))));
 }
 function footprint(p) {
 	const lots = cells(p);
@@ -1461,16 +1646,12 @@ function buildPanel(a) {
 				" · " +
 				spec.tiles.length +
 				(spec.tiles.length === 1 ? " tile" : " tiles"),
-			(select ? "◀ " : "") + spec.name + (select ? " ▶" : ""),
+			spec.name,
 		) +
-		cell(spec.cost + " ore · 1 action", spec.benefit) +
+		// The open list already has the prices and the reasons.
+		(select ? "" : cell(spec.cost + " ore · 1 action", spec.benefit)) +
 		cell("Growth", growth(a)) +
-		cell(
-			select
-				? "Plan " + (piece + 1) + " / " + structures.length
-				: "Rotation " + p.turn * 90 + "°",
-			status,
-		);
+		(select ? "" : cell("Rotation " + p.turn * 90 + "°", status));
 	$("keys").hidden = false;
 	const move = input.pad
 		? [
@@ -1492,11 +1673,10 @@ function buildPanel(a) {
 			].filter(([k]) => !touching() || k === "capture");
 	const buttons = select
 		? [
-				["left", "◀"],
-				["right", "Plan ▶"],
-				...(issue || duplicateClock(p)
-					? []
-					: [["tour", input.confirm + "  Position"]]),
+				["", "▲ ▼  Choose"],
+				...(planItems()[piece].run
+					? [["tour", input.confirm + "  Position"]]
+					: []),
 				["back", input.cancel + "  Cancel"],
 			]
 		: [
@@ -1504,10 +1684,12 @@ function buildPanel(a) {
 				["tour", input.confirm + "  Build"],
 				["back", input.cancel + "  Plans"],
 			];
-	$("keys").innerHTML = demo
-		? "Construction demo　 ·　 Press any key to play"
-		: keys(buttons);
+	$("keys").innerHTML = keys(buttons);
 	if (touching()) select ? drawPlans() : stackButtons();
+	else {
+		acts = [];
+		drawList();
+	}
 	view.plan(a, p, select);
 	drawModal();
 }
@@ -1529,7 +1711,7 @@ function resultLabel() {
 }
 let lastCall = null;
 const finalRound = () =>
-	!demo && !g.done && !!g.banked && g.round >= roundLimit(g);
+	!g.done && !!g.banked && g.round >= roundLimit(g);
 const side = (p) =>
 	!fixed(g) ? kingdom(g, p) : allied(g, 0, p) ? "Alliance" : "Brass Fleet";
 // Banked points, then the total they are heading for. A kingdom whose last
@@ -1760,7 +1942,7 @@ function animateWeather(choice, natural = false) {
 		b = g.nodes[choice.to];
 	const next = mode;
 	mode = "casting";
-	$("keys").hidden = $("orders").hidden = true;
+	$("keys").hidden = true;
 	const route = b
 		? a.name + (choice.kind === "quake" ? " × " : " ↑ ") + b.name
 		: a.name;
@@ -1793,7 +1975,7 @@ function drawStorm() {
 		skip = choice.kind === "skip";
 	const confirm = input.confirm,
 		back = input.cancel;
-	$("modal").hidden = $("indicator").hidden = true;
+	$("modal").hidden = true;
 	$("stock").innerHTML =
 		'<small style="color:var(--player)">' +
 		(cpu(g) ? "CPU" : "P" + (g.player + 1)) +
@@ -1802,7 +1984,6 @@ function drawStorm() {
 		"</small><h2>" +
 		(ghost ? "Fallen kingdom" : "Last island") +
 		"</h2>";
-	$("orders").hidden = true;
 	$("modal").classList.toggle("forecast", choose);
 	if (choose) {
 		$("modal").hidden = false;
@@ -1875,16 +2056,20 @@ function drawStorm() {
 					.join("");
 		view.cameraMode("map");
 		view.focus(n, null, null, true, false);
-		view.followMap(n);
 	}
 }
 function steerStorm(k, x = 0, y = 0) {
 	const at = weatherChoice(),
-		list = stormTargets();
+		list = stormTargets(),
+		from = g.nodes[at.id];
+	const aimed =
+		x || y
+			? hop(list.map((c) => g.nodes[c.id]), from, (n) => view.direction(from, n), x, y)
+			: from;
 	const next =
 		k === "lb" || k === "rb"
 			? list[wrap(list.indexOf(at) + (k === "lb" ? -1 : 1), list.length)]
-			: spatial(list, at, (c) => atlasPoint(g.nodes[c.id]), x, y);
+			: list.find((o) => o.id === aimed.id && aimed.id !== at.id) ?? at;
 	weatherIndex = weatherList.indexOf(next);
 	drawUI();
 }
@@ -2024,7 +2209,7 @@ function showOrderResult(snap) {
 	const pair =
 		["cut", "repair"].includes(r.type) || (r.type === "weather" && b);
 	const target = pair ? a : (b ?? a);
-	$("orders").hidden = $("indicator").hidden = $("modal").hidden = true;
+	$("modal").hidden = true;
 	$("labels").innerHTML =
 		token(target, "dest", target.name) +
 		(pair ? token(b, "source", b.name) : "");
@@ -2233,12 +2418,32 @@ function drawModal() {
 		);
 }
 let cameraSeat;
+function drawTip() {
+	const tip =
+		mode === "select" &&
+		!cpu(g) &&
+		nextTip(
+			learned,
+			{ ore: g.ore[g.player] },
+			{
+				touch: touching(),
+				move: input.pad ? "Move the left stick" : "Use the arrows to move",
+				act: touching() ? "Tap it" : "Press " + input.confirm,
+				end: touching()
+					? "tap End turn"
+					: (tv && !input.pad ? "hold OK" : "press " + input.map) +
+						" for the turn menu",
+			},
+		);
+	$("tip").hidden = !tip;
+	if (tip) $("tip").textContent = tip.text;
+}
 function drawUI(snap = false) {
 	if (!["review", "travel", "cpu"].includes(mode)) battlefield.clear();
 	document.body.classList.toggle("touch", input === touchscreen);
 	document.body.classList.remove("stack");
 	$("spots").textContent = "";
-	view.roam(touching());
+	$("list").hidden = $("tip").hidden = true;
 	$("dock").hidden = true;
 	if (mode === "flight") return;
 	if (mode === "casting") return;
@@ -2253,7 +2458,7 @@ function drawUI(snap = false) {
 		return;
 	}
 	if (surprise) {
-		$("keys").hidden = $("orders").hidden = $("order").hidden = true;
+		$("keys").hidden = $("order").hidden = true;
 		$("scores").innerHTML = scoreboard();
 		return;
 	}
@@ -2267,7 +2472,7 @@ function drawUI(snap = false) {
 	$("order").hidden = false;
 	// The engine has already applied the event. Consume the animation before
 	// playing it so a reload resumes the same handoff, without another draw.
-	if (!demo && g.wildWeather && (mode === "pass" || mode === "select")) {
+	if (g.wildWeather && (mode === "pass" || mode === "select")) {
 		const event = g.wildWeather;
 		delete g.wildWeather;
 		const a = g.nodes[event.id],
@@ -2276,10 +2481,9 @@ function drawUI(snap = false) {
 		save();
 		if (!fast) {
 			resetAxes();
-			$("modal").hidden = $("indicator").hidden = $("battle").hidden = true;
+			$("modal").hidden = $("battle").hidden = true;
 			$("stock").hidden = $("title").hidden = true;
 			$("scores").innerHTML = scoreboard();
-			view.filter(-1);
 			view.cameraMode("board");
 			view.focus(a, b, null, false, snap);
 			return animateWeather(event, true);
@@ -2288,17 +2492,10 @@ function drawUI(snap = false) {
 	$("title").hidden = false;
 	// The last mover's ore means nothing once the match is over.
 	$("stock").hidden = g.done && !g.lastOrder;
-	if (!demo && !g.done && (mode === "select" || (cpu(g) && mode === "pass"))) {
+	if (!g.done && (mode === "select" || (cpu(g) && mode === "pass"))) {
 		if (!prepareStorm() && cpu(g)) prepareCPU();
 	}
-	if (touching()) {
-		// A map or a closer look from another device becomes a selection.
-		if (mode === "inspect") {
-			picked = { island: inspected.id };
-			mode = "select";
-		}
-		if (mode === "select") wide = false;
-	}
+	wide = g.done;
 	const a = source(),
 		o = current() || { type: "end" },
 		b = g.nodes[o.to],
@@ -2345,117 +2542,31 @@ function drawUI(snap = false) {
 	if (mode === "result") return showOrderResult(snap);
 	// Frame the new player's opening island during the handoff itself.
 	// Keep that framing under the pause menu and leave route selection locked.
-	const passing = mode === "pass" || (!demo && !!pausedHandoff);
+	const passing = mode === "pass" || !!pausedHandoff;
 	const weatherPass = passing && g.orders === 0;
-	document.body.classList.toggle("wide", wide && mode !== "inspect");
-	view.filter(wide ? band : -1);
+	document.body.classList.toggle("wide", wide);
 	view.network(mode === "storm" ? [] : connections());
-	if (touching() && mode === "select") return drawPicked(snap);
+	drawTip();
+	if (mode === "select") return touching() ? drawPicked(snap) : drawPointed(snap);
 	if (mode === "storm") return drawStorm();
-	if (mode === "inspect") {
-		const b = inspected;
-		$("orders").hidden = $("indicator").hidden = true;
-		const near = linked(g, b),
-			sides = approaches(g, b),
-			mine = b.owner === g.player,
-			plan = approach(),
-			blocked = plan && preview(g, plan.from.id, plan.order).error;
-		$("labels").innerHTML =
-			token(b, "dest", b.name) +
-			near
-				.map((n) => token(n, "neighbor", sides.includes(n) ? n.name : ""))
-				.join("");
-		$("order").innerHTML =
-			cell(kingdom(g, b.owner) || "Neutral", garrison(b)) +
-			cell(settlement(b), islandYield(b)) +
-			cell(strength(b) + " defense", shield(b)) +
-			(mine
-				? ""
-				: cell(
-						blocked || (sides.length ? "March from" : "Out of reach"),
-						sides.length
-							? sideButtons(sides, plan?.from)
-							: "No route from your islands",
-					));
-		$("keys").hidden = false;
-		$("keys").innerHTML = keys([
-			["", input.pad ? "LS  Hop" : "✥  Hop to a neighbor"],
-			...(sides.length > 1 && !mine ? [["rb", "LB / RB  From"]] : []),
-			...(mine
-				? [["tour", input.confirm + "  Select"]]
-				: !plan || blocked
-					? []
-					: [
-							[
-								"tour",
-								input.confirm +
-									"  Review " +
-									({ cut: "break", repair: "bridge" }[plan.order.type] ||
-										"move"),
-							],
-						]),
-			["capture", input.map + "  Map"],
-			["back", input.cancel + "  Return"],
-		]);
-		view.cameraMode("board");
-		view.focus(b, null, null, false, snap, false, near);
-		return;
-	}
 	const grid = ["catalog", "place", "reward"].includes(mode);
-	const board = !demo && !wide && mode === "select";
-	$("orders").hidden = !board;
-	if (board) $("orders").innerHTML = orderPicker(actions(), index, {
-			recruit: recruiting(a, o.unit),
-		});
-	const neighbors =
-		board || (passing && !weatherPass)
-			? [
-					...new Set(
-						actions()
-							.map((o) => g.nodes[o.to])
-							.filter(Boolean),
-					),
-				]
-			: null;
 	view.cameraMode(
-		(wide && !g.done) || weatherPass ? "map" : grid ? "grid" : "board",
+		weatherPass ? "map" : grid ? "grid" : "board",
 	);
-	if (mode !== "select" || wide) $("indicator").hidden = true;
 	if (grid) return buildPanel(a);
+	// The new player's opening island, with its neighbors, is in view already.
 	$("labels").innerHTML = passing
 		? weatherPass
 			? ""
-			: token(a, "source", a.name)
+			: token(a, "source", a.name) +
+				linked(g, a)
+					.map((n) => token(n, "neighbor", ""))
+					.join("")
 		: wide
 			? g.nodes
-					.filter((n) => band < 0 || band === n.tier)
-					.map((n) =>
-						token(
-							n,
-							n === cursor && !g.done
-								? "dest cursor"
-								: stars.includes(n.owner)
-									? "candidate"
-									: g.done
-										? ""
-										: "muted",
-							n === cursor && !g.done
-								? n.name
-								: band < 0
-									? ""
-									: landmarkName(n),
-						),
-					)
+					.map((n) => token(n, stars.includes(n.owner) ? "candidate" : "", landmarkName(n)))
 					.join("")
 			: token(a, "source", a.name) + (b ? token(b, "dest", b.name) : "");
-	if (neighbors)
-		$("labels").insertAdjacentHTML(
-			"beforeend",
-			neighbors
-				.filter((n) => passing || n !== b)
-				.map((n) => token(n, "neighbor", ""))
-				.join(""),
-		);
 	const type =
 		o.type === "learn"
 			? "Crafts"
@@ -2470,50 +2581,72 @@ function drawUI(snap = false) {
 						: o.kind === "falls"
 							? "Waterfall · one way"
 							: "Bridge · two ways";
-	const next = "Review",
-		banking = g.banked
-			? "Bank " + points(g, g.player) + " pts"
-			: "Pass to the next player";
-	let bar =
-		cell(kind(a), label(a)) +
-		cell("Action " + (index + 1) + " / " + actions().length, type) +
-		cell(
-			b ? kind(b) : "Effect",
-			b
-				? label(b)
-				: o.type === "build"
-					? "Choose a footprint"
-					: res.text || res.error,
-		);
-	let buttons = [
-		["left", "◀"],
-		["right", "Island ▶"],
-		["up", "▲"],
-		["down", "Action ▼"],
-		["tour", input.confirm + "  " + next],
-		["capture", input.map + "  Map"],
-		["back", input.cancel + "  Menu"],
-	];
-	if (mode === "select" && b)
-		bar += cell(
-			b.owner === neutral ? "Neutral" : kingdom(g, b.owner),
-			islandYield(b),
-		);
-
-	if (o.type === "build" && mode === "select")
-		buttons[4] = ["tour", input.confirm + "  Plans"];
-	if (mode === "select" && o.type === "move" && armorBonus(b))
-		bar += cell("Armor", "+" + armorBonus(b));
-	if (mode === "travel") {
-		bar = cell(aid ? "Giving aid" : verbFor(b), b.name);
+	let bar = cell(type, label(a)) + cell(b ? garrison(b) : a.name, res.text ?? ""),
 		buttons = [];
-	} else if (mode === "review") {
-		bar =
-			cell(type, label(a)) + cell(b ? garrison(b) : a.name, res.text);
-		if (o.type === "move") bar = marchBar(b);
+	if (panels.includes(mode))
 		buttons = [
+			["tour", input.confirm + "  Select"],
+			["back", input.cancel + "  Back"],
+		];
+	else if (mode === "travel") bar = cell(aid ? "Giving aid" : verbFor(b), b.name);
+	else if (mode === "review") {
+		let title = "Confirm";
+		if (o.type === "move") {
+			const force = plan().result.force ?? count;
+			bar = marchBar(b, aid ? kingdom(g, b.owner) : b.name);
+			title = (aid ? "Give " : verbFor(b) + " with ") + force;
+		} else if (o.type === "end") {
+			title = "End turn";
+			bar =
+				cell(
+					title,
+					g.banked
+						? "Bank " + points(g, g.player) + " pts"
+						: "Pass to the next player",
+				) +
+				cell(
+					"Forfeit",
+					g.orders + " unused action" + (g.orders === 1 ? "" : "s"),
+				);
+		} else if (o.type === "donate") {
+			const who = o.recipient;
+			title = "Donate " + o.cost + " ore";
+			bar =
+				cell("Give " + o.cost + " ore", "P" + (who + 1) + " · " + kingdom(g, who)) +
+				cell(
+					"Lowest rival score",
+					score(g, who) +
+						" pts · " +
+						g.ore[who] +
+						" → " +
+						(g.ore[who] + o.cost) +
+						" ore",
+				) +
+				cell("No action spent", g.orders + " → " + (g.orders + 1) + " remaining");
+		} else if (o.type === "cut" || o.type === "repair") {
+			title = o.type === "cut" ? "Break bridge" : "Build bridge";
+			bar =
+				cell(
+					title + " · " + bridgeCosts[o.type] + " ore",
+					a.name + (o.type === "cut" ? " × " : " ↔ ") + b.name,
+				) + cell("1 action", res.text);
+		} else if (o.type === "revive") {
+			title = "Give island";
+			bar =
+				cell(
+					"Revive " +
+						(cpu(g, o.recipient) ? "CPU" : "P" + (o.recipient + 1)) +
+						" · " +
+						kingdom(g, o.recipient),
+					"Give " + a.name,
+				) +
+				cell(a.name + " · " + value(a) + " pts", a.units + " troops + buildings") +
+				cell("1 action · Immediate", "No alliance");
+		}
+		buttons = [
+			...(o.type === "move" ? [["", "◀ ▶  Troops"]] : []),
+			["tour", input.confirm + "  " + title],
 			["back", input.cancel + "  Cancel"],
-			["tour", input.confirm + "  Confirm"],
 		];
 	} else if (mode === "pass") {
 		bar = cell(
@@ -2564,290 +2697,6 @@ function drawUI(snap = false) {
 		else if (submit && journal?.finish && !rating)
 			buttons.push(["up", "▲  Rate game"]);
 	}
-	if (demo && wide && !g.done) {
-		bar =
-			cell(
-				"World " +
-					g.seed +
-					" · " +
-					(band < 0 ? g.nodes.length + " islands" : bands[band]),
-				band < 0
-					? "Highlands  ↓  Midlands  ↓  Lowlands"
-					: ["Mines supply ore", "Farms grow troops", "Foundries score 3"][
-							band
-						],
-			) + cell("Victory", "Most points after round " + roundLimit(g));
-		buttons = [
-			["up", "▲"],
-			["down", "Height ▼"],
-			["capture", input.confirm + "  Return"],
-		];
-	}
-	if (!opens(o) && res.error && mode === "select" && !wide)
-		bar =
-			cell(kind(a), label(a)) +
-			cell(type, b?.name || "Recruit") +
-			cell("Unavailable", res.error);
-	const other = board && o.type === "move" ? otherSide(b) : null;
-	if ((input.pad || board) && !demo) {
-		if (panels.includes(mode))
-			buttons = [
-				["tour", input.confirm + "  Select"],
-				["back", input.cancel + "  Back"],
-			];
-		else if (board) {
-			const blocked = !opens(o) && res.error;
-			let verb = "Review";
-			if (o.type === "move") {
-				const defense = facing(a, b);
-				const armor = defense - b.units;
-				const friendly = allied(g, b.owner, g.player);
-				bar =
-					cell("From " + a.name, troops(a.units)) +
-					cell(type, verbFor(b) + " " + b.name + (friendly ? "" : gains(b))) +
-					cell(
-						friendly
-							? b.owner === g.player
-								? "Friendly"
-								: "Ally · P" + (b.owner + 1)
-							: defense +
-									" defense" +
-									(armor ? " (+" + armor + ")" : ""),
-						blocked
-							? blocked === "Leave one troop behind"
-								? "Recruit first"
-								: blocked
-							: friendly
-								? b.units + " stationed"
-								: res.chance !== undefined
-									? res.text
-									: enough(a, defense + 1) + " to capture",
-					);
-				verb = "Choose troops";
-			} else if (o.type === "recruit") {
-				const { count, name, cost, benefit } = draft(a, o.unit);
-				bar =
-					cell(
-						name + " at " + a.name,
-						a.units + " → " + (a.units + count) + " troops",
-					) +
-					cell(cost + " ore · 1 action", blocked || benefit || "Ready this turn");
-			} else if (o.type === "end") {
-				bar =
-					cell("End turn", banking) +
-					cell("Unused actions", g.orders + " left");
-			} else if (o.type === "learn") {
-				bar =
-					cell("Crafts", g.learned ? "Learned one this turn" : "Learn a craft") +
-					cell("Cost", "Ore only · No action");
-				verb = "Crafts";
-			} else {
-				bar =
-					cell("Build on " + a.name, "Choose a building") +
-					cell("Cost", "1–" + plans.Clock.cost + " ore · 1 action");
-				verb = "Plans";
-			}
-			buttons = [
-				["", "LS  Aim"],
-				["", "RS  Orbit"],
-				["", "LT / RT  Zoom"],
-				...(owned(g).length > 1 ? [["rb", "LB / RB  Island"]] : []),
-				...(b ? [["right", "◀ ▶  Route"]] : []),
-				...(o.type === "recruit" && trains(a).length
-					? [["right", "◀ ▶  Kind"]]
-					: []),
-				...(other ? [["swap", "⇄  From " + label(other)]] : []),
-				...(blocked ? [] : [["tour", "A  " + verb]]),
-				["map", "Y  Map"],
-				["back", "B  Menu"],
-			];
-		} else if (mode === "review") {
-			const title =
-				o.type === "move"
-					? "Send " + (plan().result.force ?? count)
-					: o.type === "recruit"
-						? "Spend " + draft(a, o.unit).cost + " ore"
-						: "End turn";
-			if (o.type === "end")
-				bar =
-					cell("End turn", banking) +
-					cell(
-						"Forfeit",
-						g.orders + " unused action" + (g.orders === 1 ? "" : "s"),
-					);
-			buttons = [
-				...(o.type === "move" ? [["", "◀ ▶  Change troops"]] : []),
-				["tour", "A  " + title],
-				["back", "B  Cancel"],
-			];
-		}
-	}
-	if (board && !input.pad) {
-		buttons = [
-			...(input === keyboard ? [["", "Drag to orbit · Scroll to zoom"]] : []),
-			...(b
-				? [
-						["left", "◀"],
-						["right", "Route ▶"],
-					]
-				: o.type === "recruit" && trains(a).length
-					? [
-							["left", "◀"],
-							["right", "Kind ▶"],
-						]
-					: []),
-			...(input === keyboard && owned(g).length > 1
-				? [["rb", "Tab  Next island"]]
-				: []),
-			...(other ? [["swap", "⇄  From " + label(other)]] : []),
-			["tour", input.confirm + (o.type === "build" ? "  Plans" : o.type === "learn" ? "  Open" : "  Review")],
-			["capture", input.map + "  Island map"],
-			["back", input.cancel + "  Menu"],
-		];
-	}
-	if (board && o.type === "map") {
-		bar =
-			cell("Island map", "Choose a holding") +
-			cell(owned(g).length + " owned", "No action spent");
-		buttons = [
-			["tour", input.confirm + "  Open map"],
-			["back", input.cancel + "  Menu"],
-		];
-	}
-	if (wide && !g.done && !demo) {
-		const lands = owned(g),
-			mine = cursor.owner === g.player,
-			sides = mine ? [] : approaches(g, cursor);
-		bar =
-			cell(
-				(mine
-					? lands.length + (lands.length === 1 ? " island" : " islands")
-					: kingdom(g, cursor.owner) || "Neutral") +
-					" · " +
-					(band < 0 ? "All heights" : bands[band]),
-				garrison(cursor),
-			) +
-			cell(settlement(cursor), islandYield(cursor)) +
-			(mine
-				? incomeCell(lands)
-				: cell(
-						sides.length ? "March from" : "Out of reach",
-						sides.length
-							? sideButtons(sides)
-							: "No route from your islands",
-					));
-		buttons = [
-			["", "✥  Move"],
-			...(input.pad
-				? [
-						["lb", "LB"],
-						["rb", "RB  Height"],
-						["map", "Y  Next of yours"],
-					]
-				: [["capture", input.map + "  Next of yours"]]),
-			["tour", input.confirm + (mine ? "  Select" : "  Look")],
-			["back", input.cancel + "  Cancel"],
-		];
-	}
-	if (mode === "review" && canAid(g, o)) {
-		const other = kingdom(g, b.owner);
-		bar = marchBar(b, other);
-		buttons = [
-			[
-				"seed",
-				(input.pad ? "X" : tv ? "Hold OK" : "B") +
-					(aid ? "  Switch to attack" : "  Send aid instead"),
-			],
-			["tour", input.confirm + (aid ? "  Give " : "  Attack with ") + (plan().result.force ?? count)],
-			["back", input.cancel + "  Cancel"],
-		];
-	}
-	if (o.type === "donate" && !wide && ["select", "review"].includes(mode)) {
-		const who = o.recipient,
-			review = mode === "review";
-		bar =
-			cell(
-				"Give " + o.cost + " ore",
-				"P" + (who + 1) + " · " + kingdom(g, who),
-			) +
-			cell(
-				"Lowest rival score",
-				score(g, who) +
-					" pts · " +
-					g.ore[who] +
-					" → " +
-					(g.ore[who] + o.cost) +
-					" ore",
-			) +
-			cell(
-				"No action spent",
-				res.error || g.orders + " → " + (g.orders + 1) + " remaining",
-			);
-		buttons = [
-			...(res.error
-				? []
-				: [
-						[
-							"tour",
-							input.confirm +
-								"  " +
-								(review ? "Donate " + o.cost + " ore" : "Review"),
-						],
-					]),
-			["back", input.cancel + "  " + (review ? "Cancel" : "Menu")],
-		];
-	}
-	if (
-		(o.type === "cut" || o.type === "repair") &&
-		!wide &&
-		["select", "review"].includes(mode)
-	) {
-		const cut = o.type === "cut",
-			review = mode === "review",
-			title = cut ? "Break bridge" : "Build bridge";
-		bar =
-			cell(
-				title + " · " + bridgeCosts[o.type] + " ore",
-				a.name + (cut ? " × " : " ↔ ") + b.name,
-			) + cell("1 action", res.error || res.text);
-		if (review)
-			buttons = [
-				["tour", input.confirm + "  " + title],
-				["back", input.cancel + "  Cancel"],
-			];
-	}
-	if (o.type === "revive" && !wide && ["select", "review"].includes(mode)) {
-		const dest =
-			(cpu(g, o.recipient) ? "CPU" : "P" + (o.recipient + 1)) +
-			" · " +
-			kingdom(g, o.recipient);
-		const selecting = mode === "select";
-		bar =
-			cell("Revive " + dest, "Give " + a.name) +
-			cell(
-				a.name + " · " + value(a) + " pts",
-				a.units + " troops + buildings",
-			) +
-			cell("1 action · Immediate", "No alliance");
-		buttons = selecting
-			? [
-					...(input.pad
-						? [
-								["rb", "LB / RB  Island"],
-								["right", "◀ ▶  Player"],
-							]
-						: [
-								["left", "◀"],
-								["right", "Player ▶"],
-							]),
-					["tour", input.confirm + "  Review"],
-					["back", input.cancel + "  Menu"],
-				]
-			: [
-					["tour", input.confirm + "  Give island"],
-					["back", input.cancel + "  Cancel"],
-				];
-	}
 	if (mode === "cpu") {
 		bar =
 			cell(
@@ -2859,11 +2708,8 @@ function drawUI(snap = false) {
 		buttons = cpuButtons();
 	}
 	$("order").innerHTML = bar;
-	$("keys").innerHTML = demo
-		? (buildingDemo ? "Construction" : "River crossing") +
-			" demo　 ·　 Press any key to play"
-		: keys(buttons);
-	$("keys").hidden = !demo && !buttons.length;
+	$("keys").innerHTML = keys(buttons);
+	$("keys").hidden = !buttons.length;
 	if (touching() && mode === "review") {
 		if (o.type === "move") drawSending();
 		else stackButtons();
@@ -2872,14 +2718,12 @@ function drawUI(snap = false) {
 	if (mode === "travel") return;
 	if (mode === "review" && o.type === "move") {
 		drawForce();
-		// Touch already gathered everyone into view. Others frame them all.
-		const rest = squads.slice(1).map((s) => g.nodes[s.id]);
-		if (touching()) view.focus(null, null, null, false, snap);
-		else view.focus(b, null, null, false, snap, false, [g.nodes[squads[0].id], ...rest]);
+		// Everyone is in view already.
+		view.focus(null, null, null, false, snap);
 		return;
 	}
-	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
-	else view.focus(a, b, o.kind, wide, snap, false, neighbors);
+	if (passing) view.focus(a, null, null, weatherPass, snap);
+	else view.focus(a, b, o.kind, wide, snap);
 }
 function startDraft() {
 	const { seed } = draftLobby,
@@ -2905,8 +2749,7 @@ function start(seed, preset = g.preset, options = g) {
 	$("battle").hidden = true;
 	fast = false;
 	decision = null;
-	band = -1;
-	cursor = null;
+	list = null;
 	view.load(g);
 	id = owned(g)[0].id;
 	picked = { island: id };
@@ -2923,17 +2766,18 @@ function commit(build = null) {
 		b = g.nodes[o.to],
 		p = g.player;
 	const owner = b?.owner,
-		before = !demo && journal && turn(g);
-	const r = issue(g, id, o, count || undefined, { pauseAfterOrder: !demo });
+		before = journal && turn(g);
+	const r = issue(g, id, o, count || undefined, { pauseAfterOrder: true });
 	if (r.error) return;
 	if (before) record(journal, before, orderEvent(id, o, r, owner));
 	if (g.lastOrder) clearTimeout(noticeTimer);
-	if (!demo && r.chance !== undefined)
+	if (!cpu(g, p)) did(o.type === "move" && !r.friendly ? "attack" : o.type);
+	if (r.chance !== undefined)
 		announce(r, a, { name: b.name, owner }, o.kind);
 	aid = false;
 	battlefield.clear();
 	const quick = fast && cpu(g, p);
-	if (!demo && (!quick || g.done))
+	if (!quick || g.done)
 		sound(
 			g.done
 				? "win"
@@ -3006,12 +2850,6 @@ function commit(build = null) {
 	if (o.type === "move" && b.owner === p) {
 		id = b.id;
 		picked = { island: id };
-	} else if (["repair", "cut"].includes(o.type)) {
-		const next = o.type === "cut" ? "repair" : "move";
-		index = Math.max(
-			0,
-			actions().findIndex((x) => x.type === next && x.to === b.id),
-		);
 	}
 }
 function moveBuilding(dx, dy) {
@@ -3022,17 +2860,16 @@ function moveBuilding(dx, dy) {
 	placement.z = clamp(placement.z + dy, n.rz);
 }
 // The kingdom's crafts, on one screen for every kind of control.
-const opens = (o) => ["build", "learn"].includes(o.type);
 let craft = "prospecting",
 	reward = "market";
 function openCrafts() {
 	mode = "crafts";
 	craft = firstCraft(g);
-	index = Math.max(0, actions().findIndex((o) => o.type === "learn"));
+	list = null;
 	drawUI();
 	return true;
 }
-function key(k, auto = false, fromPad = false) {
+function key(k, fromPad = false) {
 	if (updating) return true;
 	if (mode === "flight") return flightKey(k);
 	if (surprise) {
@@ -3041,7 +2878,6 @@ function key(k, auto = false, fromPad = false) {
 	}
 
 	if (
-		!demo &&
 		(k === "back" || k === "menu") &&
 		(mode === "pass" || mode === "cpu" || (mode === "storm" && cpu(g)))
 	) {
@@ -3051,7 +2887,7 @@ function key(k, auto = false, fromPad = false) {
 	}
 	// Only a new A press may unlock a gamepad handoff. Direct DOM clicks,
 	// keyboard events and remote aliases cannot substitute for this input.
-	if (!demo && confirmScreen()) {
+	if (confirmScreen()) {
 		if (k !== "tour" || (input.pad && !fromPad)) return true;
 		resetAxes();
 		if (mode === "result") {
@@ -3064,26 +2900,6 @@ function key(k, auto = false, fromPad = false) {
 		picked = { island: id };
 		save();
 		drawUI();
-		return true;
-	}
-	if (demo && !auto) {
-		demo = false;
-		band = -1;
-		if (returnMatch) {
-			({ g, id, index, previous, report } = returnMatch);
-			returnMatch = null;
-		} else {
-			g = generateMap(724);
-			id = owned(g, 0)[0].id;
-			index = 0;
-			restore();
-		}
-		g.secondChances = true;
-		resumeMatch();
-		wide = g.done;
-		count = 0;
-		view.load(g);
-		drawUI(true);
 		return true;
 	}
 	if (mode === "cpu") {
@@ -3099,119 +2915,26 @@ function key(k, auto = false, fromPad = false) {
 		return true;
 	}
 	if (mode === "travel" || mode === "casting") return true;
-	if (mode === "inspect") {
-		if (["left", "right", "up", "down"].includes(k)) {
-			hop(
-				Number(k === "right") - Number(k === "left"),
-				Number(k === "down") - Number(k === "up"),
-			);
-			return true;
-		}
-		const map = k === "map" || k === "capture";
-		if (k === "back" || k === "menu" || map) {
-			mode = "select";
-			if (map) {
-				wide = true;
-				band = -1;
-				cursor = inspected;
-			}
-			sound(map ? "open" : "back");
-			drawUI();
-			return true;
-		}
-		const plan = approach();
-		if (k === "lb" || k === "rb") {
-			const sides = approaches(g, inspected);
-			if (!plan || sides.length < 2) return true;
-			const at = sides.findIndex((n) => n.id === plan.from.id);
-			launch = sides[wrap(at + (k === "rb" ? 1 : -1), sides.length)].id;
-			sound("step");
-			drawUI();
-			return true;
-		}
-		if (k !== "tour") return true;
-		if (inspected.owner === g.player) {
-			selectIsland(inspected);
-			return true;
-		}
-		if (!plan || preview(g, plan.from.id, plan.order).error) {
+	if (mode === "select") {
+		if (touching()) touchKey(k);
+		else pointKey(k);
+		return true;
+	}
+	unlock();
+	if (k === "back" || k === "menu") sound("back");
+	else if (k === "tour") {
+		if (
+			mode === "place" &&
+			preview(g, id, { type: "build", plan: placement }).error
+		)
 			sound("error");
-			return true;
-		}
-		const { type, to, edge } = plan.order;
-		id = plan.from.id;
-		index = actions().findIndex(
-			(o) => o.type === type && o.to === to && o.edge === edge,
-		);
-		wide = false;
-		band = -1;
-		cursor = null;
-		mode = "select";
-	}
-	if (touching() && mode === "select") {
-		if (k === "capture" || k === "map") {
-			view.soar(subjects());
-			drawUI();
-			return true;
-		}
-		// The system Back gesture clears a selection before it opens the menu.
-		if (k === "back" && picked) {
-			picked = null;
-			drawUI();
-			return true;
-		}
-	}
-	if (k === "swap") {
-		const other = mode === "select" && !wide && otherSide(g.nodes[current().to]);
-		if (other) {
-			standOn(other.id);
-			sound("step");
-			drawUI();
-		}
-		return true;
-	}
-	if (k === "miss") {
-		sound("error");
-		return true;
-	}
-	if (k === "selectIsland") {
-		selectIsland(g.nodes[current().to]);
-		return true;
-	}
-	if (!auto && !demo) {
-		unlock();
-		if (k === "back" || k === "menu") sound("back");
-		else if (k === "tour") {
-			if (
-				(mode === "select" &&
-					!wide &&
-					!opens(current()) &&
-					current().type !== "map" &&
-					preview(g, id, current()).error) ||
-				(mode === "place" &&
-					preview(g, id, { type: "build", plan: placement }).error)
-			)
-				sound("error");
-			else if (mode === "review" && current().type === "move") sound("move");
-			else if (mode !== "review" && mode !== "place") sound("open");
-		} else if (mode !== "place") sound("step");
-	}
-	if (
-		!auto &&
-		!wide &&
-		mode === "select" &&
-		["left", "right", "up", "down"].includes(k)
-	) {
-		index = navigate(actions(), index, k);
-		drawUI();
-		return true;
-	}
+		else if (mode === "review" && current().type === "move") sound("move");
+		else if (mode !== "review" && mode !== "place") sound("open");
+	} else if (mode !== "place") sound("step");
 	if (k === "menu") k = "back";
 	if (mode !== "lobby" && (k === "lb" || k === "rb")) {
-		if (wide) k = k === "lb" ? "layerPrev" : "layerNext";
-		else if (mode === "place") k = k === "lb" ? "counter" : "capture";
-		else if (mode === "select" || mode === "catalog")
-			k = k === "lb" ? "left" : "right";
+		if (mode === "place") k = k === "lb" ? "counter" : "capture";
+		else if (mode === "catalog") k = k === "lb" ? "left" : "right";
 	}
 	const ok = k === "tour",
 		step = k === "left" || k === "up" ? -1 : 1,
@@ -3235,10 +2958,14 @@ function key(k, auto = false, fromPad = false) {
 			save();
 		}
 	} else if (mode === "catalog") {
-		if (k === "back") mode = "select";
-		else if (arrow) choosePlan(piece + step);
-		else if (ok && !duplicateClock(placement) && !conflict(source(), placement))
-			mode = "place";
+		if (k === "back") {
+			mode = "select";
+			list = opened;
+		} else if (arrow) choosePlan(piece + step);
+		else if (ok) {
+			chosen();
+			return true;
+		}
 	} else if (mode === "place") {
 		if (k === "back") choosePlan(piece);
 		else if (["capture", "map", "counter", "seed"].includes(k))
@@ -3279,14 +3006,6 @@ function key(k, auto = false, fromPad = false) {
 			return false;
 		if (menuKey(k, step, arrow)) return true;
 	} else if (mode === "help") {
-		if (
-			!atTitle &&
-			(page === 4 || page === 5) &&
-			["build", "capture", "seed"].includes(k)
-		) {
-			runDemo(page === 5);
-			return true;
-		}
 		if (k === "back" || (ok && page === chapters.length - 1)) mode = "menu";
 		else if (arrow || ok)
 			page = Math.min(chapters.length - 1, Math.max(0, page + step));
@@ -3304,34 +3023,10 @@ function key(k, auto = false, fromPad = false) {
 		else if (k === "back") {
 			openMenu();
 		}
-	} else if (mode === "pass") {
-		if (ok) mode = "select";
-	} else if (wide) {
-		if (!auto && arrow) {
-			selectOnMap(k);
-			view.followMap(cursor);
-		} else if (!auto && (k === "capture" || k === "map")) {
-			selectOnMap("next");
-			view.followMap(cursor);
-		} else if (k === "layerPrev" || k === "layerNext") {
-			band = wrap(band + 1 + (k === "layerPrev" ? -1 : 1), 4) - 1;
-			selectOnMap();
-			view.followMap(cursor);
-		} else if (k === "up" || k === "down") band = wrap(band + 1 + step, 4) - 1;
-		else {
-			if (ok && cursor.owner !== g.player && !g.done) {
-				look(cursor);
-				drawUI();
-				return true;
-			}
-			if (ok && cursor !== source()) standOn(cursor.id);
-			cursor = null;
-			wide = false;
-			band = -1;
-		}
 	} else if (mode === "review") {
 		if (
-			(k === "seed" || k === "build" || k === "capture") &&
+			k === "seed" &&
+			touching() &&
 			canAid(g, current())
 		) {
 			aid = !aid;
@@ -3339,11 +3034,15 @@ function key(k, auto = false, fromPad = false) {
 		} else if (k === "back") {
 			mode = "select";
 			count = 0;
-		} else if (arrow && current().type === "move")
-			if (squads.length > 1 && (k === "up" || k === "down")) {
+			list = opened;
+		} else if (arrow && current().type === "move") {
+			if (k === "left" || k === "right") send(mover, count + step);
+			else if (squads.length > 1) {
 				mover = wrap(mover + step, squads.length);
 				count = squads[mover].count;
-			} else send(mover, count + step);
+			} else if (aid || allied(g, g.nodes[current().to].owner, g.player))
+				nextSender(step);
+		}
 		else if (ok) {
 			if (current().type === "move") {
 				const { from, order: move, count: sent } = plan();
@@ -3351,15 +3050,9 @@ function key(k, auto = false, fromPad = false) {
 				index = actions().findIndex((o) => o.type === "move" && o.edge === move.edge);
 				count = sent;
 				mode = "travel";
-				const playingDemo = demo,
-					travelRun = runNumber;
+				const match = g;
 				setTimeout(() => {
-					if (
-						travelRun !== runNumber ||
-						playingDemo !== demo ||
-						mode !== "travel"
-					)
-						return;
+					if (match !== g || mode !== "travel") return;
 					commit(move);
 					save();
 					drawUI();
@@ -3368,39 +3061,6 @@ function key(k, auto = false, fromPad = false) {
 				commit();
 				save();
 			}
-		}
-	} else if (k === "back") {
-		openMenu();
-	} else if (
-		k === "seed" ||
-		k === "build" ||
-		(ok && current().type === "build")
-	) {
-		if (!input.pad || auto)
-			index = actions().findIndex((o) => o.type === "build");
-		const first = structures.findIndex((kind) => fit(source(), kind));
-		choosePlan(Math.max(0, first));
-	} else if (ok && current().type === "learn") {
-		return openCrafts();
-	} else if (
-		k === "capture" ||
-		k === "map" ||
-		(ok && current().type === "map")
-	) {
-		wide = true;
-		cursor = source();
-	} else if (k === "left" || k === "right") {
-		const list = owned(g);
-		standOn(list[wrap(list.indexOf(source()) + step, list.length)].id);
-	} else if (k === "up" || k === "down")
-		index = wrap(index + step, actions().length);
-	else if (ok) {
-		const p = preview(g, id, current());
-		if (!p.error) {
-			mode = "review";
-			aid = false;
-			count = p.count || 0;
-			if (current().type === "move") muster();
 		}
 	}
 	drawUI();
@@ -3415,7 +3075,7 @@ window.onkeydown = (e) => {
 		!e.ctrlKey &&
 		pointerContext()
 	) {
-		view.recenter();
+		view.home(subjects());
 		return;
 	}
 	const k = {
@@ -3500,15 +3160,6 @@ document.onclick = (e) => {
 		else sound("error");
 		return;
 	}
-	const from = e.target.closest("[data-from]");
-	if (from && ["select", "inspect"].includes(mode)) {
-		// On the map the name first frames the target from that island.
-		if (mode === "select") look(cursor);
-		launch = +from.dataset.from;
-		sound("step");
-		drawUI();
-		return;
-	}
 	const driver = e.target.closest("[data-driver]");
 	if (mode === "roster" && driver) {
 		draftRoster.row = Number(driver.dataset.driver);
@@ -3539,124 +3190,17 @@ if (params.has("test"))
 		placement,
 		camera: view.cameraState(),
 		wide,
-		cursor: cursor?.id,
+		far: view.far(),
+		list: listed() && { title: listed().title, at: listed().at },
 		weatherStage,
 		weather: weatherChoice(),
 		picked,
 		view,
 	});
-let runNumber = 0,
-	buildingDemo = false;
-function runDemo(construction = false) {
-	buildingDemo = construction;
-	if (!demo) {
-		returnMatch = { g, id, index, previous, report };
-		demo = true;
-		g = generateMap(724);
-		id = owned(g, 0)[0].id;
-		index = 0;
-		count = 0;
-		mode = "select";
-		band = -1;
-		view.load(g);
-	}
-	wide = true;
-	drawUI(true);
-	const run = ++runNumber;
-	const steps = construction
-		? [
-				"capture",
-				"build",
-				...structures.map(() => "right"),
-				"tour",
-				"capture",
-				"capture",
-				"back",
-				"tour",
-				"down",
-				"tour",
-				"build",
-				"left",
-				"tour",
-				"tour",
-			]
-		: ["capture", "down", "up", "tour", "left", "tour", "wind", "tour", "tour"];
-	let i = 0;
-	const tick = () => {
-		if (!demo || run !== runNumber) return;
-		if (i === steps.length) {
-			key("back");
-			return;
-		}
-		const next = steps[i++];
-		if (next === "wind") {
-			// Stage an updraft on the demo board beside the falls we just descended.
-			const top = owned(g, 0).find((n) => n.home) ?? g.nodes[0],
-				edge = g.edges.findIndex((e) => e.a === top.id && e.kind === "falls"),
-				below = g.edges[edge].b;
-			g.edges[edge].updraft = true;
-			view.sync();
-			id = below;
-			index = actions().findIndex((o) => o.type === "move" && o.to === top.id);
-			drawUI();
-			view.cast({ kind: "updraft", id: below, to: top.id, edge });
-		} else key(next, true);
-		setTimeout(tick, 2400);
-	};
-	setTimeout(tick, 3600);
-}
-if (demo) runDemo(params.has("construction"));
 const steps = stepper();
 let axes = controls([]),
 	until = 0,
-	lastFrame = 0,
-	aimLocked = false,
-	aiming = false;
-const indicator = $("indicator");
-function aimedIndex(x, y) {
-	return aimOrder(
-		actions(),
-		(to) => view.direction(source(), g.nodes[to]),
-		x,
-		y,
-		index,
-	);
-}
-// Capture the stick and button together. Chrome may report both in one
-// poll, before analogFrame has painted a highlight for that direction.
-function stickSelect(k) {
-	if (
-		k !== "map" ||
-		!input.pad ||
-		demo ||
-		performance.now() > until ||
-		axes.hx ||
-		axes.hy ||
-		Math.hypot(axes.x, axes.y) <= (aiming ? 0.2 : 0.32)
-	)
-		return k;
-	if (mode === "storm" && weatherStage === "target" && !cpu(g)) return "tour";
-	if (mode !== "select") return k;
-	if (wide) return cursor ? "tour" : "miss";
-	if (aimLocked) return "miss";
-	const best = aimedIndex(axes.x, axes.y);
-	if (best < 0) return "miss";
-	index = best;
-	return "selectIsland";
-}
-function selectIsland(target) {
-	if (target.owner === g.player) {
-		standOn(target.id);
-		mode = "select";
-		wide = false;
-		band = -1;
-		cursor = null;
-	} else look(target);
-	view.centerOnIsland();
-	unlock();
-	sound("open");
-	drawUI();
-}
+	lastFrame = 0;
 function labelAt(x, y) {
 	// Labels float above the terrain. Respect their stacking order, then
 	// test the visible mesh, then allow a margin, wider for a fingertip.
@@ -3687,11 +3231,13 @@ function labelAt(x, y) {
 }
 function tapIsland(x, y) {
 	if (touching() && mode !== "storm") return touchTap(x, y);
-	if (mode !== "select" && mode !== "inspect" && mode !== "storm") return;
 	const target = labelAt(x, y) ?? view.islandAt(x, y);
-	if (!target) return;
+	if (watching()) {
+		if (target) lookAt({ island: target.id });
+		return;
+	}
 	if (mode === "storm") {
-		if (weatherStage !== "target") return;
+		if (!target || weatherStage !== "target") return;
 		const choice = weatherChoice();
 		const option =
 			choice.id === target.id
@@ -3702,36 +3248,21 @@ function tapIsland(x, y) {
 		sendAction("tour", device);
 		return;
 	}
-	if (mode === "select" && !wide && target === source()) return;
-	if (mode === "inspect" && target === inspected) return;
+	if (mode !== "select") return;
 	input = device;
 	resetAxes();
-	if (!wide && target.owner !== g.player) {
-		const options = actions();
-		const preferred = options.findIndex(
-			(o) => o.to === target.id && o.type === options[index]?.type,
-		);
-		const route =
-			preferred >= 0 ? preferred : options.findIndex((o) => o.to === target.id);
-		if (route >= 0) index = route;
+	list = null;
+	// A click points and opens the list at once. Open sky closes it.
+	if (target) {
+		pick({ island: target.id });
+		openList();
 	}
-	selectIsland(target);
-}
-function aimHint(label) {
-	const button = $("keys").querySelector('[data-key="map"]');
-	if (!button) return;
-	button.dataset.original ??= button.textContent;
-	const text = label ? "Y  " + label : button.dataset.original;
-	if (button.textContent !== text) button.textContent = text;
+	drawUI();
 }
 function resetAxes() {
-	if (until) aimHint();
-
 	axes = controls([]);
 	until = 0;
 	steps.step(0, 0, 0);
-	aiming = aimLocked = false;
-	indicator.hidden = true;
 }
 let axisInput;
 function sendAxes(values, source) {
@@ -3760,72 +3291,31 @@ function analogFrame(t) {
 		return;
 	}
 	const strength = Math.hypot(x, y);
-	if (strength < 0.17) aimLocked = false;
 	const active = hat || strength > 0.32 || u || v || zoom;
 	// Ignore normal stick drift when the player switches back to the keyboard.
 	if (active && input !== axisInput) {
 		input = axisInput;
-		if (wide && !g.done && !cursor) selectOnMap();
 		drawUI();
-	}
-	if (demo && active) {
-		key("back");
-		resetAxes();
-		return;
 	}
 	if ((u || v || zoom) && pointerContext()) {
 		view.adjust(u, v, zoom, dt);
 	}
-	if (
-		!hat &&
-		mode === "select" &&
-		!wide &&
-		!aimLocked &&
-		strength > (aiming ? 0.2 : 0.32)
-	) {
-		aiming = true;
-		const best = aimedIndex(x, y);
-		if (best >= 0 && best !== index) {
-			index = best;
-			drawUI();
-		}
-		aimHint(
-			best < 0
-				? "—"
-				: g.nodes[current().to].owner === g.player
-					? "Select"
-					: "Inspect",
-		);
-		indicator.hidden = false;
-		indicator.style.transform =
-			"translate(-50%,-50%) rotate(" + Math.atan2(y, x) + "rad)";
-		indicator.classList.toggle("miss", best < 0);
-		return;
-	}
-	aiming = false;
-	indicator.hidden = true;
-	if (wide || (mode === "storm" && weatherStage === "target"))
-		aimHint(!hat && strength > 0.32 ? "Select" : null);
-	else if (mode === "select") aimHint();
 	const step = steps.step(
 		t,
 		hat ? hx : x,
 		hat ? hy : y,
-		mode === "place" || wide || (mode === "storm" && weatherStage === "target"),
+		mode === "place",
 	);
-	if (!step || aimLocked) return;
+	if (!step) return;
 	const [dx, dy] = step;
 	if (mode === "place") {
 		moveBuilding(dx, dy);
 		drawUI();
-	} else if (mode === "inspect") {
-		hop(hat ? hx : x, hat ? hy : y);
 	} else if (mode === "storm" && weatherStage === "target") {
 		steerStorm(null, hat ? hx : x, hat ? hy : y);
-	} else if (wide && mode === "select") {
-		selectOnMap(null, hat ? hx : x, hat ? hy : y);
-		view.followMap(cursor);
-		drawUI();
+	} else if (mode === "select" && !list) {
+		// The stick's exact heading picks the island, not just four arrows.
+		point(hat ? hx : x, hat ? hy : y);
 	} else {
 		key(dx ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down");
 	}
@@ -3833,10 +3323,10 @@ function analogFrame(t) {
 function sendAction(action, source) {
 	const fromPad = source.pad;
 	if (action === "recenter" && pointerContext()) {
-		view.recenter();
+		view.home(subjects());
 		return true;
 	}
-	if (!demo && !surprise && watching()) {
+	if (!surprise && watching()) {
 		const dx = Number(action === "right") - Number(action === "left");
 		const dy = Number(action === "down") - Number(action === "up");
 		if (dx || dy) {
@@ -3845,17 +3335,13 @@ function sendAction(action, source) {
 		}
 	}
 	if (mode === "casting") return true;
-	if (!demo && !surprise && confirmScreen()) {
+	if (!surprise && confirmScreen()) {
 		if (fromPad && ["tour", "back", "menu"].includes(action)) input = source;
-		return key(action, false, fromPad);
+		return key(action, fromPad);
 	}
 	if (!fromPad) resetAxes();
-	if (fromPad && !input.pad && wide && !g.done) selectOnMap();
 	input = source;
-	action = stickSelect(action);
-	steps.block();
-	aimLocked = Math.hypot(axes.x, axes.y) > 0.17;
-	indicator.hidden = true;
+	steps.block(axes.hx || axes.x, axes.hy || axes.y);
 	return key(action);
 }
 window.tvAction = (action, fromPad = false) =>
@@ -3871,13 +3357,12 @@ function confirmScreen() {
 	return mode === "pass" || mode === "result";
 }
 function pointerContext() {
-	if (demo || surprise) return null;
+	if (surprise) return null;
 	if (watching()) return "watch";
 	if (mode === "done") return "score";
 	if (mode === "storm") return weatherStage === "choose" ? null : weatherStage;
-	if (!["select", "inspect", "review", "catalog", "place"].includes(mode))
-		return null;
-	return wide && mode !== "inspect" ? "map" : mode + id;
+	if (!["select", "review", "catalog", "place"].includes(mode)) return null;
+	return mode + id;
 }
 if (!tv)
 	installMouse({ context: pointerContext, view, tap: tapIsland });
@@ -3892,7 +3377,7 @@ $("loading").hidden = true;
 updates?.addEventListener("updatefound", (event) => {
 	event.preventDefault();
 	updateError = "";
-	if (mode !== "menu" || menuPage !== "main" || demo) return;
+	if (mode !== "menu" || menuPage !== "main") return;
 	if (atTitle) void applyUpdate();
 	else drawModal();
 });
@@ -3933,16 +3418,15 @@ const benchmark =
 		: null;
 // The islands whose height the view explains, by shading the other levels.
 function subjects() {
-	if (wide || atTitle || demo || cpu(g)) return [];
+	if (wide || atTitle || cpu(g)) return [];
 	const pair = (a, b) => [a, b].map((i) => g.nodes[i]).filter(Boolean);
-	if (mode === "select" && touching()) {
+	if (mode === "select") {
 		const e = picked && g.edges[picked.edge];
 		return e ? pair(e.a, e.b) : pair(picked?.island);
 	}
-	if (mode === "inspect") return [inspected];
 	if (mode === "review" && current().type === "move")
 		return [current().to, ...squads.map((s) => s.id)].map((i) => g.nodes[i]);
-	if (mode === "select" || mode === "review") return pair(id, current()?.to);
+	if (mode === "review") return pair(id, current()?.to);
 	return [];
 }
 function frame(t) {
@@ -3952,11 +3436,10 @@ function frame(t) {
 		t,
 		$("labels").children,
 		false,
-		indicator,
 		speeds[speed],
-		wide || atTitle || demo || (mode !== "select" && mode !== "review")
+		atTitle || (mode !== "select" && mode !== "review")
 			? undefined
-			: mode === "select" && touching()
+			: mode === "select"
 				? picked?.island
 				: id,
 		subjects(),

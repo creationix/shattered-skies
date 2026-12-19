@@ -384,7 +384,7 @@ const assert = require("node:assert/strict");
 			for (const n of g.nodes) if (n.owner === 1) n.owner = 0;
 		});
 		await press("End turn");
-		await press("Confirm");
+		await press("End turn"); // Ending a turn still asks once.
 		assert.equal((await state()).mode, "pass");
 		await page.touchscreen.tap(540, 340);
 		assert.equal((await state()).mode, "pass");

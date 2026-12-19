@@ -3,7 +3,7 @@ export function installMouse({ context, view, tap }) {
 	const canvas = document.querySelector("canvas");
 	let drag, pinch;
 	const point = (x, y, span = 1) => ({ x, y, span });
-	const zoomAt = (x, y, scale) => view.gesture(point(x, y), point(x, y, scale));
+	const zoomAt = (x, y, scale) => view.grab(point(x, y), point(x, y, scale));
 	function end() {
 		drag = pinch = null;
 		canvas.style.cursor = "";
@@ -19,12 +19,12 @@ export function installMouse({ context, view, tap }) {
 		if (!mode || e.pointerType !== "mouse" || drag || pinch) return;
 		e.preventDefault();
 		canvas.setPointerCapture(e.pointerId);
-		const pan = e.button !== 0 || e.shiftKey;
+		const turn = e.button !== 0 || e.shiftKey;
 		drag = {
 			id: e.pointerId,
 			mode,
-			pan,
-			click: !pan,
+			turn,
+			click: !turn,
 			last: point(e.clientX, e.clientY),
 			moved: false,
 		};
@@ -40,7 +40,7 @@ export function installMouse({ context, view, tap }) {
 			return;
 		drag.moved = true;
 		canvas.style.cursor = "grabbing";
-		view.drag(drag.last, next, drag.pan);
+		view.drag(drag.last, next, drag.turn);
 		drag.last = next;
 	});
 	canvas.addEventListener("pointerup", (e) => {

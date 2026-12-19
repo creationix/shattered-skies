@@ -28,41 +28,16 @@ export function controls([
 	};
 }
 
-// Pick a route in screen space. Keep the current target through small hand
-// tremors. Movement and repairs follow the route under the stick. Breaking
-// a bridge shares a destination with movement and must be chosen explicitly.
-export function aimOrder(options, project, x, y, current) {
-	let best = 0.42,
-		result = -1;
-	const breaking = options[current]?.type === "cut";
-	const seen = new Set();
-	for (let i = 0; i < options.length; i++) {
-		const { to, type } = options[i];
-		if ((type === "cut") !== breaking) continue;
-		if (to == null || seen.has(to)) continue;
-		seen.add(to);
-		const [dx, dy] = project(to);
-		const len = Math.hypot(dx, dy) * Math.hypot(x, y);
-		if (!len) continue;
-		const dot = (x * dx + y * dy) / len;
-		const score = dot + (i === current ? 0.012 : 0);
-		if (score > best) {
-			result = i;
-			best = score;
-		}
-	}
-	return result;
-}
-
 // Menus and construction move in discrete steps with pressure-dependent repeat.
-// Latch on transitions so aiming at an island cannot change the troop count.
+// Latch on transitions so a stick held through a press cannot also step.
 export function stepper() {
 	let held = "",
 		next = 0,
 		blocked = false;
 	return {
-		block() {
-			blocked = !!held;
+		// A stick pushed in the same frame as the press counts as held too.
+		block(x = 0, y = 0) {
+			blocked = !!held || Math.hypot(x, y) >= 0.17;
 		},
 		step(t, x, y, diagonal = false) {
 			const strength = Math.hypot(x, y);
@@ -83,28 +58,4 @@ export function stepper() {
 			return [dx, dy];
 		},
 	};
-}
-
-// Rank only legal destinations in the requested half-plane. Prefer short
-// hops near the heading and keep a deterministic cycle for overlapping banks.
-export function spatial(items, from, xy, x, y) {
-	if (!items.length) return;
-	if (!items.includes(from)) return items[0];
-	const [u, v] = xy(from);
-	let best = Infinity,
-		next = from;
-	for (const item of items) {
-		const [a, b] = xy(item),
-			dx = a - u,
-			dy = b - v;
-		const along = dx * x + dy * y,
-			across = Math.abs(dx * y - dy * x);
-		if (along <= 0.01) continue;
-		const cost = along + 1.45 * across + (across * across) / along;
-		if (cost < best) {
-			next = item;
-			best = cost;
-		}
-	}
-	return next;
 }

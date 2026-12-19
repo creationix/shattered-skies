@@ -2,15 +2,17 @@
 
 ## River Kingdoms
 
-Open [Kingdoms.html](Kingdoms.html) in a desktop browser or launch Shattered Skies on Android TV or a phone. The offline game uses Three.js and WebGL. The Android app runs it in a WebView. Native apps show the version and build number in the bottom-right corner of the main menu. Two to ten players share the controls. The title screen offers **New match**, **Story & how to play**, **Fly the Isles**, and **Settings**. When you have a saved match, **Continue** shows the current round and player. A completed game offers **Final score** and the island flyover. The game saves locally after each confirmed order. Opening setup and backing out keeps the save. Confirming a restart or starting a new match replaces it.
+Open [Kingdoms.html](Kingdoms.html) in a desktop browser or launch Shattered Skies on Android TV or a phone. The offline game uses Three.js and WebGL. The Android app runs it in a WebView. Native apps show the version and build number in the bottom-right corner of the main menu. Two to ten players share the controls. The title screen offers **New match**, **How to play**, **Fly the Isles**, and **Settings**. When you have a saved match, **Continue** shows the current round and player. A completed game offers **Final score** and the island flyover. The game saves locally after each confirmed order. Opening setup and backing out keeps the save. Confirming a restart or starting a new match replaces it.
 
-Choose **Story & how to play** for the [story](guide-0.png) and illustrated guide. The guide and board prompts follow the current input. Use Enter and Esc on a keyboard, A and B on a gamepad or touch screen, and OK and Back with the TV remote. Left and right change pages. On iPad, pinch to zoom and drag two fingers to pan. Use **Settings → Sound effects** to turn battle calls, construction sounds, weather and victory cues on or off. Each game starts at sunrise, reaches daylight halfway through the turns and ends at sunset. Each handoff gently changes the light. Taking time to plan costs no daylight. Resuming a match restores the sky for that turn. During a match, the travel and building chapters of **How to play** each offer a short demo on a temporary board.
+Choose **How to play** for a nine-page picture guide. Each page has one idea, and the pictures and button names follow the input in use. The first match also teaches itself. One tip at a time appears under the board and goes away once someone has done what it says. **Settings → First-match tips** turns the tips off or brings them back. Run `node guide.test.mjs` to check that every page stays short enough to read from a couch.
+
+Use **Settings → Sound effects** to turn battle calls, construction sounds, weather and victory cues on or off. Each game starts at sunrise, reaches daylight halfway through the turns and ends at sunset. Each handoff gently changes the light. Taking time to plan costs no daylight. Resuming a match restores the sky for that turn.
 
 On Mac, iPad and the web, smooth frame times enable bloom around the sun, bright water, route markers and vivid borders. A tight glow and a wider halo spread the light over nearby surfaces. Interface elements stay sharp. Sustained slow frames fade the effects out for the session. The game skips this pass on TV. To compare in a browser, use `?bloom=0` for the original picture or `?bloom=1` to force the effect. Run `BENCH=1 node bloom-play.cjs` for matched 1080p timing samples.
 
 Flyovers add sun flare and depth of field when bloom is running. The focus stays on the crossing ahead. Depth of field retires first when frames slow down and is skipped above 4.4 million pixels. Compare `?bloom=1&lens=0`, `?bloom=1&lens=flare` and `?bloom=1&lens=1` with `BENCH=1 node lens-play.cjs` in Chrome. TV skips the lens effects.
 
-Shadows use a cached variance shadow map. The game blurs it in two passes when the scenery changes. Flying, orbiting and changing the owner color reuse the result. The filter softens the trees and buildings and lets thin rail shadows fade on bridge decks. Run `node shadows-play.cjs` to check cache updates after construction, bridge changes and map filtering.
+Shadows use a cached variance shadow map. The game blurs it in two passes when the scenery changes. Flying, orbiting and changing the owner color reuse the result. The filter softens the trees and buildings and lets thin rail shadows fade on bridge decks. Run `node shadows-play.cjs` to check cache updates after construction and bridge changes.
 
 Gold glints follow the selected island during orders and review. Mist and spray at river landings use a single draw per visible pool. The GPU animates them from fixed random seeds, independently of combat and weather.
 
@@ -22,24 +24,51 @@ Choose **New match** from the title screen or pause menu. Everything is on one s
 
 Pick the number of players, then pick a player to set their color and who plays them: a person or a CPU captain. P1 starts human. All fourteen colors stay in view and show who holds them. Taking a held color swaps the two. The map shows the world you will play and where each player starts. **New map** deals another. **Rounds** sets 5 to 50 turns per player and suggests two per player, with a minimum of 10. The next match starts from the same choices. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands.
 
-Start each turn with two orders, or three if you hold a Grand Clock. Take the last opposing island to win early or hold the most points at the end of the selected final round. A foundry island is worth three, a capital is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
+You get three actions each turn, plus one if you hold a Grand Clock. Take the last opposing island to win early or hold the most points at the end of the last round. A foundry island is worth three, a capital is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
 
-- Use up and down to choose an order, then left and right to choose a route or recipient. Press OK to review, choose troop numbers with the arrows, then OK to commit. Back cancels. Select **Island map** or hold OK to find another island. Arrows move between highlighted islands. Hold OK again to cycle. OK selects and Back cancels.
-- Bridges go both ways. In new games, direct bridges between rival capitals begin broken. Amber posts mark the ends. Choose **Break bridge** for 2 ore or **Build bridge** for 1 ore. Choose the other bank with left or right, review and confirm. Either action takes one order. Either bank can restore the crossing. A rebuilt bridge opens immediately, but the two-round protection on capitals still applies.
-- Waterfalls carry troops down. Look for rising wind at a dry pass or beside a waterfall to go back up. An updraft lasts for the rest of the match and any kingdom can use it. Leave one troop behind. Each defender cancels one attacker, and a tie keeps the defending flag. After your final order, inspect the result on the island. Press A to end your turn, then pass the controller. As you pass, the camera moves to the next player’s opening island and its neighbors. Fallen players see the full map. Only a fresh A press starts the next human turn. With a remote use OK, or Enter on a keyboard. Choosing End turn or skipping weather already confirms that you want to pass.
-- Beginning in round two you get one ore plus one per Mine and one per Ore Rig. Look for a mining tower with a brass wheel and two ore carts. A Foundry with a molten bowl scores three points and produces no ore of its own. Check your income at handoff or on the island map. Capitals and Farms, including those you build, each gain a troop locally. Recruit three troops for two ore.
-- Choose **Extra order** before spending your last order. Donate 4 ore for one extra order this turn and 6 for a second. You spend only ore. Buying with one order left gives you two. The lowest-scoring rival who still owns land receives the full amount. Ties go to the player with less ore, then the next in turn order. Check the recipient before confirming. Fixed teammates cannot receive donations. Unspent ore carries over. Unused orders expire.
-- Select Build and press OK for construction. Choose a design with left and right. Press OK to position it, use the arrows to move, hold OK to rotate about the white square and tap OK to build. Red squares are blocked. Back returns to the plans. On a keyboard use B to open plans, R to rotate, M for the map, Enter to confirm and Escape to go back.
+### Point, then choose
+
+Every device works the same way: point at a place, then choose what to do there.
+
+1. Move to any island, yours or not. The bar at the bottom shows what it holds and how an attack would go.
+2. Press OK, A or Enter. A list shows what you can do there: Attack, Recruit, Build, Bring troops, Give troops, Break or Build bridge. You always point at the place the troops are going, never at where they come from. Choices you can't make yet stay in the list with the reason.
+3. Choose one. Recruiting, bridges and extra actions happen at once, because the list already showed the price. Attacks and marches ask how many troops to send. Buildings ask where to put them. End turn asks once.
+
+Back undoes one step at a time and opens the pause menu from the board. The turn menu holds what belongs to the turn and not to a place: End turn, Crafts, Extra action and Whole world.
+
+| | TV remote | Gamepad | Keyboard and mouse |
+| --- | --- | --- | --- |
+| Move to an island | Arrows | Left stick or D-pad | Arrows, or click it |
+| Choose | OK | A | Enter |
+| Turn menu | Hold OK | Y | M |
+| Go back | Back | B | Esc |
+| Next of your islands | | LB and RB | Tab |
+| Build here | | X | B |
+| Turn a building | Hold OK | LB and RB | R |
+| Move the view | | | Drag |
+| Turn the view | | Right stick | Right-drag or Shift-drag |
+| Zoom | Whole world | LT and RT | Scroll or pinch |
+| Reset the view | | Click the right stick | 0 |
+
+When choosing troops, left and right change the number. If several islands can join, up and down switch between them.
+
+The view never turns by itself, so left on the screen stays left on the map. An arrow goes to the nearest island in that direction. `node pointing.test.mjs` checks that the arrows can reach every island from every other one, on maps for two to ten players and at several angles.
+
+### Rules
+
+- Bridges go both ways. In new games, direct bridges between rival capitals begin broken. Amber posts mark the ends. Choose **Break bridge** for 2 ore or **Build bridge** for 1 ore. Go to either bank to find it in the list. Either one takes an action. Either bank can restore the crossing. A rebuilt bridge opens immediately, but the two-round protection on capitals still applies.
+- Waterfalls carry troops down. Look for rising wind at a dry pass or beside a waterfall to go back up. An updraft lasts for the rest of the match and any kingdom can use it. Leave one troop behind. Each defender cancels one attacker, and a tie keeps the defending flag. After your final action, inspect the result on the island. Press A to end your turn, then pass the controller. As you pass, the camera moves to the next player’s opening island and its neighbors. Fallen players see the full map. Only a fresh A press starts the next human turn. With a remote use OK, or Enter on a keyboard. Choosing End turn or skipping weather already confirms that you want to pass.
+- Beginning in round two you get one ore plus one per Mine and one per Ore Rig. Look for a mining tower with a brass wheel and two ore carts. A Foundry with a molten bowl scores three points and produces no ore of its own. Check your income at handoff. Capitals and Farms, including those you build, each gain a troop locally. Recruit three troops for two ore.
+- Choose **Extra action** in the turn menu before spending your last action. Donate 4 ore for one extra action this turn and 6 for a second. You spend only ore. Buying with one action left gives you two. The lowest-scoring rival who still owns land receives the full amount. Ties go to the player with less ore, then the next in turn order. The list names the recipient. Fixed teammates cannot receive donations. Unspent ore carries over. Unused actions expire.
+- To build, choose a plan, then move it onto open ground. The block by the white square stays put when the building turns. Red squares are blocked. Back returns to the plans.
 
 ### Touch on iPad and in the browser
 
 On a touchscreen PC, touch the screen to bring up touch controls. A key press or mouse click switches back to keyboard and mouse. Moving the mouse alone leaves the current controls in place.
 
-Tap an island or its troop count on the board or map to go there if you own it, or inspect it otherwise. Tap a marked weather target to review it before casting. Tapping an island never spends an order.
+Tap any island, bridge or waterfall. Buttons appear with what you can do there. Tap open sky to put them away.
 
-Touch an open spot on the left half of the board and slide to aim. Keep aiming and tap **Y** with your other thumb to select an island you own or inspect a rival. Tap **Y** without aiming to open the map. Slide on the right half to orbit the board or pan the map. Start with thumbs far apart on opposite halves to use both sticks at once.
-
-Start two fingers near each other to pinch and zoom around the point between them. Move them together to pan. Lift both fingers to finish. Double-tap empty sky to reset the camera. During construction, slide on the left to move the plan and tap the rotation arrows below it to turn it.
+Drag with one finger to move the world. Pinch to zoom and twist to turn it. The view stays where you leave it. **Whole world** zooms out to every island and back. During construction, drag the building to move it and tap the ground to turn it.
 
 The iPad app runs the same game offline. Run `npm run build` in this directory before building the Skies scheme in [Xcode](ipad/Skies.xcodeproj). Choose a signing team for physical devices.
 
@@ -50,14 +79,14 @@ The iPad app runs the same game offline. Run `npm run build` in this directory b
 Three to ten players can use weather in free-for-all. If you lose your last island, you still get a turn.
 
 1. Choose the weather and commit with A or OK. Select Pass to skip before committing. Your choice survives the menu, a change of controller and a reload.
-2. Use the stick or arrows to move among eligible islands. Press Y or hold OK to cycle, including islands that overlap on screen.
+2. Use the stick or arrows to move among eligible islands.
 3. Confirm to inspect the target up close. Confirm again to cast. Back from review lets you change the target only. For Quake, use left or right in review to choose which bridge will break.
 
 Skyfire removes up to four troops. Quake breaks one bridge until rebuilt and removes up to two troops from the selected bank. Both leave at least one troop. Tailwind gives a rival three troops. Updraft creates a persistent uphill route at a dry pass or waterfall. At least one endpoint must be claimed and the lower island must be off cooldown. A waterfall alongside it still flows down, while a dry pass stays closed downhill. The affected island has a one-round cooldown.
 
 Starting in round three, a trailing player on one island also gets a free weather choice before your orders if their best chance of taking another island this turn is below one in three. Rain can add four troops to their island.
 
-To bring back a fallen player, own at least two islands. Choose one to give away, select **Revive** and review the recipient. Use Left or Right to cycle recipients. The donor confirms once. The recipient cannot refuse. One order transfers the whole island, troops, buildings and points immediately. The recipient plays in their next normal slot if they still hold land. Each player may return once. CPUs cast weather and can receive islands. Only humans initiate a revival.
+To bring back a fallen player, own at least two islands. Go to the one you want to give away, choose **Give to** that kingdom and confirm. The donor confirms once. The recipient cannot refuse. One order transfers the whole island, troops, buildings and points immediately. The recipient plays in their next normal slot if they still hold land. Each player may return once. CPUs cast weather and can receive islands. Only humans initiate a revival.
 
 ### Changing who plays
 
@@ -79,28 +108,19 @@ See the [interactive tournament results](balance/Results.html) and [offline simu
 
 For fixed teams, set three or four players in **New match**, then change **Sides** to 2 vs 1 or 2 vs 2. P1 and P2 share a team. Set each seat to Human or CPU independently.
 
-In a free-for-all, each color scores separately. Make deals out loud. Choose **Send troops**, aim at another player's island, and press **A** to review. Use **X** to switch between an attack and giving troops. On the remote, hold OK during review. Check the number, then press **A** or tap OK to confirm. A gift costs one order. The recipient keeps the troops and nobody is bound by a truce. Computer captains can receive gifts, but they make their own decisions each turn.
+In a free-for-all, each color scores separately. Make deals out loud. Go to another player's island and choose **Give troops** instead of **Attack**. A gift costs one action. The recipient keeps the troops and nobody is bound by a truce. Computer captains can receive gifts, but they make their own decisions each turn.
 
 Fixed teams share points and can reinforce each other. To separate the scores mid-game, choose **Settings → Switch to free-for-all**. This keeps the map, troops, buildings, ore and remaining orders. Restoring fixed teams requires starting a new match.
 
-### Android TV gamepad
+### Mouse and gamepad
 
-On Mac or in a desktop browser, drag the board to orbit and tilt. Scroll vertically or pinch to zoom at the pointer. Scroll sideways to orbit. Shift-drag or right-drag to pan. Dragging the island map or construction grid pans it. Press **0** to reset the camera. Click an island to select it or inspect it.
+On Mac or in a desktop browser, click an island to see its choices. Drag to move the world, and right-drag or Shift-drag to turn it. Scroll or pinch to zoom at the pointer. Press **0** to reset the view.
 
-In Chrome, focus the game, press and release a button to connect a standard gamepad, then use the controller. One controller can be passed around. The app switches button hints as you switch between the controller and remote. Point the left stick at an adjacent island to preview its route. The gold ring follows your aim as you rotate the camera. While aiming, press Y to switch to an island you own or inspect another island for free. B returns from inspection. With the stick centered, Y opens the island map. On the map or weather target screen, hold the stick and press Y to select the highlighted island. The gold row in the bottom bar shows your current order. The rows above and below it show where D-pad up and down will take you. Cycle through all available orders, including recruiting, ending your turn and building or breaking bridges. D-pad left and right select a destination for the highlighted order. A confirms, B cancels and Start opens the menu from the board. The button names follow Android's standard controller layout.
+In Chrome, focus the game, press and release a button to connect a standard gamepad, then use the controller. One controller can be passed around. The button names on screen change as you switch between the controller and a remote or keyboard. The left stick points in any direction, not only four. The amount of stick or trigger travel controls the speed of the view.
 
-| Screen | X or Y | LB and RB |
-| --- | --- | --- |
-| Board | X opens building plans. Y opens the world map. | Previous or next owned island |
-| World map | Y cycles through holdings. | Filter by height |
-| Building plans | | Previous or next design |
-| Placement | | Rotate counterclockwise or clockwise |
+You can turn the view during computer turns, troop movements, weather, results and controller handoffs. During a computer turn, the remote's arrows do the same.
 
-Use the right stick to orbit and tilt on the board, or to pan on the world map and construction grid. Squeeze RT to zoom in or LT to zoom out. Click the right stick to restore the default view. The amount of stick or trigger travel controls speed.
-
-You can orbit during computer turns, troop movements, weather, order results and controller handoffs. During a computer turn, the remote arrows also turn and tilt the view. The camera checks both islands and the crossing for obstructions. Click the right stick, press 0 on a keyboard or double-tap empty sky to return to the automatic angle. A new human turn starts with a fresh view.
-
-On the world map, point toward a holding and press A to jump to it. B returns to the original island. In construction, select a design with A, move diagonally with the left stick or step with the D-pad, then press A again to build. [Aiming](pad-aim.png) · [Map controls](pad-map.png) · [Rotating a building](pad-place.png)
+[Pointing](pad-aim.png) · [Whole world](atlas.png) · [Rotating a building](pad-place.png)
 
 ### Building costs
 
@@ -139,7 +159,7 @@ A kingdom learns crafts with ore. Learning takes no action, and you can learn on
 | Hold | Ramparts | 3 | 1 more guard on every island you hold, and train Archers |
 | Hold | Coronation | 5 | 2 more points from each Capital |
 
-On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the actions. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
+On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the turn menu. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
 
 Raider and Opportunist lean toward the Rim, Builder and Patient toward the Valley and Warden toward the Hold. Adaptive varies by seat and world. To measure a change, run `node balance/crafts.mjs 4 30001 200 free`. Replace `free` with a path such as `harvest+muster` to make one seat follow it, `none` to keep that seat from learning or `off` to play without crafts.
 

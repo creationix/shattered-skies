@@ -37,11 +37,10 @@ const assert = require("node:assert/strict");
 							return passes > 0;
 						}
 						view.load(game);
-						view.filter(-1);
 						view.cameraMode("board");
 						view.focus(a, null, null, false, true);
 						const c = { x: 640, y: 360 };
-						view.gesture({ ...c, span: 1 }, { ...c, span: 2.6 });
+						view.grab({ ...c, span: 1 }, { ...c, span: 2.6 });
 						const results = { first: draw(), stable: draw(4) };
 						window.check = () => {
 							a.owner = (a.owner + 1) % n;
@@ -54,10 +53,6 @@ const assert = require("node:assert/strict");
 							bridge.broken = !bridge.broken;
 							view.sync();
 							results.bridge = draw();
-							view.filter(1);
-							results.slice = draw();
-							view.filter(-1);
-							results.restore = draw();
 							view.fly(1066915980);
 							results.travel = draw(4);
 							view.landCamera();
@@ -97,8 +92,6 @@ const assert = require("node:assert/strict");
 				color: false,
 				build: true,
 				bridge: true,
-				slice: true,
-				restore: true,
 				travel: false,
 				return: false,
 			});

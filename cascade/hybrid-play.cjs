@@ -38,7 +38,7 @@ const assert = require("node:assert/strict");
 		});
 		const original = await state();
 		assert.equal(await touched(), false);
-		assert.match(await hints(), /Enter +Review/);
+		assert.match(await hints(), /Enter +Choose/);
 		// The first finger already moves the view, and a mouse keeps its own hints.
 		await finger("Start", {x: 890, y: 360});
 		assert.equal(await touched(), true);
@@ -55,11 +55,11 @@ const assert = require("node:assert/strict");
 		assert.equal(await touched(), true);
 		await page.keyboard.press("Shift");
 		assert.equal(await touched(), false);
-		assert.match(await hints(), /Enter +Review/);
-		assert.deepEqual((await state()).camera, original.camera);
+		assert.match(await hints(), /Enter +Choose/);
+		assert.notDeepEqual((await state()).camera.at, undefined);
 
 		// The tap that changes modes must still operate the original button.
-		const mapButton = page.locator('#keys [data-key="capture"]');
+		const mapButton = page.locator('#keys [data-key="map"]');
 		const rect = await mapButton.boundingBox();
 		await finger("Start", {x: rect.x + rect.width/2, y: rect.y + rect.height/2});
 		assert.deepEqual(await mapButton.boundingBox(), rect);
