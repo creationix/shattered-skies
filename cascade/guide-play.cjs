@@ -62,7 +62,7 @@ const assert = require("node:assert/strict");
 					([k, pad]) => window.tvAction(k, pad),
 					[k, kind === "Gamepad"],
 				);
-			if (tablet) await page.locator('#touch [data-action="tour"]').tap();
+			if (tablet) await page.locator('.guideNav [data-key="tour"]').tap();
 			else if (kind === "Keyboard") await page.keyboard.press("Enter");
 			else await press("tour");
 			const title = page.locator(".guideTitle small");
@@ -97,8 +97,8 @@ const assert = require("node:assert/strict");
 				await expectKind("Keyboard");
 				if (tablet) {
 					await page.touchscreen.tap(30, 200);
-					await page.locator('#touch [data-action="left"]').tap();
-					await page.locator('#touch [data-action="right"]').tap();
+					await page.locator('.guideNav [data-key="left"]').tap();
+					await page.locator('.guideNav [data-key="tour"]').tap();
 					await expectKind("Touch");
 				}
 			}
@@ -108,7 +108,7 @@ const assert = require("node:assert/strict");
 				all.push(panel.innerText);
 				for (let i = 2; i <= 7; i++) {
 					if (kind === "Touch")
-						document.querySelector('#touch [data-action="right"]').click();
+						document.querySelector('.guideNav [data-key="tour"]').click();
 					else window.tvAction("right", kind === "Gamepad");
 					const guide = document.querySelector(".guide");
 					if (
@@ -135,10 +135,10 @@ const assert = require("node:assert/strict");
 				assert.match(pages[1], /Build\s+B\s+Island map\s+M/);
 				assert.match(pages[4], /Press R to rotate/);
 			}
-			if (kind === "Touch") assert.match(pages[0], /Pinch to zoom/);
+			if (kind === "Touch") assert.match(pages[0], /Pinch to zoom and twist/);
 			if (kind === "TV remote") assert.match(pages[4], /Hold OK/);
 			if (kind === "Gamepad") assert.match(pages[4], /LB or RB/);
-			if (tablet) await page.locator('#touch [data-action="back"]').tap();
+			if (tablet) await page.locator('.guideNav [data-key="back"]').tap();
 			else await press("back");
 			await choose(page.locator('nav [data-action="new"]'));
 			await choose(page.locator("[data-seat]").last());
@@ -149,7 +149,9 @@ const assert = require("node:assert/strict");
 					? /Enter +Review/
 					: kind === "TV remote"
 						? /Hold OK/
-						: /Y +Map/,
+						: kind === "Touch"
+							? /Recruit 3/
+							: /Y +Map/,
 			);
 			if (kind === "Keyboard") {
 				await page.keyboard.press("m");

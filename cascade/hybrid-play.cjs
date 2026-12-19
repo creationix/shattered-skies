@@ -27,54 +27,50 @@ const assert = require("node:assert/strict");
 			pathToFileURL(__dirname + "/../site/play/index.html").href;
 		await page.goto(url + "?test");
 		await page.waitForFunction(() => !!window.inspectMatch);
-		const pad = page.locator("#touch");
+		const touched = () =>
+			page.evaluate(() => document.body.classList.contains("touch"));
 		const hints = () => page.locator("#keys").innerText();
-		const state = () => page.evaluate(() => inspectMatch());
+		const state = () =>
+			page.evaluate(() => ({ ...inspectMatch(), view: undefined }));
 		const cdp = await page.context().newCDPSession(page);
 		const finger = (type, ...points) => cdp.send("Input.dispatchTouchEvent", {
 			type: "touch" + type, touchPoints: points,
 		});
 		const original = await state();
-		assert.equal(await pad.isVisible(), false);
+		assert.equal(await touched(), false);
 		assert.match(await hints(), /Enter +Review/);
+		// The first finger already moves the view, and a mouse keeps its own hints.
 		await finger("Start", {x: 890, y: 360});
-		assert.equal(await pad.isVisible(), true);
-		assert.equal(await page.locator(".stick:visible").count(), 1);
+		assert.equal(await touched(), true);
+		assert.match(await hints(), /Recruit 3/);
+		const before = (await state()).camera;
+		await finger("Move", {x: 920, y: 360});
 		await finger("Move", {x: 980, y: 360});
-		await page.waitForFunction(() => inspectMatch().camera.yaw > 0);
+		await page.waitForFunction(
+			(x) => inspectMatch().view.cameraState().at[0] !== x,
+			before.at[0],
+		);
 		await finger("End");
 		await page.mouse.move(785, 440);
-		assert.match(await hints(), /Right · Orbit/);
+		assert.equal(await touched(), true);
 		await page.keyboard.press("Shift");
-		assert.equal(await pad.isVisible(), false);
+		assert.equal(await touched(), false);
 		assert.match(await hints(), /Enter +Review/);
-		await page.keyboard.press("0");
 		assert.deepEqual((await state()).camera, original.camera);
 
 		// The tap that changes modes must still operate the original button.
 		const mapButton = page.locator('#keys [data-key="capture"]');
 		const rect = await mapButton.boundingBox();
 		await finger("Start", {x: rect.x + rect.width/2, y: rect.y + rect.height/2});
-		assert.equal(await pad.isVisible(), true);
 		assert.deepEqual(await mapButton.boundingBox(), rect);
 		await finger("End");
-		assert.ok((await state()).wide);
-		assert.equal(await pad.isVisible(), true);
-		await page.locator('#keys [data-key="back"]').click();
-		assert.equal((await state()).wide, false);
-		assert.equal(await pad.isVisible(), false);
-		await page.evaluate(() => document.dispatchEvent(new Event("touchstart")));
-		assert.equal(await pad.isVisible(), true);
-		await page.locator('#touch [data-action="tour"]').click();
-		assert.equal(await pad.isVisible(), false);
-		assert.equal((await state()).mode, "select");
-		await finger("Start", {x: 250, y: 365});
+		assert.equal(await touched(), true);
+		assert.match(await page.locator("#dock").innerText(), /Zoom in/);
 		await page.keyboard.press("Shift");
-		assert.equal(await pad.isVisible(), false);
-		assert.equal(await page.locator(".stick:visible").count(), 0);
-		await finger("End");
+		assert.equal(await touched(), false);
+		assert.equal((await state()).mode, "select");
 		assert.deepEqual((await state()).g, original.g);
-		console.log("First finger, drag, key, mouse, map, touchstart and unchanged game passed");
+		console.log("First finger, drag, key, mouse, map button and unchanged game passed");
 
 		await page.keyboard.press("Escape");
 		await page.locator('[data-action="help"]').tap();

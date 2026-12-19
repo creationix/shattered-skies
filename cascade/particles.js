@@ -1,3 +1,4 @@
+import { levelShader } from "./levels.js";
 import * as T from "./vendor/three.module.js";
 import { random } from "./mesh.js";
 
@@ -44,7 +45,7 @@ export function poolSpray(time, crest) {
 	const material = new T.ShaderMaterial({
 		transparent: true,
 		depthWrite: false,
-		uniforms: { time, viewport, crest },
+		uniforms: { time, viewport, crest, level: { value: 0 } },
 		vertexShader:
 			project +
 			`
@@ -73,14 +74,16 @@ void main(){
 	}
 	projectPoint(p,size);
 }`,
-		fragmentShader: `
+		fragmentShader:
+			levelShader +
+			`
 uniform vec3 crest;
 varying float mist,opacity;
 void main(){
 	vec2 q=2.*gl_PointCoord-1.;
 	float falloff=max(0.,1.-dot(q,q));
 	float alpha=mix(smoothstep(0.,.48,falloff),falloff*falloff*falloff,mist);
-	gl_FragColor=vec4(crest,alpha*opacity);
+	gl_FragColor=atLevel(vec4(crest,alpha*opacity));
 }`,
 	});
 	return (w, x, y, z) => {

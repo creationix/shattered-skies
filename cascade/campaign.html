@@ -26,7 +26,6 @@ h1,h2{font:500 1.44em Georgia;margin:0}#scores{display:flex;gap:.45em}
 #modal button{display:block;width:100%;text-align:left;border-radius:.25em;margin-top:.36em;padding:.38em .7em}
 .selected{background:#f8d085;color:#0b1e31}
 #keys button+button{margin-left:.22em}#keys button[data-key="tour"]{color:#ffda91;font-weight:bold}
-body.wide .token{font-size:.85em}
 body.wide #order{font-size:.82em;padding:.5em .85em}
 body.wide footer{bottom:2.5vh}
 body.wide #scores{position:absolute;left:50%;transform:translateX(-50%);top:-1.5vh}
@@ -99,7 +98,28 @@ body.reading footer,body.reading header,body.reading #labels{visibility:hidden}
 #modal .lobbyKeys button{display:inline-block;margin:0;padding:0 .6em;width:auto;text-align:center}
 .lobbyKeys{border-top:1px solid #6e99aa55;text-align:center;color:#ffda8b;padding:.8em}
 body.six #scores span{font-size:.9em;padding:.55em .52em}
-.token.muted{opacity:.45;font-size:.77em}
+.token.muted{opacity:.92;font-size:.77em}
+body.wide .token{font-size:max(.85em,11px)}body.wide .token.muted{font-size:max(.74em,10px);padding:.06em .35em}
+body.wide .token:not(.cursor) .gains b:not(.pts){display:none}
+.reach{font-style:normal;font-size:.82em;color:#1d1606;background:#ff9d6b;border-radius:1em;padding:0 .5em;font-weight:800}
+.sides{display:flex;gap:.35em}#order .sides button{color:#fffae7;background:#29455e;border-radius:.4em;padding:.1em .6em;font-weight:700}#order .sides .chosen{background:#ffda8b;color:#102637}
+#title .last{color:#ffcf6b}
+.act{display:inline-flex;flex-direction:column;justify-content:center;min-height:46px;padding:.25em .9em;text-align:left;line-height:1.2;border-radius:.55em;background:#29506c;color:#fffae7;white-space:nowrap;box-shadow:inset 0 0 0 1px #9ac1d04a}
+.act b{font-size:1.02em}.act small{letter-spacing:0;text-transform:none;font-size:.82em;color:#cfe3ee;font-weight:600}.act small:empty{display:none}
+.act.off{opacity:.5}.act.go,.act.end{background:#ffda8b;color:#102637}.act.go small,.act.end small{color:#3b3320}
+#dock:not([hidden]){position:absolute;z-index:5;inset:auto max(1.6vw,env(safe-area-inset-right)) max(2.2vh,env(safe-area-inset-bottom)) max(1.6vw,env(safe-area-inset-left));display:flex;align-items:flex-end;gap:.5em;pointer-events:none}
+#dock button{pointer-events:auto;box-shadow:0 2px 10px #07142a70,inset 0 0 0 1px #9ac1d04a}#dock .end{margin-left:auto}
+body.launch #dock,body.flying #dock,body.reading #dock{display:none}
+body.touch footer{left:15vw;right:15vw;pointer-events:none;gap:.4em}body.touch footer>*{pointer-events:auto;max-width:100%}
+body.touch #keys{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em;font-size:1em;background:none;border:0;box-shadow:none;padding:0}body.touch #keys[hidden]{display:none}
+body.touch #keys button:not(.act){min-height:46px;padding:.4em 1.1em;margin:0;border-radius:.55em;background:#29506c;font-weight:700}
+body.touch #keys button[data-key="tour"]{background:#ffda8b;color:#102637}
+body.touch #keys>span{background:#0b1e31e6;border-radius:.5em;padding:.5em 1em;color:#cbdee6}
+#sending{display:flex;gap:1.1em;white-space:nowrap}#order #sending{border:0;padding:0}#count{width:clamp(150px,26vw,420px);height:46px;accent-color:#ffda8b;touch-action:none}
+body.stack #keys:not([hidden]){position:fixed;right:max(1.6vw,env(safe-area-inset-right));bottom:calc(max(2.2vh,env(safe-area-inset-bottom)) + 56px);display:grid;direction:rtl;grid-auto-flow:column;grid-template-rows:repeat(var(--rows),auto);gap:6px;max-width:none}
+body.stack #keys>*{direction:ltr;min-height:44px!important}body.stack #keys>span{max-width:13em}
+body.stack footer{left:24vw;right:20vw}body.stack #order{padding-top:.45em;padding-bottom:.45em}
+body.far .token{font-size:max(.8em,11px);padding:.08em .4em}body.far .token:not(.dest) .gains b:not(.pts),body.far .gains .pts small{display:none}
 .token.candidate{box-shadow:0 0 0 .19em #081c2aaa,0 0 .7em var(--color);z-index:1}
 .token.cursor{z-index:4;outline:.22em solid #ffe383;box-shadow:0 0 0 .46em #132838,0 0 1.4em #ffd375}
 .token.cursor:after{content:"";position:absolute;left:calc(50% - .62em);bottom:calc(100% + .7em);border:.62em solid transparent;border-top:1em solid #ffe383;filter:drop-shadow(0 2px 3px #162737)}
@@ -115,7 +135,7 @@ body.six #scores span{font-size:.9em;padding:.55em .52em}
 body.large #scores{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:.32em;width:min(51vw,36em)}
 body.large #scores span{font-size:.91em;display:flex;align-items:center;justify-content:space-between;white-space:nowrap;padding:.36em .48em;border-bottom-width:.19em;font-variant-numeric:tabular-nums}
 body.large #scores b{margin-left:.24em}
-body.large.wide .token.muted{opacity:.42;font-size:.71em;padding:.06em .24em}
+body.large.wide .token.muted{opacity:.85;font-size:max(.66em,9px);padding:.04em .24em}
 body.large.wide .token.muted strong{color:#fff}
 body.large.wide .token.cursor{font-size:1.1em}
 @media(max-width:960px){body.large header{font-size:1.33vw}}
@@ -129,7 +149,7 @@ body.flying #flight{display:block;position:absolute;inset:0;pointer-events:none;
 #flightHints{right:4vw;background:#071c30df;border-radius:.45em;padding:.46em;font-size:.9em}
 #flight.hints #flightHints{pointer-events:auto}
 #flight.hints #flightHints,#flight.hints #flightRoute,#flight.names #flightRoute{opacity:1;transition:opacity .35s}
-body.launch :is(header,footer,#labels,#indicator),body.front #touch{display:none}
+body.launch :is(header,footer,#labels,#indicator){display:none}
 body.launch:before{content:"";position:fixed;inset:0;z-index:4;pointer-events:none;background:#0717257a}
 body.front:before{background:linear-gradient(90deg,#061426f7 0%,#081b30e8 23%,#0d2137af 36%,#10233a33 58%,transparent 80%),linear-gradient(0deg,#09182880,transparent 30%)}
 body.front #modal.front{inset:0;max-height:none;width:auto;transform:none;overflow:hidden;background:none;padding:0;border:0;border-radius:0;box-shadow:none;display:flex;align-items:center;pointer-events:none;font-size:min(1.52vw,2.64vh)}
@@ -162,5 +182,5 @@ footer,body.wide footer{bottom:max(3vh,env(safe-area-inset-bottom))}
 <body>
 <div id="loading">SHATTERED SKIES</div>
 <div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
-<footer><div id="action"><aside class="box" id="orders" aria-label="Actions" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer>
+<footer><div id="action"><aside class="box" id="orders" aria-label="Actions" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer><div id="dock" hidden></div>
 <div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><div id="flight"><div id="flightRoute"></div><div id="flightHints"></div></div><!--bundle--></body></html>

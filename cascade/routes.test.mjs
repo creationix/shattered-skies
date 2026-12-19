@@ -477,3 +477,45 @@ console.log(
 	assert.deepEqual(winners(g), [0]);
 	console.log("End-of-turn banks and elimination wins passed");
 }
+
+// The score bar's forecast, and the recap of what settled the last round.
+{
+	const { banksLeft, projected, points, approaches, linked, winners } =
+		await import("./routes.mjs");
+	const { finale } = await import("./finale.mjs");
+	const g = newMatch(733, 3);
+	const held = points(g, 0);
+	assert.equal(banksLeft(g, 0), g.roundLimit);
+	assert.equal(projected(g, 0), held * g.roundLimit);
+	g.round = g.roundLimit;
+	g.player = 1;
+	assert.deepEqual([0, 1, 2].map((p) => banksLeft(g, p)), [0, 1, 1]);
+	g.banked = [30, 20, 18];
+	assert.equal(projected(g, 0), 30);
+	// P2 takes P3's land before P3 can bank it.
+	const home = owned(g, 1)[0];
+	const march = routes(g, home.id).find((r) => r.kind === "bridge"),
+		{ to } = march;
+	const prize = g.nodes[to];
+	Object.assign(prize, { owner: 2, units: 1, home: undefined });
+	delete prize.ruin;
+	home.units = 30;
+	assert.ok(linked(g, prize).includes(home));
+	assert.deepEqual(approaches(g, prize), [home]);
+	assert.ok(issue(g, home.id, { ...march, type: "move" }).wins);
+	issue(g, home.id, { type: "end" });
+	issue(g, owned(g, 2)[0].id, { type: "end" });
+	assert.ok(g.done);
+	const total = 20 + points(g, 1);
+	g.banked[0] = total - 1;
+	const end = finale(g);
+	assert.equal(end.leader, 0);
+	assert.equal(end.first.p, 1);
+	assert.equal(end.first.bank, points(g, 1));
+	assert.deepEqual(end.decisive, [to]);
+	assert.deepEqual(winners(g), [1]);
+	assert.equal(projected(g, 1), total);
+	for (const n of g.nodes) if (n.owner < 3) n.owner = 1;
+	assert.deepEqual(finale(g), { conquest: g.round });
+	console.log("Forecast, approaches and final-round recap passed");
+}

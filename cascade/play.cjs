@@ -195,6 +195,8 @@ const assert = require("node:assert/strict");
 		}
 		await pad("rb");
 		assert.equal(await p.locator(".token").count(), 33);
+		// Heights without a holding leave the cursor on someone else's island.
+		await pad("map");
 		await press("tour", "tour", "left");
 		await snap("review");
 		await press("tour");
@@ -211,12 +213,7 @@ const assert = require("node:assert/strict");
 		await pad("back");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
 		await pad("map");
-		const target = await p.evaluate(() => {
-			const g = inspectMatch().g;
-			const dx = g.nodes[1].z - g.nodes[0].z;
-			return dx < 0 ? "left" : "right";
-		});
-		await pad(target, "tour");
+		await pad("map", "tour");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 0);
 		await pad("map", "rb", "rb", "tour");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
@@ -361,7 +358,7 @@ const assert = require("node:assert/strict");
 			"tour",
 		);
 		assert.equal((await stateOf()).g.chance, true);
-		await pad("back", "up", "up", "tour", "right");
+		await pad("back", "up", "up", "up", "tour", "right");
 		assert.equal((await stateOf()).g.chance, false);
 		await pad("tour", "back", "back");
 		await p.evaluate(() => {
@@ -424,7 +421,7 @@ const assert = require("node:assert/strict");
 			{ timeout: 2200 },
 		);
 		await snap("pad-options");
-		await pad("up", "up", "tour", "down", "tour");
+		await pad("up", "up", "up", "tour", "down", "tour");
 		assert.match(
 			await p.locator("#modal .selected").innerText(),
 			/Sound effects\s+.*Off/,

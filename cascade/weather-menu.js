@@ -65,11 +65,15 @@ export function forecast(kinds, pick, input, ghost) {
 				);
 			})
 			.join("") +
-		'<div class="forecastKeys">▲ ▼　Weather　　　 ' +
-		input.confirm +
-		(pick === "skip" ? "　Pass" : "　Lock in weather") +
-		"　　　 " +
-		input.cancel +
-		"　Menu</div>"
+		'<div class="forecastKeys">' +
+		(input.confirm
+			? "▲ ▼　Weather　　　 " +
+				input.confirm +
+				(pick === "skip" ? "　Pass" : "　Lock in weather") +
+				"　　　 " +
+				input.cancel +
+				"　Menu"
+			: "Tap a card") +
+		"</div>"
 	);
 }

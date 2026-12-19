@@ -23,7 +23,15 @@ export const gamepad = {
 	map: "Y",
 	pad: true,
 };
-export const touchscreen = { ...gamepad, name: "Touch" };
+// Touch has no buttons to name. Every action is drawn on the screen.
+export const touchscreen = {
+	name: "Touch",
+	confirm: "",
+	cancel: "",
+	build: "",
+	map: "",
+	pad: false,
+};
 
 export function deviceControls(params) {
 	if (params.has("tv")) return remote;

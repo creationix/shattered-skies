@@ -113,40 +113,22 @@ function art() {
 	);
 }
 function touchScreen() {
-	const ring = (x, y, dx, dy, c, label) =>
-		at(
-			x,
-			y,
-			1,
-			text(0, -71, label, c, 23) +
-				disc(0, 0, 54, c) +
-				disc(0, 0, 51, "#142a40") +
-				disc(0, 0, 23, c + "36") +
-				line("0,0 " + dx + "," + dy, c, 3) +
-				disc(dx, dy, 21, c),
-		);
+	const finger = (x, y) => disc(x, y, 25, ice + "40") + disc(x, y, 14, ice);
 	return svg(
 		'<rect x="7" y="12" width="506" height="316" rx="27" fill="#132f48" stroke="#809bad" stroke-width="4"/>' +
-			island(260, 121, 0.76, red) +
-			ring(105, 128, 32, -25, gold, "Aim") +
-			ring(415, 128, -29, 24, ice, "Orbit") +
-			at(
-				75,
-				260,
-				0.95,
-				'<path fill="#11263b" stroke="#ffda89" stroke-width="3" d="M-14 -44H14V-14H44V14H14V44H-14V14H-44V-14H-14Z"/>',
-			) +
-			badge(444, 224, "Y", gold, 16) +
-			badge(444, 296, "A", gold, 16) +
-			badge(408, 260, "X", ice, 16) +
-			badge(480, 260, "B", "#ff9286", 16) +
-			disc(234, 242, 14, ice) +
-			disc(286, 242, 14, ice) +
-			arrow(311, 242, 44, ice) +
-			'<g transform="translate(209 242) rotate(180)">' +
+			island(135, 98, 0.72, red) +
+			finger(135, 92) +
+			text(135, 182, "Tap · Select", gold, 21) +
+			finger(345, 100) +
+			arrow(375, 100, 60, ice) +
+			text(380, 182, "Drag · Move", ice, 21) +
+			finger(205, 248) +
+			finger(315, 248) +
+			arrow(340, 248, 44, ice) +
+			'<g transform="translate(180 248) rotate(180)">' +
 			arrow(0, 0, 44, ice) +
 			"</g>" +
-			text(260, 291, "Pinch to zoom", ice, 21),
+			text(260, 307, "Pinch and twist · Zoom and turn", ice, 21),
 	);
 }
 function keyboardDiagram() {
@@ -362,16 +344,16 @@ const lessons = new Map([
 		[
 			touchScreen,
 			[
-				"Tap an island · Select",
-				"Tap land or its label to select your island or inspect a rival. Drag on the left to aim and tap Y to select.",
+				"Tap · Select",
+				"Tap any island, bridge or waterfall to center it. Buttons show what you can do there. Tap open sky to let go.",
 			],
 			[
-				"Right side · Camera",
-				"Drag on the right to orbit during any turn. Pinch to zoom or pan with two fingers. Double-tap sky to reset.",
+				"Drag · Move the view",
+				"One finger moves the world. Pinch to zoom and twist to turn it, all at once. Look around during any turn.",
 			],
 			[
-				"A · Select     B · Back",
-				"Use the arrows for actions. X builds. Y opens the map. Space your thumbs apart to use both sticks.",
+				"Whole world · End turn",
+				"Whole world shows every island. Tap one to fly down to it. Menu and End turn stay in the corners.",
 			],
 		],
 	],
@@ -381,7 +363,7 @@ const lessons = new Map([
 			controller,
 			[
 				"Left stick · Aim",
-				"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. The D-pad picks actions.",
+				"Aim and press Y to look at an island, then hop from neighbor to neighbor. LB and RB switch your islands. The D-pad picks actions.",
 			],
 			[
 				"A · Select     B · Back",
@@ -407,7 +389,7 @@ const lessons = new Map([
 			],
 			[
 				"Hold OK · Map",
-				"Select Island map or hold OK. Pick your island with arrows and press OK. Back cancels.",
+				"Hold OK, then move to any island with the arrows. OK stands on yours or looks at another. Back cancels.",
 			],
 		],
 	],
@@ -450,11 +432,16 @@ export function guide(page, input, atTitle, limit) {
 				"</div>",
 			[
 				"Three actions a turn",
-				`Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
+				touch
+					? "Each turn gives three actions. Select one of your islands and tap an action, or select a target and choose who marches."
+					: `Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
 			],
 			[
 				"Spend ore or expand",
-				`Recruit adds three troops for two ore. Check your last action, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`,
+				"Recruit adds three troops for two ore. " +
+					(touch
+						? "Tap End turn when you are done. The next player taps Start turn."
+						: `Check your last action, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`),
 			],
 			[
 				"Extra action",
@@ -470,11 +457,12 @@ export function guide(page, input, atTitle, limit) {
 			[
 				"Pick a target",
 				(touch
-					? "Aim on the left and tap A."
+					? "Tap a target, then Attack."
 					: pad
 						? "Aim with the left stick and press A."
 						: "Choose a route and press " + confirm + ".") +
-					" Use left and right to choose how many troops to send. Leave at least one behind.",
+					(touch ? " Slide" : " Use left and right") +
+					" to choose how many troops to send. Leave at least one behind.",
 			],
 			[
 				"Predictable combat",
@@ -482,11 +470,10 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"High Chance",
-				"Choose Settings → Combat. Either side can win. Check your odds, then press " +
-					confirm +
-					" to roll or " +
-					cancel +
-					" to cancel.",
+				"Choose Settings → Combat. Either side can win. Check your odds, then " +
+					(touch
+						? "tap Attack or Cancel."
+						: "press " + confirm + " to roll or " + cancel + " to cancel."),
 			],
 		],
 		[
@@ -501,31 +488,33 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"Ride the wind back up",
-				"Watch for a rising spiral at a pass or waterfall. Weather opens a permanent uphill route. Anyone can use it with Send troops.",
+				"Watch for a rising spiral at a pass or waterfall. Weather opens a permanent uphill route. Anyone can march up it.",
 			],
 		],
 		[
 			shapes,
 			[
 				"Choose a plan",
-				(input.build
-					? `Press ${input.build}, then left or right.`
-					: "Find Build and press OK.") +
-					" Gold squares fit this plan in at least one rotation. Press " +
-					confirm +
-					" to position it.",
+				touch
+					? "Select your island, tap Build and pick a plan. Plans that don’t fit say why."
+					: (input.build
+							? `Press ${input.build}, then left or right.`
+							: "Find Build and press OK.") +
+						" Gold squares fit this plan in at least one rotation. Press " +
+						confirm +
+						" to position it.",
 			],
 			[
 				"Turn it to fit",
 				(touch
-					? "Drag on the left to move. Tap ↶ or ↷ to rotate."
+					? "Drag to move it. Tap the ground or Rotate to turn it."
 					: pad
 						? "Move with the stick or D-pad. Rotate with LB or RB."
 						: keys
 							? "Move with the arrow keys. Press R to rotate."
 							: "Move with arrows. Hold OK to rotate.") +
-					" Red squares are blocked. Press " +
-					confirm +
+					" Red squares are blocked. " +
+					(touch ? "Tap Build" : "Press " + confirm) +
 					" to build for one action.",
 			],
 			[
@@ -537,7 +526,7 @@ export function guide(page, input, atTitle, limit) {
 			points,
 			[
 				"Hold valuable land",
-				"Foundries score 3, capitals 2, other islands 1. Badges show what each gives. A gold ✦ ruin gives its first taker 4 ore, 4 troops or an action.",
+				"Foundries score 3, capitals 2, other islands 1. A gold ✦ ruin gives its first taker 4 ore, 4 troops or an action.",
 			],
 			[
 				"Grow your supply",
@@ -545,11 +534,11 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"Bank points every turn",
-				"Your turn ends by banking your points. " +
+				"Your turn ends by banking your points. The → score is your finish if no land changes hands. " +
 					(limit
 						? "The highest total after round " + limit + " wins."
 						: "Set the round limit in New match. The highest total wins.") +
-					" Ties share it. Take the last rival island to win early.",
+					" Take the last rival island to win early.",
 			],
 		],
 		[
@@ -565,8 +554,8 @@ export function guide(page, input, atTitle, limit) {
 				),
 			[
 				"Lost your last island?",
-				"In free-for-all with 3–10 players, press " +
-					confirm +
+				"In free-for-all with 3–10 players, " +
+					(touch ? "tap a card" : "press " + confirm) +
 					" to lock in weather, then aim. If nobody gets a weather turn, a random event comes between rounds.",
 			],
 			[
@@ -608,7 +597,7 @@ export function guide(page, input, atTitle, limit) {
 		'</div></div><div class="guideNav">' +
 		(page ? button("left", "◀　Previous") : "") +
 		(!atTitle && (page === 4 || page === 5)
-			? button("seed", (input.build || "Hold OK") + "　Watch demo")
+			? button("seed", (touch ? "" : input.build || "Hold OK") + "　Watch demo")
 			: "") +
 		button("back", cancel + "　Menu") +
 		button(

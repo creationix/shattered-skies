@@ -1,6 +1,7 @@
 import * as T from "./vendor/three.module.js";
 import { V } from "./mesh.js";
 import { poolSpray } from "./particles.js";
+import { levelShader } from "./levels.js";
 export const time = { value: 0 };
 const deep = { value: V() },
 	ripple = { value: V() },
@@ -18,14 +19,16 @@ export function waterLighting(dusk) {
 const mat = new T.ShaderMaterial({
 	side: T.DoubleSide,
 	transparent: true,
-	uniforms: { time, deep, ripple, crest },
+	uniforms: { time, deep, ripple, crest, level: { value: 0 } },
 	vertexShader: `
 attribute float face;
 varying float depthShade;
 varying vec2 flow;
 void main(){depthShade=face;flow=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
 `,
-	fragmentShader: `
+	fragmentShader:
+		levelShader +
+		`
 uniform float time;
 uniform vec3 deep,ripple,crest;
 varying float depthShade;
@@ -40,7 +43,7 @@ void main(){
  float streak=sin(22.*u+depthShade*9.+.65*sin(a*3.+u*6.));
  vec3 tint=mix(deep,ripple,clamp(w+drop*(.16+.13*depthShade+.09*streak-.18*edge),0.,1.));
  float foam=(1.-drop*.84)*smoothstep(.91,1.05,abs(u)+w*.09)+smoothstep(.82,1.03,w)+.44*exp(-abs(s)*3.);
- gl_FragColor=vec4(mix(tint,crest,min(1.,foam)),1.-smoothstep(7.,13.,s));
+ gl_FragColor=atLevel(vec4(mix(tint,crest,min(1.,foam)),1.-smoothstep(7.,13.,s)));
 }`,
 });
 export function water(w, next) {

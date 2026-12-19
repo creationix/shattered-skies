@@ -22,7 +22,8 @@ const assert = require("node:assert/strict");
 			pathToFileURL(__dirname + "/../site/play/index.html").href;
 		const cdp = await page.context().newCDPSession(page);
 		const at = (x, y, id = 1) => ({ x, y, id });
-		const state = () => page.evaluate(() => inspectMatch());
+		const state = () =>
+			page.evaluate(() => ({ ...inspectMatch(), view: undefined }));
 		const frames = async () =>
 			page.evaluate(
 				() =>
@@ -37,13 +38,12 @@ const assert = require("node:assert/strict");
 			});
 			await frames();
 		};
-		const tap = async (...keys) => {
-			for (const k of keys)
-				await page
-					.locator('#touch [data-action="' + k + '"]')
-					.tap({ timeout: 3000 });
-		};
-		const sticks = () => page.locator(".stick:visible").count();
+		const press = (name) =>
+			page
+				.locator("#keys button:visible, #dock button:visible, #order button:visible, #modal button:visible")
+				.filter({ hasText: name })
+				.first()
+				.tap({ timeout: 4000 });
 		const snap = async (name) => {
 			if (process.env.SHOTS)
 				await page.screenshot({
@@ -58,159 +58,240 @@ const assert = require("node:assert/strict");
 					const b = el.getBoundingClientRect();
 					return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 				});
-		const gesture = async (a, b, c, d) => {
-			await touch("Start", a, b);
-			assert.equal(await sticks(), 0);
-			await touch("Move", c, d);
-			await touch("End", d);
-			await touch("Move", at(c.x + 55, c.y + 30));
-			assert.equal(await sticks(), 0);
-			await touch("End");
-			assert.equal(await page.evaluate(() => window.visualViewport.scale), 1);
-		};
 		await page.goto(url + "?test");
 		await page.waitForFunction(() => !!window.inspectMatch);
-		await page.waitForSelector("#touch", { timeout: 4000 });
-		await page.waitForTimeout(550);
-		const home = await state();
-		const a = await center(".source"),
-			b = await center(".dest"),
-			y = await center('[data-action="map"]');
-		const d = Math.hypot(b.x - a.x, b.y - a.y);
-		const start = at(230, 370),
-			aim = at(230 + (60 * (b.x - a.x)) / d, 370 + (60 * (b.y - a.y)) / d);
-		await touch("Start", start);
-		assert.equal(await sticks(), 1);
-		await touch("Move", aim);
-		await page.waitForTimeout(650);
-		assert.match(await page.locator("#keys").innerText(), /Y +Inspect/);
-		await touch("Start", aim, at(y.x, y.y, 2));
-		await touch("End", at(y.x, y.y, 2));
-		await touch("End");
-		assert.equal((await state()).mode, "inspect");
-		await tap("back");
-		assert.equal((await state()).mode, "select");
-		console.log("Touch aim plus second-thumb Y passed");
-		await touch("Start", at(200, 490), at(850, 407, 2));
-		await touch("Move", at(244, 466), at(890, 372, 2));
-		assert.equal(await sticks(), 2);
-		await page.waitForTimeout(300);
-		await snap("two-sticks");
-		await touch("End");
-		assert.equal(await sticks(), 0);
-		const orbit = (await state()).camera;
-		assert.ok(orbit.yaw > 0 && orbit.tilt > 0);
-		await page.waitForTimeout(650);
-		const before = await center(".source");
-		const left = at(380, 390),
-			right = at(580, 390, 2);
-		await gesture(left, right, at(380, 430), at(680, 430, 2));
-		await page.waitForTimeout(680);
-		const after = await center(".source");
-		const camera = (await state()).camera;
-		console.log({ before, after, camera });
-		assert.ok(Math.abs(camera.zoom - 2 / 3) < 0.01);
-		assert.ok(Math.abs((before.x - 480) * 1.5 + 530 - after.x) < 4);
-		assert.ok(Math.abs((before.y - 390) * 1.5 + 430 - after.y) < 4);
-		assert.equal(camera.yaw, orbit.yaw);
-		assert.equal(camera.tilt, orbit.tilt);
-		assert.deepEqual(home.g, (await state()).g);
-		await snap("touch-zoom");
-		await page.touchscreen.tap(575, 300);
-		await page.touchscreen.tap(575, 300);
-		assert.equal((await state()).camera.zoom, 1);
-		await tap("map");
-		assert.ok((await state()).wide);
-		await gesture(at(295, 220), at(385, 220, 2), at(230, 250), at(435, 250, 2));
-		assert.ok((await state()).camera.zoom < 0.5);
-		await tap("back", "seed", "tour");
-		const plot = (await state()).placement;
-		await gesture(left, right, at(435, 350), at(635, 350, 2));
-		assert.deepEqual((await state()).placement, plot);
-		assert.ok(Math.abs((await state()).camera.shiftX) > 0.2);
-		await tap("back", "back");
-		await touch("Start", start);
-		await touch("Move", at(320, 370));
-		await touch("Cancel");
-		assert.equal(await sticks(), 0);
-		await tap("back");
-		assert.equal((await state()).mode, "menu");
-		await touch("Start", start);
-		assert.equal(await sticks(), 0);
-		await touch("End");
-		await tap("back");
-		assert.equal((await state()).g.orders, 2);
-		// Verify actual terrain picking away from every label, then a direct
-		// label tap. Inspection must not skip the normal review step.
-		const settle = () => page.waitForTimeout(800);
-		const marker = async (sel) =>
-			+(await page.locator(sel).first().getAttribute("data-id"));
-		const tapMarker = async (sel) => {
-			const p = await center(sel);
+		// A slow renderer can still be gliding after any fixed wait.
+		const settle = () =>
+			page.evaluate(async () => {
+				const { g, view } = inspectMatch();
+				const spot = () => view.spot(g.nodes[0]).concat(view.spot(g.nodes[1]));
+				let last = spot(),
+					calm = 0;
+				while (calm < 4) {
+					await new Promise(requestAnimationFrame);
+					const now = spot();
+					calm = now.every((v, i) => Math.abs(v - last[i]) < 0.2) ? calm + 1 : 0;
+					last = now;
+				}
+			});
+		const near = (a, b, d = 4) =>
+			assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < d, JSON.stringify([a, b]));
+		const island = (id) => center('.token[data-id="' + id + '"]');
+		const tapIsland = async (id) => {
+			const p = await island(id);
 			await page.touchscreen.tap(p.x, p.y);
 		};
+		const ground = (id) =>
+			page.evaluate((id) => {
+				const { g, view } = inspectMatch();
+				const [x, y] = view.spot(g.nodes[id]);
+				return { x, y };
+			}, id);
+		const buttons = () => page.locator("#keys").innerText();
 		await settle();
-		// A neutral neighbor across the capital's first bridge.
-		const neighbor = await page.evaluate(() => {
-			const { g, id } = inspectMatch();
-			const e = g.edges.find(
-				(e) => e.kind === "bridge" && (e.a === id || e.b === id),
+		const home = await state();
+		assert.deepEqual(home.picked, { island: home.id });
+		assert.match(await buttons(), /Recruit 3[\s\S]*Build/);
+		assert.equal(await page.locator("#touch, .stick").count(), 0);
+
+		// One finger carries the ground with it.
+		let spot = await island(home.id);
+		await touch("Start", at(300, 400));
+		await touch("Move", at(340, 430));
+		await touch("Move", at(390, 460));
+		await touch("End");
+		await settle();
+		near(await island(home.id), { x: spot.x + 90, y: spot.y + 60 }, 14);
+		assert.deepEqual((await state()).picked, { island: home.id });
+
+		// Two fingers pan, zoom and twist in a single movement. The island under
+		// their midpoint stays there.
+		await tapIsland(home.id);
+		await settle();
+		spot = await ground(home.id);
+		const around = (x, y, r, a) => [
+			at(x - r * Math.cos(a), y - r * Math.sin(a)),
+			at(x + r * Math.cos(a), y + r * Math.sin(a), 2),
+		];
+		const old = (await state()).camera;
+		await touch("Start", ...around(spot.x, spot.y, 80, 0));
+		for (let i = 1; i <= 8; i++)
+			await touch(
+				"Move",
+				...around(spot.x + i * 5, spot.y - i * 3, 80 + i * 5, i * 0.06),
 			);
-			return e.a === id ? e.b : e.a;
-		});
-		const spot = await center(`.token[data-id="${neighbor}"]`);
-		spot.y += 42;
-		assert.equal(
-			await page.evaluate(
-				({ x, y }) =>
-					[...document.querySelectorAll(".token")].some((el) => {
-						const r = el.getBoundingClientRect();
-						return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-					}),
-				spot,
-			),
-			false,
-		);
-		await snap("tap-ground");
-		await page.touchscreen.tap(spot.x, spot.y);
-		assert.equal((await state()).mode, "inspect");
-		assert.equal(await marker(".dest"), neighbor);
-		await tap("tour");
-		assert.equal((await state()).mode, "review");
-		await tap("back");
-		await settle();
-		await tapMarker(".dest");
-		assert.equal((await state()).mode, "inspect");
-		assert.equal(await marker(".dest"), neighbor);
-		await tap("back");
+		await touch("End");
+		const now = (await state()).camera;
+		assert.ok(Math.abs(now.angle - old.angle - 0.48) < 0.01);
+		// Zoom starts only after a clear pinch, at the third step here.
+		assert.ok(Math.abs(now.distance / old.distance - 190 / 240) < 0.01);
+		near(await ground(home.id), { x: spot.x + 40, y: spot.y - 24 }, 6);
+		// A slight change of span while panning is not a zoom.
+		await touch("Start", at(380, 390), at(580, 390, 2));
+		await touch("Move", at(370, 400), at(590, 400, 2));
+		await touch("Move", at(385, 410), at(580, 410, 2));
+		await touch("End");
+		assert.ok(Math.abs((await state()).camera.distance - now.distance) < 1e-6);
+		// The finger that stays down after a pinch must not drag the view.
+		await touch("Start", at(380, 390), at(580, 390, 2));
+		await touch("End", at(580, 390, 2));
+		const held = (await state()).camera;
+		await touch("Move", at(660, 450, 2));
+		await touch("End");
+		assert.deepEqual((await state()).camera, held);
+		assert.equal(await page.evaluate(() => visualViewport.scale), 1);
 		assert.deepEqual((await state()).g, home.g);
-		// Give the player a second island without changing the turn.
-		await page.evaluate((id) => {
-			const { g } = inspectMatch();
-			g.nodes[id].owner = g.player;
-		}, neighbor);
-		const holdings = (await state()).g;
-		await tap("map");
+		await snap("touch-gesture");
+		console.log("Anchored pan, pinch and twist at once passed");
+
+		// Any island can be selected from the world view, and it centers.
+		await press("Whole world");
 		await settle();
-		await tapMarker('.token.muted[data-id="6"]');
-		assert.equal((await state()).mode, "inspect");
-		await tap("tour");
-		assert.equal((await state()).mode, "inspect");
-		await tap("back");
-		assert.ok((await state()).wide);
-		await settle();
-		const other = await marker(".token.candidate");
-		await tapMarker(".token.candidate");
-		assert.equal((await state()).wide, false);
-		assert.equal((await state()).id, other);
-		assert.deepEqual((await state()).g, holdings);
-		await settle();
-		await tapMarker('.token[data-id="' + home.id + '"]');
+		assert.match(await page.locator("#dock").innerText(), /Zoom in/);
+		await tapIsland(6);
+		assert.deepEqual((await state()).picked, { island: 6 });
 		assert.equal((await state()).id, home.id);
-		assert.deepEqual((await state()).g, holdings);
-		console.log(
-			"Terrain, label, scouting, route review and owned island selection passed",
-		);
+		await press("Zoom in");
+		await settle();
+		near(await ground(6), { x: 540, y: 405 }, 6);
+
+		// Bridges and waterfalls can be selected too. Sky lets go and stays put.
+		await tapIsland(home.id);
+		const links = await page.evaluate((id) => {
+			const { g } = inspectMatch();
+			const find = (kind) =>
+				g.edges.findIndex(
+					(e) => e.kind === kind && !e.broken && (e.a === id || kind === "falls"),
+				);
+			const bridge = g.edges.findIndex(
+				(e) => e.kind === "bridge" && !e.broken && (e.a === id || e.b === id),
+			);
+			return { bridge, falls: find("falls") };
+		}, home.id);
+		for (const [kind, edge] of Object.entries(links)) {
+			await page.evaluate((edge) => {
+				const { g, view } = inspectMatch();
+				const e = g.edges[edge];
+				view.lookAt(g.nodes[e.a], g.nodes[e.b]);
+			}, edge);
+			await settle();
+			const p = await page.evaluate((edge) => {
+				const { g, view } = inspectMatch();
+				const [a, b] = view.crossingSpan(g.edges[edge]);
+				// Along the crossing, find a place clear of labels and panels.
+				for (let f = 0.5; f < 0.95; f += 0.05)
+					for (const t of [f, 1 - f]) {
+						const x = a[0] + (b[0] - a[0]) * t,
+							y = a[1] + (b[1] - a[1]) * t;
+						const clear = [...document.querySelectorAll(".token")].every((el) => {
+							const r = el.getBoundingClientRect();
+							return (
+								x < r.left - 12 || x > r.right + 12 || y < r.top - 12 || y > r.bottom + 12
+							);
+						});
+						if (clear && document.elementFromPoint(x, y)?.tagName === "CANVAS")
+							return { x, y };
+					}
+			}, edge);
+			await page.touchscreen.tap(p.x, p.y);
+			assert.deepEqual((await state()).picked, { edge }, kind);
+			await snap("touch-" + kind);
+			if (kind === "bridge") assert.match(await buttons(), /→[\s\S]*Break/);
+		}
+		await settle();
+		const sky = await page.evaluate(() => {
+			const { view } = inspectMatch();
+			for (let y = 120; y < 560; y += 20)
+				for (let x = 40; x < 1040; x += 20)
+					if (
+						[0, 12, -12].every((d) => !view.hitAt(x + d, y + d)) &&
+						[...document.querySelectorAll(".token")].every((el) => {
+							const r = el.getBoundingClientRect();
+							return Math.hypot(
+								Math.max(r.left - x, 0, x - r.right),
+								Math.max(r.top - y, 0, y - r.bottom),
+							) > 20;
+						}) &&
+						document.elementFromPoint(x, y)?.tagName === "CANVAS"
+					)
+						return { x, y };
+		});
+		const still = (await state()).camera;
+		await page.touchscreen.tap(sky.x, sky.y);
+		await settle();
+		assert.equal((await state()).picked, null);
+		assert.deepEqual((await state()).camera, still);
+		console.log("Islands, bridge, waterfall and sky selection passed");
+
+		// Hold two sides of one island and choose which side marches.
+		const pincer = await page.evaluate(() => {
+			const { g, id } = inspectMatch();
+			const spans = (n) =>
+				g.edges
+					.filter(
+						(e) =>
+							e.kind === "bridge" && !e.broken && (e.a === n || e.b === n),
+					)
+					.map((e) => (e.a === n ? e.b : e.a));
+			for (const to of spans(id))
+				for (const other of spans(to))
+					if (other !== id && g.nodes[to].owner !== g.player) {
+						g.nodes[other].owner = g.player;
+						g.nodes[other].units = 7;
+						return { to, other, names: g.nodes.map((n) => n.name) };
+					}
+		});
+		await press("Whole world");
+		await settle();
+		await tapIsland(pincer.to);
+		assert.equal(await page.locator("#keys .act").count(), 2);
+		await press("from " + pincer.names[pincer.other]);
+		assert.equal((await state()).mode, "review");
+		assert.equal((await state()).id, pincer.other);
+		await page.locator("#count").evaluate((el) => {
+			el.value = 4;
+			el.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		assert.equal((await state()).count, 4);
+		assert.match(await page.locator("#sending").innerText(), /4 of 7/);
+		await snap("touch-send");
+		await press("Cancel");
+		assert.equal((await state()).mode, "select");
+		assert.deepEqual((await state()).picked, { island: pincer.to });
+		console.log("Two-sided approach and troop slider passed");
+
+		// Drag a building across the grid, turn it and leave it unbuilt.
+		await tapIsland(home.id);
+		await press("Build");
+		await press("Watchtower");
+		assert.equal((await state()).mode, "place");
+		const plot = (await state()).placement;
+		await settle();
+		await touch("Start", at(300, 400));
+		await touch("Move", at(330, 400));
+		await touch("Move", at(420, 400));
+		await touch("End");
+		assert.ok((await state()).placement.x > plot.x);
+		assert.equal((await state()).placement.z, plot.z);
+		await press("Rotate");
+		assert.equal((await state()).placement.turn, (plot.turn + 1) % 4);
+		await page.touchscreen.tap(300, 400);
+		assert.equal((await state()).placement.turn, (plot.turn + 2) % 4);
+		await press("Plans");
+		await press("Cancel");
+		assert.equal((await state()).mode, "select");
+		console.log("Building drag and rotation passed");
+
+		// The title menu keeps the match.
+		const before = (await state()).g;
+		await press("Menu");
+		await press("Title menu");
+		await page.locator("#modal.front nav").waitFor();
+		await snap("touch-title");
+		await press("Continue");
+		assert.equal((await state()).mode, "select");
+		assert.deepEqual((await state()).g, before);
+		console.log("Title menu and Continue passed");
 
 		// In a fallen turn, selecting a target should not cast weather.
 		await page.evaluate(() => {
@@ -218,33 +299,28 @@ const assert = require("node:assert/strict");
 			g.round = 4;
 			for (const n of g.nodes) if (n.owner === 1) n.owner = 0;
 		});
-		await tap("up", "tour", "tour");
+		await press("End turn");
+		await press("Confirm");
 		assert.equal((await state()).mode, "pass");
 		await page.touchscreen.tap(540, 340);
 		assert.equal((await state()).mode, "pass");
-		await tap("tour", "tour");
+		await press("Start turn");
+		await page.locator("[data-weather]").first().tap();
 		assert.equal((await state()).weatherStage, "target");
 		await settle();
 		const storm = await state();
-		const chosen = await marker(".token.candidate");
-		await tapMarker(".token.candidate");
+		const target = page.locator(".token.candidate").first();
+		const chosen = +(await target.getAttribute("data-id"));
+		await tapIsland(chosen);
 		const reviewed = await state();
 		assert.equal(reviewed.weatherStage, "review");
 		assert.equal(reviewed.weather.id, chosen);
 		assert.equal(reviewed.weather.kind, storm.weather.kind);
 		assert.deepEqual(reviewed.g, storm.g);
-		await touch("Start", at(780, 344));
-		await touch("Move", at(860, 344));
-		await touch("End");
-		assert.ok((await state()).camera.yaw > 0);
-		assert.deepEqual((await state()).g, reviewed.g);
-		await tap("back");
+		await press("Change target");
 		assert.equal((await state()).weatherStage, "target");
 		console.log("Handoff lock and weather target review passed");
 		assert.deepEqual(errors, []);
-		console.log(
-			"Simultaneous sticks, rotated pinch, anchored pan, map, construction, release, cancel and menus passed",
-		);
 	} finally {
 		await browser.close();
 	}

@@ -720,6 +720,12 @@ export function teamScore(g, p) {
 	if (!g.banked) return teamPoints(g, p);
 	return g.ore.reduce((sum, _, q) => sum + (allied(g, p, q) ? g.banked[q] : 0), 0);
 }
+// Banks a player still has to come. Each turn banks as it ends.
+export const banksLeft = (g, p) =>
+	g.done ? 0 : Math.max(0, roundLimit(g) - g.round) + (p >= g.player ? 1 : 0);
+// The final score if no more land changes hands.
+export const projected = (g, p) =>
+	score(g, p) + (g.banked ? points(g, p) * banksLeft(g, p) : 0);
 // Standing in board points: what a side holds plus its banked points spread
 // over the turns left, so on the last turn it is the final score.
 export function outlook(g, p) {
@@ -752,6 +758,15 @@ export function routes(g, id) {
 	}
 	return result;
 }
+// Every island joined to this one, and the player's islands that can march there.
+export const linked = (g, n) =>
+	[...new Set(routes(g, n.id).map((r) => r.to))].map((to) => g.nodes[to]);
+export const approaches = (g, n, p = g.player) =>
+	linked(g, n).filter(
+		(a) =>
+			a.owner === p &&
+			routes(g, a.id).some((r) => r.to === n.id && r.kind !== "blocked"),
+	);
 export const weatherEnabled = (g) =>
 	!!g.secondChances && g.players >= 3 && !fixed(g);
 function revivalOrders(g) {
@@ -934,8 +949,14 @@ export function finishFallenTurn(g) {
 		throw Error("No fallen turn");
 	advance(g);
 }
+// Kept for the recap on the final score.
+const lastRound = (g) => (g.finale ??= { banks: [], taken: [] });
 function advance(g) {
-	if (g.banked) g.banked[g.player] += points(g, g.player);
+	if (g.banked) {
+		const held = points(g, g.player);
+		g.banked[g.player] += held;
+		if (g.round >= roundLimit(g)) lastRound(g).banks[g.player] = held;
+	}
 	delete g.wildWeather;
 	g.donations = 0;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
@@ -1018,7 +1039,11 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		}
 		a.units -= result.count;
 		b.units = result.after;
-		if (result.wins) b.owner = p;
+		if (result.wins) {
+			if (g.banked && g.round >= roundLimit(g))
+				lastRound(g).taken.push([p, b.owner, b.id]);
+			b.owner = p;
+		}
 		if (result.wins && b.ruin) {
 			result.ruin = b.ruin;
 			if (b.ruin === "cache") g.ore[p] += 4;

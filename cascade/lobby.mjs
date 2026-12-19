@@ -247,9 +247,10 @@ export function setupPanel(l, seed, input, replacing) {
 				suggested(l.count) +
 				" rounds for " +
 				islandCount(l.count) +
-				" islands.</p><p>◀ ▶ Adjust one round<br>" +
-				input.confirm +
-				" Jump to the next five"
+				" islands.</p><p>" +
+				(input.confirm
+					? "◀ ▶ Adjust one round<br>" + input.confirm + " Jump to the next five"
+					: "Tap to add rounds")
 			: (l.edit ? "Editing P" + (l.row - 1) : "Kingdom colors") +
 				'</small><svg viewBox="0 0 130 100" aria-hidden="true"><path d="M24 10H106V62L65 94L24 62Z" fill="var(--accent)"/><path fill="#122738" d="M32 21L52 39L65 16L78 39L98 21L88 53H42ZM44 60H86L65 78Z"/></svg><h1>' +
 				name +
@@ -257,7 +258,9 @@ export function setupPanel(l, seed, input, replacing) {
 				detail +
 				"<p>" +
 				hint) +
-		'</p></section></div><div class="lobbyKeys">▲ ▼ Select　　 ◀ ▶ Change　　 <button data-key="tour">' +
+		'</p></section></div><div class="lobbyKeys">' +
+		(input.confirm ? "▲ ▼ Select　　 ◀ ▶ Change　　 " : "") +
+		'<button data-key="tour">' +
 		input.confirm +
 		(l.edit ? " Save" : l.row === 1 ? " Next five" : " Select") +
 		'</button>　<button data-key="back">' +
@@ -339,7 +342,9 @@ export function rosterPanel(g, r, input) {
 			? changes + " change" + (changes === 1 ? "" : "s") + " pending"
 			: "◀ ▶　Switch Human / CPU") +
 		"</small><p>Keep all islands, troops, ore, teams and remaining actions.</p></section></div>" +
-		'<div class="lobbyKeys">▲ ▼ Player　　 ◀ ▶ Switch　　 <button data-key="tour">' +
+		'<div class="lobbyKeys">' +
+		(input.confirm ? "▲ ▼ Player　　 ◀ ▶ Switch　　 " : "") +
+		'<button data-key="tour">' +
 		input.confirm +
 		' Apply &amp; resume</button>　<button data-key="back">' +
 		input.cancel +

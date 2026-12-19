@@ -119,6 +119,8 @@ const { pathToFileURL } = require("node:url");
 			g.nodes[id].owner = g.player;
 		}, aim.id);
 		const initial = (await state()).g;
+		// Let the camera return before aiming at the same place on screen.
+		await page.waitForTimeout(650);
 		await send([], aim.axes);
 		assert.match(await page.locator("#keys").innerText(), /Y +Select/);
 		await send([3], aim.axes);

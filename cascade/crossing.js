@@ -11,6 +11,7 @@ import { claim, colors } from "./territory.js";
 import { water, time } from "./water.js";
 import { selectionGlints } from "./particles.js";
 import { bloom } from "./bloom.js";
+import { levels } from "./levels.js";
 import { sky } from "./sky.js";
 import { flyover, skyline } from "./flyover.js";
 import { frameAction } from "./framing.mjs";
@@ -137,6 +138,7 @@ export function landscape(tv) {
 	}
 	document.body.prepend(renderer.domElement);
 	const glints = selectionGlints(time);
+	const heights = levels(tv);
 	const glow = new URLSearchParams(location.search).get("bloom");
 	const finish = tv || glow === "0" ? null : bloom(renderer, glow === "1");
 	const scene = new T.Scene(),
@@ -222,6 +224,13 @@ export function landscape(tv) {
 		opacity: 0.83,
 		depthTest: false,
 	});
+	const tint = new T.Color(),
+		wire = new T.MeshBasicMaterial({
+			transparent: true,
+			opacity: 0.85,
+			depthTest: false,
+			depthWrite: false,
+		});
 	const trail = new T.InstancedMesh(
 		new T.IcosahedronGeometry(0.16, 0),
 		gold,
@@ -269,6 +278,7 @@ export function landscape(tv) {
 			const m = batch.mesh();
 			m.visible = batch.positions.length > 0;
 			links.add(m);
+			heights.wear(m, batches.indexOf(batch));
 		}
 		for (const e of g.edges)
 			if (e.updraft) {
@@ -293,7 +303,12 @@ export function landscape(tv) {
 		if (!compact) renderer.shadowMap.needsUpdate = true;
 	}
 	function load(state) {
+		network([]);
+		subject = "";
+		free.distance = 17;
 		shot = null;
+		shots.clear();
+		heights.clear();
 		recenter();
 		compact = false;
 		effect?.end();
@@ -368,9 +383,15 @@ export function landscape(tv) {
 					run: Math.min(1.6, Math.max(0.35, pool.x - n.x - n.rx)),
 				});
 			}
+		dress();
 		lastBand = -2;
 		roads();
 	}
+	function raise(n, preview) {
+		town(world[n.id], n, preview);
+		heights.wear(world[n.id].group, n.tier);
+	}
+	const dress = () => world.forEach((w, i) => heights.wear(w.group, g.nodes[i].tier));
 	function sync() {
 		mapDetail(false);
 		g.nodes.forEach((n) => {
@@ -378,6 +399,7 @@ export function landscape(tv) {
 			if (changed || n.owner !== world[n.id].owner) town(world[n.id], n);
 			if (changed) renderer.shadowMap.needsUpdate = true;
 		});
+		dress();
 		roads();
 	}
 	const aim = V(),
@@ -407,6 +429,8 @@ export function landscape(tv) {
 		caravan = { units, t: performance.now(), mat };
 	}
 	let grid, previewIsland, shot;
+	// The same subject always frames the same way, whatever came before it.
+	const shots = new Map();
 	function plan(n, p, preview) {
 		focus(n, null, null, false, false, true);
 		slant = preview ? 0.8 : 1.15;
@@ -417,12 +441,25 @@ export function landscape(tv) {
 		aim.x += Math.sin(pan) * goal * 0.08;
 		if (!conflict(n, p)) {
 			previewIsland = n;
-			town(world[n.id], n, p);
+			raise(n, p);
 		} else if (previewIsland) {
-			town(world[n.id], n);
+			raise(n);
 			previewIsland = null;
 		}
 		grid = overlay(world[n.id], n, p, preview);
+	}
+	const worldCenter = V();
+	// Fill the space between the score bar and the footer with the world.
+	function measure() {
+		const r = (n) => Math.max(n.rx, n.rz);
+		const top = Math.min(...g.nodes.map((n) => n.x - r(n))),
+			bottom = Math.max(...g.nodes.map((n) => n.x + r(n))),
+			side = Math.max(...g.nodes.map((n) => Math.abs(n.z) + r(n)));
+		worldSpan = Math.max(
+			(bottom - top) / 1.3,
+			(1.08 * side * innerHeight) / innerWidth,
+		);
+		worldCenter.set((top + bottom) / 2, 0, 0);
 	}
 	function focus(
 		a,
@@ -439,17 +476,36 @@ export function landscape(tv) {
 		}
 		if (previewIsland && !planning) {
 			if (g.nodes[previewIsland.id] === previewIsland)
-				town(world[previewIsland.id], previewIsland);
+				raise(previewIsland);
 			previewIsland = null;
 		}
+		measure();
+		if (free.on && a && !planning) {
+			// Follow a new subject once. Redraws never take back a player's pan,
+			// and a view of the whole world already shows the next subject.
+			const next = wide ? "world" : a.id + ":" + (b?.id ?? "");
+			if (next !== subject) {
+				const high = free.distance > worldSpan * 0.62;
+				if (wide) {
+					free.at.copy(worldCenter);
+					free.distance = worldSpan;
+				} else if (!high || !subject || subject === "world") {
+					free.at.copy(point(a));
+					if (b) free.at.lerp(point(b), 0.5);
+					if (subject === "world") free.distance = 17;
+				}
+				subject = next;
+			}
+		}
+		a ??= g.nodes[0];
 		overview = wide;
-		aim.copy(wide ? V() : point(a));
+		aim.copy(point(a));
 		if (b && !wide && !neighbors) aim.lerp(point(b), 0.49);
-		goal = wide
-			? Math.max(44, ((g.players > 6 ? 62 : 52) * innerHeight) / innerWidth) *
-				Math.sqrt(g.nodes.length / 33)
-			: Math.max(13.6, (17 * innerHeight) / innerWidth);
+		goal = Math.max(13.6, (17 * innerHeight) / innerWidth);
 		if (wide) {
+			goal = worldSpan;
+			aim.copy(worldCenter);
+			aim.x += goal * 0.12;
 			slant = atlasPitch;
 			pan = Math.PI / 2;
 		} else if (!planning) {
@@ -457,7 +513,11 @@ export function landscape(tv) {
 			const targets = neighbors ?? (b ? [b] : []);
 			const key = a.id + ":" + targets.map((n) => n.id).join(",");
 			if (shot?.key !== key) {
-				shot = { key, ...frameAction(g.nodes, a, targets, shot?.pan ?? 0.81) };
+				shot = shots.get(key) ?? {
+					key,
+					...frameAction(g.nodes, a, targets, shot?.pan ?? 0.81),
+				};
+				shots.set(key, shot);
 				// A spectator who has turned the camera keeps that heading as
 				// the next order starts. Recenter still reveals the new best shot.
 				if (yaw) yaw += pan - shot.pan;
@@ -493,8 +553,9 @@ export function landscape(tv) {
 				((width + 8) * innerHeight) / (1.7 * innerWidth),
 			);
 		}
-		aim.y -= goal * (wide ? 0.08 : 0.025);
-		if (snap) {
+		if (!wide) aim.y -= goal * 0.025;
+		if (snap && freeing()) settle();
+		else if (snap) {
 			center.copy(aim);
 			distance = goal * zoom;
 			pitch = cameraPitch();
@@ -555,6 +616,45 @@ export function landscape(tv) {
 		marker.add(arrow);
 		trail.visible = true;
 	}
+	// Lines between islands, drawn over the land so no hill hides a route.
+	let web, webKey;
+	function network(lines) {
+		const key = JSON.stringify(lines);
+		if (key === webKey) return;
+		webKey = key;
+		if (web) dispose(web);
+		web = null;
+		if (!lines.length) return;
+		web = new T.Group();
+		const heads = lines.filter((l) => l.oneWay);
+		const part = (geometry, list, place) => {
+			const mesh = new T.InstancedMesh(geometry, wire, list.length);
+			mesh.frustumCulled = false;
+			mesh.renderOrder = 4;
+			const pose = new T.Object3D();
+			list.forEach((l, i) => {
+				const a = point(g.nodes[l.a]).add(V(0, 1, 0)),
+					b = point(g.nodes[l.b]).add(V(0, 1, 0)),
+					span = b.clone().sub(a);
+				pose.quaternion.setFromUnitVectors(V(0, 1, 0), span.clone().normalize());
+				place(pose, a, b, l.width, span.length());
+				pose.updateMatrix();
+				mesh.setMatrixAt(i, pose.matrix);
+				mesh.setColorAt(i, tint.set(l.owner == null ? 0xfff3cf : colors[l.owner]));
+			});
+			web.add(mesh);
+		};
+		part(new T.CylinderGeometry(1, 1, 1, 5), lines, (o, a, b, w, length) => {
+			o.position.copy(a).lerp(b, 0.5);
+			o.scale.set(w, length, w);
+		});
+		if (heads.length)
+			part(new T.ConeGeometry(3.2, 9, 5), heads, (o, a, b, w) => {
+				o.position.copy(a).lerp(b, 0.58);
+				o.scale.setScalar(w);
+			});
+		scene.add(web);
+	}
 	let lastBand = -1;
 	function filter(band) {
 		if (lastBand === band) return;
@@ -589,10 +689,11 @@ export function landscape(tv) {
 		shiftY = 0,
 		context = "";
 	function centerOnIsland() {
+		subject = "";
 		shiftX = shiftY = 0;
 	}
 	function recenter() {
-		centerOnIsland();
+		shiftX = shiftY = 0;
 		yaw = tilt = 0;
 		zoom = 1;
 	}
@@ -641,6 +742,102 @@ export function landscape(tv) {
 		);
 		zoom = next;
 	}
+	// Touch keeps one camera for the whole match: a point, a heading and a
+	// distance. The view tilts from the board up to the atlas with zoom.
+	const free = { on: false, at: V(), angle: 0.81, distance: 17 };
+	const freeLow = 0.78;
+	let worldSpan = 37,
+		subject = "";
+	function freePitch() {
+		const f = clamp((free.distance - 17) / Math.max(1, worldSpan - 17), 0, 1);
+		return freeLow + (atlasPitch - freeLow) * f * f * (3 - 2 * f);
+	}
+	const freeing = () => free.on && context !== "grid" && context !== "title";
+	// Fingers move the picture at once. Only automatic moves ease.
+	function settle() {
+		center.copy(free.at);
+		angle = free.angle;
+		pitch = freePitch();
+		distance = free.distance;
+	}
+	// The ground under a screen point, measured from the center point.
+	function reach(x, y) {
+		const s = (2 * free.distance) / innerHeight,
+			right = (x - innerWidth / 2) * s,
+			back = ((y - innerHeight / 2) * s) / Math.sin(freePitch());
+		return V(
+			right * Math.cos(free.angle) + back * Math.sin(free.angle),
+			0,
+			back * Math.cos(free.angle) - right * Math.sin(free.angle),
+		);
+	}
+	// Keep the same ground under the fingers as they move, spread and twist.
+	function grab(from, to) {
+		if (!freeing()) return gesture(from, to);
+		// Start from the picture on screen, even in the middle of a glide.
+		free.distance = distance;
+		free.angle = angle;
+		free.at.copy(center);
+		const held = reach(from.x, from.y).add(free.at);
+		free.distance = clamp(
+			(free.distance * from.span) / to.span,
+			6.5,
+			worldSpan * 1.2,
+		);
+		free.angle += (to.angle ?? 0) - (from.angle ?? 0);
+		const edge = Math.max(...g.nodes.map((n) => Math.hypot(n.x, n.z))) + 6;
+		free.at.copy(held.sub(reach(to.x, to.y)));
+		const far = Math.hypot(free.at.x, free.at.z) / edge;
+		if (far > 1) {
+			free.at.x /= far;
+			free.at.z /= far;
+		}
+		settle();
+	}
+	// Show the whole world, or come back down to where the player was.
+	function soar() {
+		const high = free.distance > worldSpan * 0.8;
+		free.distance = high ? free.back ?? 17 : worldSpan;
+		if (high) return;
+		free.back = distance;
+		free.at.copy(worldCenter);
+	}
+	// Distance on screen from a point to each bridge or waterfall.
+	const onScreen = (w) => {
+		const s = w.clone().project(camera);
+		return [(1 + s.x) * 0.5 * innerWidth, (1 - s.y) * 0.5 * innerHeight];
+	};
+	const crossingSpan = (e) => {
+		const a = g.nodes[e.a],
+			b = g.nodes[e.b];
+		return (e.kind === "bridge" ? banks(a, b, world) : fallLine(a, b)).map(
+			onScreen,
+		);
+	};
+	function crossingAt(x, y, margin) {
+		let best = margin,
+			found = null;
+		for (const e of g.edges) {
+			const [u, v] = crossingSpan(e);
+			const dx = v[0] - u[0],
+				dy = v[1] - u[1];
+			const f = clamp(
+				((x - u[0]) * dx + (y - u[1]) * dy) / (dx * dx + dy * dy || 1),
+				0,
+				1,
+			);
+			const d = Math.hypot(x - u[0] - f * dx, y - u[1] - f * dy);
+			if (d < best) {
+				best = d;
+				found = e;
+			}
+		}
+		return found;
+	}
+	const fallLine = (a, b) => {
+		const z = world[a.id].stream(a.rx);
+		return [local(a, a.rx + 0.4, 0, z), local(a, a.rx + 0.9, b.y - a.y, z)];
+	};
 	// The map and construction grid keep their axes aligned with the screen.
 	function drag(from, to, pan = false) {
 		if (pan || context !== "board") gesture(from, to);
@@ -659,6 +856,11 @@ export function landscape(tv) {
 	}
 	// Project through the rendered camera, including any unfinished camera
 	// movement. Test only visible land and its buildings, never sky or links.
+	function hitAt(x, y) {
+		const n = islandAt(x, y),
+			e = crossingAt(x, y, n ? 11 : 26);
+		return e ? { edge: g.edges.indexOf(e) } : n ? { island: n.id } : null;
+	}
 	function islandAt(x, y) {
 		const ray = new T.Raycaster();
 		ray.setFromCamera(
@@ -685,8 +887,8 @@ export function landscape(tv) {
 	function followMap(n) {
 		if (!n || zoom >= 0.94) return;
 		const [x, y] = atlasPoint(n);
-		shiftX = x;
-		shiftY = y + aim.y * Math.cos(atlasPitch);
+		shiftX = x + aim.z;
+		shiftY = y - aim.x * Math.sin(atlasPitch);
 	}
 	// Keep the top island and its waterfall on the open side of the title.
 	function showcase() {
@@ -705,10 +907,19 @@ export function landscape(tv) {
 		center.copy(aim);
 	}
 	const target = V();
-	function render(t, labels, instant = false, indicator, rate = 1, selected) {
+	function render(
+		t,
+		labels,
+		instant = false,
+		indicator,
+		rate = 1,
+		selected,
+		subjects = [],
+	) {
 		glints(world[selected]);
 		updateSky(Math.max(0, t - last));
 		if (flight) {
+			heights.update([], 1);
 			const shot = flight.frame(t, rate);
 			drone.position.copy(shot.position);
 			drone.rotation.set(-shot.pitch, shot.yaw + Math.PI, 0, "YXZ");
@@ -721,20 +932,26 @@ export function landscape(tv) {
 		}
 		const k = instant ? 1 : 1 - Math.exp(-Math.min(80, t - last) * 0.012);
 		last = t;
-		target.copy(aim);
-		target.x +=
-			shiftX * Math.cos(pan) + (shiftY * Math.sin(pan)) / Math.sin(slant);
-		target.z +=
-			-shiftX * Math.sin(pan) + (shiftY * Math.cos(pan)) / Math.sin(slant);
+		heights.update(context === "grid" ? [] : subjects, k);
+		const roam = freeing();
+		if (roam) {
+			target.copy(free.at);
+			overview = free.distance > worldSpan * 0.62;
+		} else {
+			target.copy(aim);
+			target.x +=
+				shiftX * Math.cos(pan) + (shiftY * Math.sin(pan)) / Math.sin(slant);
+			target.z +=
+				-shiftX * Math.sin(pan) + (shiftY * Math.cos(pan)) / Math.sin(slant);
+		}
 		center.lerp(target, k);
-		distance += (goal * zoom - distance) * k;
+		distance += ((roam ? free.distance : goal * zoom) - distance) * k;
 		const turn =
-			pan +
-			yaw +
+			(roam ? free.angle : pan + yaw) +
 			(context === "title" ? 0.115 * Math.sin(t * 0.00018) : 0) -
 			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
-		pitch += (cameraPitch() - pitch) * k;
+		pitch += ((roam ? freePitch() : cameraPitch()) - pitch) * k;
 		mapDetail(allowCompact && overview && pitch > 1.33 && distance > 29);
 		camera.top = distance;
 		camera.bottom = -distance;
@@ -809,6 +1026,7 @@ export function landscape(tv) {
 		load,
 		cast,
 		sync,
+		network,
 		filter,
 		plan,
 		focus,
@@ -819,11 +1037,34 @@ export function landscape(tv) {
 		drag,
 		gesture,
 		islandAt,
+		hitAt,
+		crossingSpan,
+		spot: (n) => onScreen(point(n)),
+		grab,
+		soar,
+		lookAt: (a, b) => {
+			free.at.copy(point(a));
+			if (b) free.at.lerp(point(b), 0.5);
+		},
+		far: () => freeing() && free.distance > worldSpan * 0.62,
+		tile: () => innerHeight / (2 * distance),
+		roam: (on) => {
+			if (free.on === on) return;
+			free.on = on;
+			// Pick up exactly where the other camera was looking.
+			if (on && g) {
+				subject = "";
+				free.angle = angle;
+			}
+		},
 		centerOnIsland,
 		recenter,
 		cameraMode,
 		direction,
 		followMap,
-		cameraState: () => ({ yaw, tilt, zoom, shiftX, shiftY }),
+		cameraState: () =>
+			freeing()
+				? { ...free, at: free.at.toArray(), pitch: freePitch() }
+				: { yaw, tilt, zoom, shiftX, shiftY },
 	};
 }
