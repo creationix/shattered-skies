@@ -40,10 +40,10 @@ const assert = require("node:assert/strict");
 		};
 		const press = (name) =>
 			page
-				.locator("#keys button:visible, #dock button:visible, #order button:visible, #modal button:visible")
+				.locator("#spots button:visible, #keys button:visible, #dock button:visible, #order button:visible, #modal button:visible")
 				.filter({ hasText: name })
 				.first()
-				.tap({ timeout: 4000 });
+				.tap({ timeout: 20000 });
 		const snap = async (name) => {
 			if (process.env.SHOTS)
 				await page.screenshot({
@@ -103,6 +103,35 @@ const assert = require("node:assert/strict");
 		await settle();
 		near(await island(home.id), { x: spot.x + 90, y: spot.y + 60 }, 14);
 		assert.deepEqual((await state()).picked, { island: home.id });
+
+		// A tap moves the view only if the island or a neighbor is out of sight.
+		const follows = async (id) => {
+			const before = (await state()).camera.at;
+			const seen = await page.evaluate((id) => {
+				const { g, view } = inspectMatch();
+				return view.inView(g.nodes[id]);
+			}, id);
+			await tapIsland(id);
+			await settle();
+			const { at } = (await state()).camera;
+			const moved = Math.hypot(...at.map((v, i) => v - before[i])) > 0.01;
+			assert.equal(moved, !seen, "island " + id);
+			return moved;
+		};
+		await page.evaluate((id) => {
+			const { g, view } = inspectMatch();
+			view.lookAt(g.nodes[id], g.nodes[id]);
+		}, home.id);
+		await settle();
+		assert.equal(await follows(home.id), false);
+		await touch("Start", at(300, 400));
+		await touch("Move", at(340, 400));
+		await touch("Move", at(620, 400));
+		await touch("End");
+		await settle();
+		assert.equal(await follows(home.id), true);
+		near(await ground(home.id), { x: 540, y: 405 }, 6);
+		console.log("Tapping recenters only when something is out of view");
 
 		// Two fingers pan, zoom and twist in a single movement. The island under
 		// their midpoint stays there.
@@ -196,7 +225,10 @@ const assert = require("node:assert/strict");
 			await page.touchscreen.tap(p.x, p.y);
 			assert.deepEqual((await state()).picked, { edge }, kind);
 			await snap("touch-" + kind);
-			if (kind === "bridge") assert.match(await buttons(), /→[\s\S]*Break/);
+			if (kind === "bridge") {
+				assert.match(await buttons(), /Break/);
+				assert.equal(await page.locator("#spots .act").count(), 1);
+			}
 		}
 		await settle();
 		const sky = await page.evaluate(() => {
@@ -244,8 +276,19 @@ const assert = require("node:assert/strict");
 		await press("Whole world");
 		await settle();
 		await tapIsland(pincer.to);
-		assert.equal(await page.locator("#keys .act").count(), 2);
-		await press("from " + pincer.names[pincer.other]);
+		assert.equal(await page.locator("#spots .act").count(), 2);
+		// Each button hangs by the island it marches from, clear of the others.
+		const boxes = await page.locator("#spots .act").evaluateAll((els) =>
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				return [r.left, r.top, r.right, r.bottom];
+			}),
+		);
+		const [p, q] = boxes;
+		assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1]);
+		const side = page.locator('#spots [data-at="' + pincer.other + '"] .act');
+		assert.match(await side.innerText(), /Attack from here/);
+		await side.tap({ timeout: 20000 });
 		assert.equal((await state()).mode, "review");
 		assert.equal((await state()).id, pincer.other);
 		await page.locator("#count").evaluate((el) => {

@@ -110,6 +110,8 @@ body.wide .token:not(.cursor) .gains b:not(.pts){display:none}
 #dock:not([hidden]){position:absolute;z-index:5;inset:auto max(1.6vw,env(safe-area-inset-right)) max(2.2vh,env(safe-area-inset-bottom)) max(1.6vw,env(safe-area-inset-left));display:flex;align-items:flex-end;gap:.5em;pointer-events:none}
 #dock button{pointer-events:auto;box-shadow:0 2px 10px #07142a70,inset 0 0 0 1px #9ac1d04a}#dock .end{margin-left:auto}
 body.launch #dock,body.flying #dock,body.reading #dock{display:none}
+#spots{position:absolute;inset:0;z-index:3;pointer-events:none;font-size:min(1.37vw,2.5vh,31px)}#spots>div{position:absolute;left:0;top:0}#spots .act{pointer-events:auto;text-align:center;min-height:36px;padding:.1em .7em;background:#ffda8b;color:#102637;box-shadow:0 2px 10px #07142a90}#spots .act small{color:#3b3320}#spots .off{background:#29506c;color:#fffae7;opacity:.75}#spots .off small{color:#cfe3ee}
+body.launch #spots,body.flying #spots,body.reading #spots{display:none}
 body.touch footer{left:15vw;right:15vw;pointer-events:none;gap:.4em}body.touch footer>*{pointer-events:auto;max-width:100%}
 body.touch #keys{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em;font-size:1em;background:none;border:0;box-shadow:none;padding:0}body.touch #keys[hidden]{display:none}
 body.touch #keys button:not(.act){min-height:46px;padding:.4em 1.1em;margin:0;border-radius:.55em;background:#29506c;font-weight:700}
@@ -181,6 +183,6 @@ footer,body.wide footer{bottom:max(3vh,env(safe-area-inset-bottom))}
 </style>
 <body>
 <div id="loading">SHATTERED SKIES</div>
-<div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
+<div id="labels"></div><div id="spots"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
 <footer><div id="action"><aside class="box" id="orders" aria-label="Actions" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer><div id="dock" hidden></div>
 <div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><div id="flight"><div id="flightRoute"></div><div id="flightHints"></div></div><!--bundle--></body></html>

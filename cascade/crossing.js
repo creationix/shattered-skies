@@ -304,7 +304,7 @@ export function landscape(tv) {
 	}
 	function load(state) {
 		network([]);
-		subject = "";
+		subject = null;
 		free.distance = 17;
 		shot = null;
 		shots.clear();
@@ -489,11 +489,11 @@ export function landscape(tv) {
 				if (wide) {
 					free.at.copy(worldCenter);
 					free.distance = worldSpan;
-				} else if (!high || !subject || subject === "world") {
+				} else if (subject === null || subject === "world") {
 					free.at.copy(point(a));
 					if (b) free.at.lerp(point(b), 0.5);
-					if (subject === "world") free.distance = 17;
-				}
+					if (subject) free.distance = 17;
+				} else if (!high) lookAt(a, b);
 				subject = next;
 			}
 		}
@@ -794,11 +794,53 @@ export function landscape(tv) {
 		}
 		settle();
 	}
-	// Show the whole world, or come back down to where the player was.
-	function soar() {
+	// Is an island in view, with everything it connects to? Its whole shore
+	// counts, clear of the score bar, the info strip and the action buttons.
+	function inView(n) {
+		const s = (2 * free.distance) / innerHeight,
+			tall = Math.sin(freePitch()),
+			lean = Math.cos(freePitch());
+		return g.nodes
+			.filter(
+				(o) =>
+					o === n ||
+					g.edges.some(
+						(e) =>
+							(e.a === n.id && e.b === o.id) || (e.b === n.id && e.a === o.id),
+					),
+			)
+			.every((o) => {
+				const d = point(o).sub(free.at),
+					r = Math.max(o.rx, o.rz) / s;
+				const x =
+						innerWidth / 2 +
+						(d.x * Math.cos(free.angle) - d.z * Math.sin(free.angle)) / s,
+					y =
+						innerHeight / 2 +
+						((d.x * Math.sin(free.angle) + d.z * Math.cos(free.angle)) * tall -
+							d.y * lean) /
+							s;
+				return (
+					x - r > 0 &&
+					x + r < innerWidth - 130 &&
+					y - r * tall > 60 &&
+					y + r * tall < innerHeight - 60
+				);
+			});
+	}
+	function lookAt(a, b) {
+		if (!b && inView(a)) return;
+		free.at.copy(point(a));
+		if (b) free.at.lerp(point(b), 0.5);
+	}
+	// Show the whole world, or come back down to the chosen islands.
+	function soar([a, b = a]) {
 		const high = free.distance > worldSpan * 0.8;
 		free.distance = high ? free.back ?? 17 : worldSpan;
-		if (high) return;
+		if (high) {
+			if (a) free.at.copy(point(a)).lerp(point(b), 0.5);
+			return;
+		}
 		free.back = distance;
 		free.at.copy(worldCenter);
 	}
@@ -1042,10 +1084,8 @@ export function landscape(tv) {
 		spot: (n) => onScreen(point(n)),
 		grab,
 		soar,
-		lookAt: (a, b) => {
-			free.at.copy(point(a));
-			if (b) free.at.lerp(point(b), 0.5);
-		},
+		lookAt,
+		inView,
 		far: () => freeing() && free.distance > worldSpan * 0.62,
 		tile: () => innerHeight / (2 * distance),
 		roam: (on) => {
@@ -1053,7 +1093,7 @@ export function landscape(tv) {
 			free.on = on;
 			// Pick up exactly where the other camera was looking.
 			if (on && g) {
-				subject = "";
+				subject = null;
 				free.angle = angle;
 			}
 		},

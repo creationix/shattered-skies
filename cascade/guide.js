@@ -433,7 +433,7 @@ export function guide(page, input, atTitle, limit) {
 			[
 				"Three actions a turn",
 				touch
-					? "Each turn gives three actions. Select one of your islands and tap an action, or select a target and choose who marches."
+					? "Each turn gives three actions. Select one of your islands and tap Attack on a neighbor. Or select a target and pick which island attacks."
 					: `Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
 			],
 			[

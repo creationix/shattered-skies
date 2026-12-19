@@ -874,71 +874,126 @@ function offer(from, order, title) {
 function marches(from, to) {
 	return choices(g, from.id).filter((o) => o.type === "move" && o.to === to.id);
 }
-const verbFor = (b) =>
-	allied(g, b.owner, g.player)
-		? "Reinforce "
-		: b.owner === neutral
-			? "Claim "
-			: "Attack ";
+const verbFor = (b) => (allied(g, b.owner, g.player) ? "Reinforce" : "Attack");
+// Marches live on the map. The button hangs under the label of the island at
+// the far end: a target, or the island that can march on the selected one.
+const march = (at, from, order, title) => {
+	const p = preview(g, from, order);
+	return {
+		at,
+		html: act(
+			title,
+			p.error || p.text.replace("Capture · ", ""),
+			p.error ? null : () => begin(from, order),
+		),
+	};
+};
+function islandMarches(n) {
+	const routes = (a) => choices(g, a.id).filter((o) => o.type === "move");
+	return n.owner === g.player
+		? routes(n).map((o) => march(o.to, n.id, o, verbFor(g.nodes[o.to])))
+		: approaches(g, n).map((a) =>
+				march(
+					a.id,
+					a.id,
+					routes(a).find((o) => o.to === n.id),
+					verbFor(n) + " from here",
+				),
+			);
+}
+function crossingMarches(e) {
+	return [e.a, e.b]
+		.filter((i) => g.nodes[i].owner === g.player)
+		.flatMap((i) =>
+			choices(g, i)
+				.filter((o) => o.type === "move" && g.edges[o.edge] === e)
+				.map((o) => march(o.to, i, o, verbFor(g.nodes[o.to]))),
+		);
+}
+// The actions that stay put run down the side.
 function islandActs(n) {
-	if (n.owner !== g.player)
-		return approaches(g, n)
-			.map((a) => offer(a.id, marches(a, n)[0], verbFor(n).trim() + " from " + label(a)))
-			.join("");
-	const list = choices(g, n.id);
-	return list
-		.filter((o) => ["move", "recruit", "build", "revive"].includes(o.type))
+	if (n.owner !== g.player) return "";
+	return choices(g, n.id)
 		.map((o) => {
-			if (o.type === "move") {
-				const b = g.nodes[o.to];
-				return offer(n.id, o, verbFor(b) + label(b));
-			}
+			const { error } = preview(g, n.id, o);
 			if (o.type === "build")
 				return act("Build", "From 1 ore", g.ore[g.player] ? () => begin(n.id, o) : null);
 			if (o.type === "recruit")
-				return act(
-					"Recruit 3",
-					preview(g, n.id, o).error || "2 ore",
-					preview(g, n.id, o).error ? null : () => begin(n.id, o),
-				);
-			return offer(n.id, o, "Give to " + kingdom(g, o.recipient));
+				return act("Recruit 3", error || "2 ore", error ? null : () => begin(n.id, o));
+			return o.type === "revive"
+				? offer(n.id, o, "Give to " + kingdom(g, o.recipient))
+				: "";
 		})
 		.join("");
 }
 function crossingActs(e) {
-	const ends = [e.a, e.b].map((i) => g.nodes[i]);
-	const works = ends
-		.filter((n) => n.owner === g.player)
-		.flatMap((n) =>
-			choices(g, n.id)
-				.filter((o) => g.edges[o.edge] === e && ["cut", "repair"].includes(o.type))
-				.map((o) => [n.id, o]),
-		);
-	return (
-		ends
-			.filter((n) => n.owner === g.player)
-			.flatMap((n) =>
-				choices(g, n.id)
-					.filter((o) => o.type === "move" && g.edges[o.edge] === e)
-					.map((o) =>
-						offer(
-							n.id,
-							o,
-							n.name + " → " + g.nodes[o.to].name,
-						),
-					),
-			)
-			.join("") +
-		(works.length
-			? offer(
-					...works[0],
-					(works[0][1].type === "cut" ? "Break" : "Rebuild") +
-						" · " +
-						bridgeCosts[works[0][1].type] +
-						" ore",
-				)
-			: "")
-	);
+	for (const i of [e.a, e.b]) {
+		const o =
+			g.nodes[i].owner === g.player &&
+			choices(g, i).find(
+				(o) => g.edges[o.edge] === e && ["cut", "repair"].includes(o.type),
+			);
+		if (o)
+			return offer(
+				i,
+				o,
+				(o.type === "cut" ? "Break" : "Rebuild") +
+					" · " +
+					bridgeCosts[o.type] +
+					" ore",
+			);
+	}
+	return "";
+}
+// Hang each march on its label: below, above or beside, wherever it covers no
+// other label in play. Keep it on the screen when the island is not.
+function placeSpots() {
+	const spots = [...$("spots").children];
+	if (!spots.length) return;
+	const within = (v, low, high) => Math.max(low, Math.min(high, v));
+	const hits = (a, b) =>
+		Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+	const labels = new Map();
+	for (const el of $("labels").children) {
+		const [x, y] = (el.dataset.last ?? "").match(/-?\d+/g) ?? [0, 0];
+		labels.set(+el.dataset.id, {
+			x: +x,
+			y: +y,
+			w: el.offsetWidth,
+			h: el.offsetHeight,
+		});
+	}
+	const taken = [picked?.island, ...spots.map((el) => +el.dataset.at)]
+		.map((id) => labels.get(id))
+		.filter(Boolean);
+	for (const el of spots) {
+		const at = labels.get(+el.dataset.at),
+			w = el.offsetWidth,
+			h = el.offsetHeight;
+		const dx = (at.w + w) / 2 + 3,
+			dy = (at.h + h) / 2 + 3;
+		const choices = [
+			[0, dy],
+			[0, -dy],
+			[dx, 0],
+			[-dx, 0],
+			[0, dy + h],
+		].map(([x, y]) => ({
+			x: within(at.x + x, w / 2 + 8, innerWidth - w / 2 - 140),
+			y: within(at.y + y, h / 2 + 64, innerHeight - h / 2 - 64),
+			w,
+			h,
+		}));
+		const spot = choices.find((c) => !taken.some((t) => hits(c, t))) ?? choices[0];
+		taken.push(spot);
+		const to =
+			"translate(" +
+			Math.round(spot.x - w / 2) +
+			"px," +
+			Math.round(spot.y - h / 2) +
+			"px)";
+		if (el.style.transform !== to) el.style.transform = to;
+	}
 }
 function drawPicked(snap) {
 	acts = [];
@@ -954,12 +1009,17 @@ function drawPicked(snap) {
 		)
 		.join("");
 	let info, buttons;
+	const marches = n ? islandMarches(n) : e ? crossingMarches(e) : [];
+	$("spots").innerHTML = marches
+		.map(({ at, html }) => '<div data-at="' + at + '">' + html + "</div>")
+		.join("");
 	if (n) {
 		info =
 			cell(n.owner === g.player ? "Yours" : kingdom(g, n.owner) || "Neutral", garrison(n)) +
 			cell(landmarkName(n), islandYield(n)) +
 			cell(strength(n) + " defense", shield(n));
-		buttons = islandActs(n) || "<span>No route here from your islands</span>";
+		buttons = islandActs(n) ||
+			(marches.length ? "" : "<span>No route here from your islands</span>");
 	} else if (e) {
 		const [a, b] = [g.nodes[e.a], g.nodes[e.b]],
 			bridge = e.kind === "bridge";
@@ -975,7 +1035,8 @@ function drawPicked(snap) {
 							: "Pass · one way",
 			a.name + (bridge || e.updraft ? " ↔ " : " → ") + b.name,
 		);
-		buttons = crossingActs(e) || "<span>You hold neither end</span>";
+		buttons = crossingActs(e) ||
+			(marches.length ? "" : "<span>You hold neither end</span>");
 	} else {
 		info = cell("Your turn", "Tap an island, bridge or waterfall") + incomeCell(owned(g));
 		const gift = choices(g, id).find((o) => o.type === "donate");
@@ -991,7 +1052,7 @@ function drawPicked(snap) {
 	$("dock").innerHTML =
 		act("Menu", "", () => key("menu")) +
 		act(view.far() ? "Zoom in" : "Whole world", "", () => {
-			view.soar();
+			view.soar(subjects());
 			drawUI();
 		}) +
 		act(
@@ -1014,7 +1075,7 @@ function sending() {
 	const res = preview(g, id, aid ? { ...current(), aid: true } : current(), count);
 	return (
 		cell(a.name + " sends", count + " of " + a.units) +
-		cell((aid ? "Aid " : verbFor(b)) + garrison(b), res.text)
+		cell((aid ? "Aid " : verbFor(b) + " ") + garrison(b), res.text)
 	);
 }
 function drawSending() {
@@ -1033,7 +1094,7 @@ function drawSending() {
 		(canAid(g, current())
 			? act(aid ? "Attack instead" : "Send aid instead", "", () => key("seed"))
 			: "") +
-		act(aid ? "Give aid" : verbFor(b).trim(), "", () => key("tour"), "go");
+		act(aid ? "Give aid" : verbFor(b), "", () => key("tour"), "go");
 	$("keys").hidden = false;
 	stackButtons();
 }
@@ -1919,6 +1980,7 @@ let cameraSeat;
 function drawUI(snap = false) {
 	document.body.classList.toggle("touch", input === touchscreen);
 	document.body.classList.remove("stack");
+	$("spots").textContent = "";
 	view.roam(touching());
 	$("dock").hidden = true;
 	if (mode === "flight") return;
@@ -2280,14 +2342,9 @@ function drawUI(snap = false) {
 			if (o.type === "move") {
 				const defense = strength(b);
 				const friendly = allied(g, b.owner, g.player);
-				const goal = friendly
-					? "Reinforce "
-					: b.owner === neutral
-						? "Claim "
-						: "Attack ";
 				bar =
 					cell("From " + a.name, troops(a.units)) +
-					cell(type, goal + b.name + (friendly ? "" : gains(b))) +
+					cell(type, verbFor(b) + " " + b.name + (friendly ? "" : gains(b))) +
 					cell(
 						friendly
 							? b.owner === g.player
@@ -2793,7 +2850,7 @@ function key(k, auto = false, fromPad = false) {
 	}
 	if (touching() && mode === "select") {
 		if (k === "capture" || k === "map") {
-			view.soar();
+			view.soar(subjects());
 			drawUI();
 			return true;
 		}
@@ -3577,6 +3634,7 @@ function frame(t) {
 		subjects(),
 	);
 	document.body.classList.toggle("far", view.far());
+	placeSpots();
 	if (leg) routeTitle(leg);
 	benchmark?.(t);
 	frames++;
