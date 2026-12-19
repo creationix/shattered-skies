@@ -16,7 +16,7 @@ const cards = {
 		"Spring rain",
 		"#8af4c8",
 		"M6 18a5 5 0 0 1 0-10a8 8 0 0 1 15-1a6 6 0 1 1 4 11H6M11 21L8 28M18 21L15 28M25 21L22 28",
-		"Bring four new troops to your last island. Keep all your orders.",
+		"Bring four new troops to your last island. Keep all your actions.",
 	],
 	tailwind: [
 		"Tailwind",
@@ -43,7 +43,7 @@ export function forecast(kinds, pick, input, ghost) {
 		"<small>" +
 		(ghost
 			? "Fallen kingdom　/　One event this turn"
-			: "Last island　/　Before your orders") +
+			: "Last island　/　Before your actions") +
 		"</small><h1>Choose once, then aim</h1>" +
 		kinds
 			.map((k) => {

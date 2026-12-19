@@ -78,7 +78,7 @@ if (isMainThread) {
 		throw Error("Unknown combat");
 	if (!["original", "balanced"].includes(values.seating))
 		throw Error("Unknown seating");
-	if (!["v1", "v2", "v3", "v4"].includes(values.variant))
+	if (!["v1", "v2", "v3", "v4", "v5"].includes(values.variant))
 		throw Error("Choose v1, v2, v3 or v4");
 	const args = { ...values, balanced: values.seating === "balanced" };
 	for (const k of ["start", "seeds", "jobs", "truce", "trial"]) {

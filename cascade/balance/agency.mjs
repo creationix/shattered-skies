@@ -4,7 +4,7 @@ import {
 	fixed,
 	bridgeCosts,
 	donationCosts,
-	maxBaseOrders,
+	baseOrders,
 	odds,
 	owned,
 	points,
@@ -14,13 +14,20 @@ import {
 	value,
 	neutral,
 } from "../routes.mjs";
-import { fit, armorBonus, used } from "../plots.mjs";
+import { fit, armorBonus, used, holdsClock, clocks } from "../plots.mjs";
 
+// The most base actions anyone could take in a turn: every Clock standing now,
+// plus one more for each kingdom still able to build its own.
+function mostActions(g) {
+	const kingdoms = new Set(g.nodes.map((n) => n.owner).filter((o) => o !== neutral));
+	const builders = [...kingdoms].filter((p) => !holdsClock(owned(g, p))).length;
+	return baseOrders(g, []) + clocks(g.nodes) + builders;
+}
 export function certificate(g, { revivals = false } = {}) {
 	if (fixed(g) || revivals || g.done) return null;
 	const p = g.player,
 		holdings = owned(g),
-		maxOrders = maxBaseOrders + donationCosts.length,
+		maxOrders = mostActions(g) + donationCosts.length,
 		k =
 			g.orders +
 			donationCosts.length -

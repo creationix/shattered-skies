@@ -159,7 +159,7 @@ function keyboardDiagram() {
 				text(w / 2, 35, label, color, 23),
 		);
 	return svg(
-		text(115, 33, "Order", ice) +
+		text(115, 33, "Action", ice) +
 			key(84, 48, 62, "▲") +
 			key(12, 116, 62, "◀") +
 			key(84, 116, 62, "▼") +
@@ -230,7 +230,7 @@ function remote() {
 			text(219, 97, "◀", ice, 16) +
 			text(301, 97, "▶", ice, 16) +
 			badge(260, 207, "↶", ice, 25) +
-			text(94, 52, "Order") +
+			text(94, 52, "Action") +
 			line("139,49 182,49 214,57") +
 			text(423, 102, "Route") +
 			line("317,92 370,92") +
@@ -331,7 +331,7 @@ function points() {
 export const chapters = [
 	"The Cascades",
 	"Meet the controls",
-	"Choose an order",
+	"Choose an action",
 	"Take an island",
 	"Travel between heights",
 	"Fit a building",
@@ -349,7 +349,7 @@ const lessons = new Map([
 			],
 			[
 				"Enter · Select     Esc · Back",
-				"Use ↑ ↓ for orders and ← → for routes or troop counts. Press Enter to review and again to confirm. Esc cancels.",
+				"Use ↑ ↓ for actions and ← → for routes or troop counts. Press Enter to review and again to confirm. Esc cancels.",
 			],
 			[
 				"M · Map     B · Build     R · Rotate",
@@ -371,7 +371,7 @@ const lessons = new Map([
 			],
 			[
 				"A · Select     B · Back",
-				"Use the arrows for orders. X builds. Y opens the map. Space your thumbs apart to use both sticks.",
+				"Use the arrows for actions. X builds. Y opens the map. Space your thumbs apart to use both sticks.",
 			],
 		],
 	],
@@ -381,7 +381,7 @@ const lessons = new Map([
 			controller,
 			[
 				"Left stick · Aim",
-				"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. The D-pad picks orders.",
+				"Aim and press Y to select your island or inspect a rival. LB and RB cycle your islands. The D-pad picks actions.",
 			],
 			[
 				"A · Select     B · Back",
@@ -399,7 +399,7 @@ const lessons = new Map([
 			remote,
 			[
 				"Left and right",
-				"Choose a route or recipient. Up and down select an order.",
+				"Choose a route or recipient. Up and down select an action.",
 			],
 			[
 				"OK · Select",
@@ -436,7 +436,7 @@ export function guide(page, input, atTitle, limit) {
 			() =>
 				'<div class="sample"><small>' +
 				"▲ ▼　" +
-				(input === gamepad ? "D-pad" : "Orders") +
+				(input === gamepad ? "D-pad" : "Actions") +
 				"</small>" +
 				orderList(
 					"recruit",
@@ -449,20 +449,20 @@ export function guide(page, input, atTitle, limit) {
 				) +
 				"</div>",
 			[
-				"Start with two orders",
-				`The gold row is your order. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
+				"Three actions a turn",
+				`Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
 			],
 			[
 				"Spend ore or expand",
-				`Recruit adds three troops for two ore. Check your last order, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`,
+				`Recruit adds three troops for two ore. Check your last action, then press ${confirm} to end your turn. The next player presses ${confirm} to start.`,
 			],
 			[
-				"Extra order",
+				"Extra action",
 				"Donate " +
 					donationCosts[0] +
-					" ore to the lowest-scoring rival for another order this turn. A second costs " +
+					" ore to the lowest-scoring rival for another action this turn. A second costs " +
 					donationCosts[1] +
-					". You spend ore only. One order becomes two.",
+					". You spend ore only. One action becomes two.",
 			],
 		],
 		[
@@ -478,7 +478,7 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"Predictable combat",
-				"Five against two leaves three attackers in control. Ties favor the defender.",
+				"Five against two leaves three attackers in control. Ties favor the defender. Held islands keep a guard worth one more defense.",
 			],
 			[
 				"High Chance",
@@ -493,7 +493,7 @@ export function guide(page, input, atTitle, limit) {
 			crossing,
 			[
 				"Bridges go both ways",
-				"Break a bridge for 2 ore or rebuild from either bank for 1. Each costs one order. Rival capitals start disconnected and safe for two rounds.",
+				"Break a bridge for 2 ore or rebuild from either bank for 1. Each costs one action. Rival capitals start disconnected and safe for two rounds.",
 			],
 			[
 				"Waterfalls go down only",
@@ -526,29 +526,30 @@ export function guide(page, input, atTitle, limit) {
 							: "Move with arrows. Hold OK to rotate.") +
 					" Red squares are blocked. Press " +
 					confirm +
-					" to build for one order.",
+					" to build for one action.",
 			],
 			[
 				"The Grand Clock",
-				"Hold a Clock at the start of your turn to get three orders. Capture one to take the bonus. Multiple Clocks still give just one extra order.",
+				"Each Clock you hold at the start of your turn gives one extra action. You can build only one, but captured Clocks stack.",
 			],
 		],
 		[
 			points,
 			[
 				"Hold valuable land",
-				"Foundries cast engine parts and score 3 points. Capitals score 2. All other islands score 1. Capture a building to claim its benefits.",
+				"Foundries score 3, capitals 2, other islands 1. Badges show what each gives. A gold ✦ ruin gives its first taker 4 ore, 4 troops or an action.",
 			],
 			[
 				"Grow your supply",
 				"From round two, collect 1 ore plus 1 per Mine or Ore Rig. Each Farm and Capital adds 1 local troop. A built Keep only scores points.",
 			],
 			[
-				"Count the flags",
-				(limit
-					? "The highest score after round " + limit + " wins."
-					: "Set the round limit in New match. The highest score at the end wins.") +
-					" Tied leaders share victory. Capture the last rival island to win early.",
+				"Bank points every turn",
+				"Each turn banks the points you hold. " +
+					(limit
+						? "The highest total after round " + limit + " wins."
+						: "Set the round limit in New match. The highest total wins.") +
+					" Ties share it. Take the last rival island to win early.",
 			],
 		],
 		[
@@ -556,7 +557,7 @@ export function guide(page, input, atTitle, limit) {
 				svg(
 					island(122, 157, 0.84, red) +
 						island(396, 157, 0.84, blue) +
-						text(260, 68, "Give an island · 1 order") +
+						text(260, 68, "Give an island · 1 action") +
 						text(260, 150, "→", gold, 60) +
 						text(122, 249, "Ember", red) +
 						text(396, 249, "Tide", blue) +
@@ -570,7 +571,7 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"A way out",
-				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before your orders.",
+				"From round three, trail the leader with one island and less than a one-in-three chance to capture. Choose weather before your actions.",
 			],
 			[
 				"Bring someone back",

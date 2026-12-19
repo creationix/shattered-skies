@@ -222,7 +222,7 @@ const assert = require("node:assert/strict");
 		assert.equal(await p.evaluate(() => inspectMatch().id), 1);
 		assert.equal(landingIndex, 0);
 		await press("up", "up");
-		assert.match(await p.locator("#orders .chosen").innerText(), /Extra order/);
+		assert.match(await p.locator("#orders .chosen").innerText(), /Extra action/);
 		await press("up");
 		assert.match(
 			await p.locator("#orders .chosen").innerText(),
@@ -271,6 +271,8 @@ const assert = require("node:assert/strict");
 		await press("back");
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
 		// Complete a two-player match using the TV gamepad interface alone.
+		// Two orders here, so the second one ends the turn.
+		await p.evaluate(() => (inspectMatch().g.orders = 2));
 		await pad("down");
 		assert.match(await p.locator("#orders .chosen").innerText(), /Recruit/);
 		await pad("tour", "tour");
@@ -363,7 +365,10 @@ const assert = require("node:assert/strict");
 		assert.equal((await stateOf()).g.chance, false);
 		await pad("tour", "back", "back");
 		await p.evaluate(() => {
-			inspectMatch().g.rollState = 0;
+			const { g } = inspectMatch();
+			g.rollState = 0;
+			// Keep the underdog story's two-troop garrison from before lighter neutrals.
+			g.nodes.find((n) => n.name === "Glassvale").units = 2;
 		});
 		await pad("tour", "left", "left", "left", "left", "left", "left");
 		await snap("chance-preview");
@@ -373,7 +378,7 @@ const assert = require("node:assert/strict");
 		await p.waitForSelector("#battle.story", { timeout: 5000 });
 		await snap("chance-upset");
 		await pad("tour");
-		assert.equal((await stateOf()).g.orders, 1);
+		assert.equal((await stateOf()).g.orders, 2);
 		// Measure the effects signal without playing through speakers.
 		await p.addInitScript(() => {
 			const connect = AudioNode.prototype.connect;
@@ -441,13 +446,13 @@ const assert = require("node:assert/strict");
 		const saved = () =>
 			p.evaluate(() => JSON.parse(localStorage.getItem("cascades-match-v1")));
 		const match = await saved();
-		assert.equal(match.g.orders, 1);
+		assert.equal(match.g.orders, 2);
 		assert.equal(match.g.ore[0], 1);
 		assert.equal(match.g.nodes[match.id].built[0].kind, "Armory");
 		await p.reload();
 		await p.waitForFunction(() => window.tvAction);
 		await press("tour");
-		assert.match(await p.locator("#stock").innerText(), /1 ore .* 1 order/);
+		assert.match(await p.locator("#stock").innerText(), /1 ore .* 2 actions/);
 		await press("build");
 		for (
 			let n = 0;
@@ -473,7 +478,7 @@ const assert = require("node:assert/strict");
 		await p.goto(playUrl + "&demo&construction");
 		await p.waitForFunction(() => window.tvAction);
 		await press("tour");
-		assert.match(await p.locator("#stock").innerText(), /1 ore .* 1 order/);
+		assert.match(await p.locator("#stock").innerText(), /1 ore .* 2 actions/);
 		assert.deepEqual(errors, []);
 		console.log(
 			"Construction, cancellation, demo exit, match reload, controls and routes passed",

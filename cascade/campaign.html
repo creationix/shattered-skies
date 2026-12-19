@@ -11,7 +11,7 @@ header{top:4vh;pointer-events:none}footer{bottom:3.7vh;flex-direction:column;gap
 .box,.token,.panel{background:#0b1e31f5;border:1px solid #ffeac17a;box-shadow:0 .25em .85em #07142a42;border-radius:.5em}
 .box{padding:.52em 1em}
 .token{position:absolute;top:0;left:0;display:flex;align-items:center;gap:.4em;border:2px solid var(--color);border-radius:2em;padding:.12em .55em;white-space:nowrap;font-weight:700;font-size:.95em}
-.token strong{color:var(--color)}.dest{outline:2px solid #ffdc77;outline-offset:3px}.source{z-index:1}
+.token strong{color:var(--color)}.gains{display:inline-flex;gap:.35em;padding-left:.45em;border-left:1px solid #ffeac155}.gains b{display:inline-flex;align-items:center;gap:.12em}.gains svg{width:.8em;height:.8em;fill:currentColor}.gains .pts{color:#1d1606;background:#ffd76a;border-radius:1em;padding:0 .4em 0 .3em}.gains .pts small{display:inline;margin:0;font-size:.8em;color:inherit;opacity:.8;letter-spacing:0;text-transform:none;font-weight:700}.token.muted .gains .pts small,.token.candidate .gains .pts small,body.wide .token .gains .pts small{display:none}.gains .troops{color:#9be37a}.gains .ore{color:#8fd3ff}.token .gains{font-size:.92em}#order .gains{margin-left:.5em}.box small{margin-left:.3em;font-size:.68em;color:#ffd76acc}.ruin{color:#ffda89;font-style:normal}.dest{outline:2px solid #ffdc77;outline-offset:3px}.source{z-index:1}
 small{font-size:.71em;color:#efce89;letter-spacing:.11em;text-transform:uppercase;font-weight:700}
 h1,h2{font:500 1.44em Georgia;margin:0}#scores{display:flex;gap:.45em}
 #scores span{color:var(--color);border-bottom:.23em solid;padding:.5em .8em;font-weight:800}
@@ -162,5 +162,5 @@ footer,body.wide footer{bottom:max(3vh,env(safe-area-inset-bottom))}
 <body>
 <div id="loading">SHATTERED SKIES</div>
 <div id="labels"></div><div hidden id="indicator"></div><header><div class="box" id="title"></div><div id="scores"></div><div id="stock" class="box"></div></header>
-<footer><div id="action"><aside class="box" id="orders" aria-label="Orders" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer>
+<footer><div id="action"><aside class="box" id="orders" aria-label="Actions" hidden></aside><div id="order" class="box"></div></div><div id="keys" class="box"></div></footer>
 <div class="box" id="battle" hidden></div><div id="modal" class="box" hidden></div><div id="flight"><div id="flightRoute"></div><div id="flightHints"></div></div><!--bundle--></body></html>

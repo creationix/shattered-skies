@@ -137,7 +137,7 @@ const { pathToFileURL } = require("node:url");
 			assert.ok(!("mood" in (await saved())));
 			const g = (await saved()).g;
 			assert.deepEqual(g.captains, [null, "adaptive", "adaptive", "adaptive"]);
-			assert.equal(g.orders, 2);
+			assert.equal(g.orders, 3);
 			await keys("back");
 			await snap("pause");
 			assert.equal(await page.locator("[data-row]").count(), web ? 7 : 6);

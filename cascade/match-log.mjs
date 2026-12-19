@@ -1,4 +1,4 @@
-import { cpu, points, teamPoints, winners } from "./routes.mjs";
+import { cpu, points, score, teamScore, winners } from "./routes.mjs";
 
 const drivers = (g) => g.ore.map((_, i) => cpu(g, i));
 export function newLog(g, version, partial = false) {
@@ -70,8 +70,9 @@ export function finishLog(log, g) {
 	log.finish = {
 		round: g.round,
 		preset: g.preset ?? null,
-		scores: g.ore.map((_, i) => points(g, i)),
-		teamScores: g.ore.map((_, i) => teamPoints(g, i)),
+		scores: g.ore.map((_, i) => score(g, i)),
+		teamScores: g.ore.map((_, i) => teamScore(g, i)),
+		held: g.ore.map((_, i) => points(g, i)),
 		winners: winners(g),
 	};
 }

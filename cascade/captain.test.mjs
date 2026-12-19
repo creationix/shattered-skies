@@ -34,6 +34,7 @@ import { init, world } from "./balance/match.mjs";
 // successful roll. Changing the hidden dice stream cannot change the choice.
 {
 	const game = newMatch(724, 2);
+	delete game.banked; // Judge the final position alone.
 	game.player = 1;
 	game.round = game.roundLimit;
 	game.orders = 1;
@@ -140,8 +141,9 @@ const defending = recipient.units;
 assert.equal(issue(m, start.id, aid, 1).friendly, true);
 assert.equal(recipient.owner, 1);
 assert.equal(recipient.units, defending + 1);
-assert.equal(m.orders, 1);
-assert.equal(issue(m, start.id, route, 5).wins, true);
+assert.equal(m.orders, 2);
+m.orders = 1; // The last order ends the turn.
+assert.equal(issue(m, start.id, route, 6).wins, true);
 assert.equal(recipient.owner, 0);
 assert.equal(m.player, 1);
 console.log(

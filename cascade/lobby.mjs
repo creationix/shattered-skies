@@ -200,7 +200,7 @@ export function setupPanel(l, seed, input, replacing) {
 									? "Starting this world replaces the current match."
 									: "Start round one with " +
 										l.count +
-										" kingdoms. Your game saves after each order."
+										" kingdoms. Your game saves after each action."
 								: l.teams
 									? "P1 and P2 share points against " +
 										(l.count === 3 ? "P3." : "P3 and P4.") +
@@ -338,7 +338,7 @@ export function rosterPanel(g, r, input) {
 		(changes
 			? changes + " change" + (changes === 1 ? "" : "s") + " pending"
 			: "◀ ▶　Switch Human / CPU") +
-		"</small><p>Keep all islands, troops, ore, teams and remaining orders.</p></section></div>" +
+		"</small><p>Keep all islands, troops, ore, teams and remaining actions.</p></section></div>" +
 		'<div class="lobbyKeys">▲ ▼ Player　　 ◀ ▶ Switch　　 <button data-key="tour">' +
 		input.confirm +
 		' Apply &amp; resume</button>　<button data-key="back">' +

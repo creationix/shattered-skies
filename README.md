@@ -16,7 +16,7 @@ A new release loads automatically at the main title. During a match, choose **Sa
 
 In Chrome, focus the game and tap a button to wake a standard gamepad. Alternatively, use the arrow keys, Enter and Escape. On Android TV, pass a remote or gamepad between turns. Choose **New match** on the title screen for two to ten players. P1 starts human and the other players start as computer captains. Choose **Continue** to pick up a saved game. Select any seat to set its color, human or computer control and CPU strategy. Choose the combat rule before starting. Try two people, a Raider and a Builder in free-for-all.
 
-Each player starts with two orders. Choose **Extra order** to donate 4 ore to the lowest-scoring active rival. A second extra order costs 6 ore. Both expire at the end of your turn. Set **Rounds** in New match to choose 5–50 turns per player. The highest score after the last round wins. In High Chance combat even a small garrison can hold out. Check the odds before you commit.
+Each turn gives three actions. Choose **Extra action** to donate 4 ore to the lowest-scoring active rival. A second extra action costs 6 ore. Both expire at the end of your turn. Islands you hold keep a guard worth one defense, and neutral islands are lightly held. Each turn banks the points you hold; set **Rounds** in New match to choose 5–50 turns per player, and the highest total after the last round wins. A gold ✦ marks a ruin with a one-time find. In High Chance combat even a small garrison can hold out. Check the odds before you commit.
 
 ## Fly the isles
 
@@ -44,7 +44,7 @@ From `cascade/`, run `npm run preview` in a separate terminal to start the Revis
 
 ## Web match reports
 
-The hosted game records confirmed human and CPU orders, rule and roster changes, weather, battle outcomes and the final scores. It sends a game to Revision when play ends, including a draw. Each match has a random ID. The log contains no names or contact details. A game already in progress before this feature is marked `partial`. Standalone local files, native packages, tests and demos do not submit games.
+The hosted game records confirmed human and CPU actions, rule and roster changes, weather, battle outcomes and the final scores. It sends a game to Revision when play ends, including a draw. Each match has a random ID. The log contains no names or contact details. A game already in progress before this feature is marked `partial`. Standalone local files, native packages, tests and demos do not submit games.
 
 At the final score, tap **Yes**, **So-so** or **No**, or press Up, choose with Left or Right and confirm. Down or Back cancels. You can ignore the question and fly or play again. One optional rating is stored per shared game. The browser queues finished matches and ratings locally while offline and retries on reconnect or next launch. Clearing site data also clears unsent games.
 

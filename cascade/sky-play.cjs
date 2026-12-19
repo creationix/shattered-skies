@@ -225,28 +225,28 @@ const { pathToFileURL } = require("node:url");
 		await pad("up", "up");
 		assert.match(
 			await page.locator("#orders .chosen").innerText(),
-			/Extra order/i,
+			/Extra action/i,
 		);
 		await pad("tour");
 		assert.ok(await picker.isHidden());
-		assert.match(await page.locator("#order").innerText(), /No order spent/i);
+		assert.match(await page.locator("#order").innerText(), /No action spent/i);
 		await snap("donate");
 		await pad("back");
 		assert.equal((await state()).g.ore[0], 10);
 		await pad("tour", "tour");
 		assert.equal((await state()).g.orders, 3);
-		assert.match(await page.locator("#stock").innerText(), /6 ore · 3 orders/i);
+		assert.match(await page.locator("#stock").innerText(), /6 ore · 3 actions/i);
 		await snap("extra-confirmed");
 		assert.equal((await state()).g.ore[1], 7);
 		await pad("up", "up", "tour", "tour");
 		assert.equal((await state()).g.orders, 4);
-		assert.match(await page.locator("#stock").innerText(), /0 ore · 4 orders/i);
+		assert.match(await page.locator("#stock").innerText(), /0 ore · 4 actions/i);
 		console.log("Two purchases show 2 to 3 to 4 orders");
 		assert.equal((await state()).g.ore[2], 9);
 		assert.equal((await state()).g.ore[0], 0);
 		assert.doesNotMatch(
 			await page.locator("#orders").innerText(),
-			/Extra order/i,
+			/Extra action/i,
 		);
 		for (const kind of ["squall", "quake", "updraft"]) {
 			await page.evaluate(() => {

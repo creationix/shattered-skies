@@ -1,3 +1,4 @@
+import { cultures } from "./cultures.mjs";
 export const armoryDefense = 4;
 export const watchtowerDefense = 2;
 // The internal kind is stable across saves. The name is the player-facing label.
@@ -55,7 +56,7 @@ export const plans = {
 	Clock: {
 		name: "Grand Clock",
 		cost: 7,
-		benefit: "+1 order per turn",
+		benefit: "+1 action per turn",
 		tiles: [
 			[0, 0],
 			[-1, 0],
@@ -94,9 +95,14 @@ export const structures = Object.keys(plans);
 export const total = (n, kind) =>
 	(n.built || []).filter((p) => p.kind === kind).length;
 export const holdsClock = (lands) => lands.some((n) => total(n, "Clock") > 0);
+// A kingdom builds one Clock at most, but captured Clocks stack.
+export const clocks = (lands) => lands.reduce((sum, n) => sum + total(n, "Clock"), 0);
+// From v5 a held island keeps a standing guard that never marches.
+export const guard = (n) => (n.owner < cultures.length ? (n.guard ?? 0) : 0);
 export const armorBonus = (n) =>
 	total(n, "Armory") * armoryDefense +
-	total(n, "Watchtower") * watchtowerDefense;
+	total(n, "Watchtower") * watchtowerDefense +
+	guard(n);
 export const strength = (n) => n.units + armorBonus(n);
 export const key = (x, z) => x + "," + z;
 export function cells({ x, z, kind, turn }) {

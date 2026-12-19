@@ -94,7 +94,7 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 			return {
 				id: holdings[0].id,
 				order,
-				stance: "Buy an extra order",
+				stance: "Buy an extra action",
 				score: 0,
 			};
 	}
@@ -330,21 +330,14 @@ function strategy(
 		remaining ? 0 : tactics.finish(neutral, points, 1, 0, +finalOrder);
 	for (const n of g.nodes) {
 		const enemy = rival(n);
+		// Ore buys three troops for two, so a Mine outproduces a Farm.
 		const production =
-			n.kind === "Mine"
-				? ore < 3
-					? 3
-					: 1
-				: n.kind === "Farm" || n.kind === "Keep"
-					? 2
-					: 0;
+			n.kind === "Mine" ? 3 : n.kind === "Farm" || n.kind === "Keep" ? 2 : 0;
 		const clock =
-			total(n, "Clock") && remaining
-				? hasClock
-					? 3
-					: Math.min(17, remaining * 3)
-				: 0;
-		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock;
+			total(n, "Clock") && remaining ? Math.min(17, remaining * 3) : 0;
+		// Ruins pay once, so they matter most while there is time to use them.
+		const find = n.ruin && remaining > 1 ? 4 : 0;
+		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock + find;
 		tactics.island(
 			n.id,
 			n.units,

@@ -3,6 +3,7 @@ import { kingdom, cultures } from "./cultures.mjs";
 import {
 	plans,
 	holdsClock,
+	clocks,
 	total,
 	conflict,
 	armorBonus,
@@ -30,12 +31,14 @@ export const landmarkName = (n) =>
 	n.kind === "Keep" ? "Capital" : n.kind === "Harbor" ? "Sky Harbor" : n.kind;
 export const troopIncome = (n) =>
 	Number(n.kind === "Farm" || n.kind === "Keep") + total(n, "Farm");
+export const oreYield = (n) => Number(n.kind === "Mine") + total(n, "Factory");
 export function islandYield(n) {
-	const ore = Number(n.kind === "Mine") + total(n, "Factory");
+	const ore = oreYield(n);
 	const troops = troopIncome(n);
 	return [
 		value(n) + (value(n) === 1 ? " pt" : " pts"),
 		total(n, "Clock") && "Grand Clock",
+		n.ruin && ruins[n.ruin].name + " " + ruins[n.ruin].reward,
 		ore && "+" + ore + " ore",
 		troops && "+" + troops + (troops === 1 ? " troop" : " troops"),
 	]
@@ -489,6 +492,13 @@ export function seatMap(
 		(_, p) => (Math.round((p * chains) / players) + seed) % chains,
 	);
 
+	// From v5 neutral islands hold one troop fewer, and every island keeps a
+	// standing guard of one once a kingdom holds it.
+	if (variant >= "v5")
+		for (const n of nodes) {
+			n.units = Math.max(1, n.units - 1);
+			n.guard = 1;
+		}
 	for (let i = 0; i < chains; i++) {
 		const p = order.indexOf(i);
 		nodes[3 * i].owner = p < 0 ? neutral : p;
@@ -505,11 +515,11 @@ export function seatMap(
 		player: 0,
 		round: 1,
 		roundLimit: roundLimit(world),
-		orders: 2,
+		orders: variant >= "v5" ? 3 : 2,
 		ore: Array(players).fill(3),
 		done: false,
 	};
-	if (variant === "v4") {
+	if (variant >= "v4") {
 		if (players === 2) g.ore[0]++;
 		if (preset === "alliance") {
 			g.ore[0]++;
@@ -517,6 +527,49 @@ export function seatMap(
 		}
 	}
 	if (preset) pair(g, preset);
+	if (variant >= "v5") {
+		hideRuins(g);
+		// The first player begins without a turn change, so bank their opening here.
+		g.banked = g.ore.map((_, p) => (p ? 0 : points(g, 0)));
+	}
+	return g;
+}
+// One-time finds for whoever first takes the island. Each capital has one
+// across a bridge, and a few more lie in the basin.
+export const ruins = {
+	cache: { name: "Sky cache", reward: "+4 ore" },
+	legion: { name: "Lost legion", reward: "+4 troops" },
+	beacon: { name: "Old beacon", reward: "+1 action" },
+};
+function hideRuins(g) {
+	const kinds = Object.keys(ruins),
+		free = (n) => n.owner === neutral && !n.river && !n.ruin;
+	let k = g.seed;
+	for (let p = 0; p < g.players; p++) {
+		const home = owned(g, p)[0];
+		if (!home) continue;
+		const near = routes(g, home.id)
+			.map((r) => g.nodes[r.to])
+			.find((n) => n.tier === 0 && free(n));
+		if (near) near.ruin = kinds[k++ % kinds.length];
+	}
+	const basin = g.nodes
+		.filter((n) => n.tier === 2 && free(n))
+		.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+	for (const n of basin.slice(0, Math.ceil(g.players / 2)))
+		n.ruin = kinds[k++ % kinds.length];
+}
+// Bring a saved match up to the current rules in place, keeping its board.
+export function migrate(g) {
+	if (g.variant >= "v5") return g;
+	g.variant = "v5";
+	for (const n of g.nodes) {
+		if (n.owner === neutral && n.kind !== "Keep") n.units = Math.max(1, n.units - 1);
+		n.guard = 1;
+	}
+	hideRuins(g);
+	// Banking starts now. The player on the move banks this turn's holdings.
+	g.banked = g.ore.map((_, p) => (p === g.player ? points(g, p) : 0));
 	return g;
 }
 export function owned(g, p = g.player) {
@@ -591,7 +644,7 @@ export function newMatch(seed, players, preset, length = rounds) {
 		players,
 		preset,
 		true,
-		"v4",
+		"v5",
 	);
 	g.roundLimit = length;
 	return g;
@@ -660,8 +713,16 @@ function survivingSides(g) {
 		g.nodes.filter((n) => n.owner !== neutral).map((n) => team(g, n.owner)),
 	).size;
 }
+// A score adds the points banked at the start of each turn to what is held now.
+export const score = (g, p) => points(g, p) + (g.banked?.[p] ?? 0);
+export function teamScore(g, p) {
+	return g.ore.reduce(
+		(sum, _, q) => sum + (allied(g, p, q) ? g.banked?.[q] ?? 0 : 0),
+		teamPoints(g, p),
+	);
+}
 export function winners(g) {
-	const scores = g.ore.map((_, i) => teamPoints(g, i));
+	const scores = g.ore.map((_, i) => teamScore(g, i));
 	return scores.flatMap((s, i) => (s === Math.max(...scores) ? [i] : []));
 }
 // The first bank of a vertical link is always the higher island.
@@ -692,18 +753,23 @@ function revivalOrders(g) {
 	);
 }
 export const donationCosts = [4, 6];
-export const maxBaseOrders = 3;
-export const maxActions = maxBaseOrders + 2 * donationCosts.length; // Each gift and the order it buys.
+// Three actions, plus one for every kingdom's Clock captured into one hand.
+export const maxBaseOrders = 3 + maxPlayers;
+// Each gift and the order it buys, and a beacon or two.
+export const maxActions = maxBaseOrders + 2 * donationCosts.length + 2;
+// From v5 every kingdom gives three actions a turn. Each Grand Clock held adds one.
+export function baseOrders(g, lands) {
+	return (g.variant >= "v5" ? 3 : 2) + clocks(lands);
+}
 export function donation(g) {
 	const cost = donationCosts[g.donations ?? 0];
 	if (!cost || g.done || !g.orders) return;
-	// Rank live rivals by personal points, then ore, then upcoming turn order.
-	const scores = g.ore.map(() => 0);
-	for (const n of g.nodes) if (n.owner !== neutral) scores[n.owner] += value(n);
+	// Rank live rivals by personal score, then ore, then upcoming turn order.
+	const scores = g.ore.map((_, p) => score(g, p));
 	let recipient;
 	for (let step = 1; step < g.players; step++) {
 		const p = (g.player + step) % g.players;
-		if (!scores[p] || allied(g, p, g.player)) continue;
+		if (!points(g, p) || allied(g, p, g.player)) continue;
 		if (
 			recipient === undefined ||
 			scores[p] < scores[recipient] ||
@@ -781,7 +847,7 @@ export function preview(g, id, order, count) {
 		const cost = donationCosts[g.donations ?? 0];
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
-		return { cost, text: "+1 order this turn" };
+		return { cost, text: "+1 action this turn" };
 	}
 	if (order.type === "build") {
 		const error = conflict(a, order.plan);
@@ -820,6 +886,7 @@ export function preview(g, id, order, count) {
 	if (!Number.isInteger(count) || count < 1 || count > max)
 		return fail("Invalid force");
 	const friendly = !!order.aid || allied(g, b.owner, g.player);
+	const find = b.ruin && !friendly ? " · " + ruins[b.ruin].reward : "";
 	const attack = Math.max(0, count - armorBonus(b));
 	if (g.chance && !friendly) {
 		const defense = strength(b);
@@ -831,7 +898,7 @@ export function preview(g, id, order, count) {
 			friendly,
 			chance,
 			defense,
-			text: percent(chance) + " to capture",
+			text: percent(chance) + " to capture" + find,
 		};
 	}
 	const wins = !friendly && attack > b.units;
@@ -848,7 +915,7 @@ export function preview(g, id, order, count) {
 			: friendly
 				? after + " troops at destination"
 				: wins
-					? "Capture · " + after + " remain"
+					? "Capture · " + after + " remain" + find
 					: "Repelled · " + after + " defenders left",
 	};
 }
@@ -892,7 +959,9 @@ function advance(g) {
 		return;
 	}
 	const lands = owned(g);
-	g.orders = holdsClock(lands) ? maxBaseOrders : 2;
+	// From v5 each turn banks the points a kingdom holds as it begins.
+	if (g.banked) g.banked[g.player] += points(g, g.player);
+	g.orders = baseOrders(g, lands);
 	if (g.round === 1) return;
 	g.ore[g.player] += oreIncome(lands).income;
 	for (const n of lands) n.units += troopIncome(n);
@@ -941,6 +1010,13 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		a.units -= result.count;
 		b.units = result.after;
 		if (result.wins) b.owner = p;
+		if (result.wins && b.ruin) {
+			result.ruin = b.ruin;
+			if (b.ruin === "cache") g.ore[p] += 4;
+			if (b.ruin === "legion") b.units += 4;
+			if (b.ruin === "beacon") g.orders++;
+			delete b.ruin;
+		}
 	}
 	g.orders--;
 	if (order.type === "end" || !g.orders || survivingSides(g) === 1) {
@@ -950,6 +1026,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			if (b) receipt.to = b.id;
 			if (order.type === "move") {
 				receipt.sent = result.count;
+				if (result.ruin) receipt.ruin = result.ruin;
 				if (!result.friendly)
 					Object.assign(receipt, {
 						type: "battle",

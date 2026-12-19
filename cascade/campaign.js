@@ -47,6 +47,12 @@ import {
 	versus,
 	allied,
 	teamPoints,
+	teamScore,
+	score,
+	migrate,
+	baseOrders,
+	oreYield,
+	troopIncome,
 	cpu,
 	newMatch,
 	canAid,
@@ -77,6 +83,7 @@ import {
 	holdsClock,
 	plans,
 	armorBonus,
+	guard,
 	strength,
 } from "./plots.mjs";
 import {
@@ -89,6 +96,7 @@ import {
 	preview,
 	landmarkName,
 	islandYield,
+	ruins,
 	issue,
 	finishOrder,
 	winners,
@@ -156,6 +164,7 @@ function restore() {
 				for (const n of g.nodes) if (n.owner === oldNeutral) n.owner = neutral;
 			}
 			for (const n of g.nodes) n.angle ??= 0;
+			migrate(g);
 			id = data.id;
 			index = data.index ?? 0;
 			hasSave = true;
@@ -227,6 +236,36 @@ const source = () => g.nodes[id],
 		return list;
 	},
 	current = () => actions()[index];
+// What an island gives each turn: points, troops and ore, as small badges.
+const icon = (path) =>
+	'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="' + path + '"/></svg>';
+const icons = {
+	pts: icon("M5 .4l1.45 3 3.25.4-2.4 2.25.62 3.25L5 7.7 2.08 9.3l.62-3.25L.3 3.8l3.25-.4z"),
+	troops: icon("M5 .5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM1.2 9.6c0-2.7 1.7-4.3 3.8-4.3s3.8 1.6 3.8 4.3z"),
+	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
+};
+function gains(n) {
+	const troops = troopIncome(n),
+		ore = oreYield(n);
+	return (
+		'<span class="gains"><b class="pts">' +
+		icons.pts +
+		value(n) +
+		"<small> pts</small></b>" +
+		(troops ? '<b class="troops">' + icons.troops + "+" + troops + "</b>" : "") +
+		(ore ? '<b class="ore">' + icons.ore + "+" + ore + "</b>" : "") +
+		"</span>"
+	);
+}
+function shield(b) {
+	const watch = guard(b),
+		armor = armorBonus(b) - watch;
+	return (
+		[armor && "+" + armor + " armor", watch && "+" + watch + " guard"]
+			.filter(Boolean)
+			.join(" · ") || "No armor"
+	);
+}
 function token(n, cls, text) {
 	return (
 		'<div class="token ' +
@@ -238,7 +277,9 @@ function token(n, cls, text) {
 		'"><strong>' +
 		n.units +
 		"</strong>" +
+		(n.ruin ? '<i class="ruin">✦</i>' : "") +
 		text +
+		gains(n) +
 		"</div>"
 	);
 }
@@ -572,7 +613,7 @@ function applyRoster() {
 		pausedHandoff = cpu(g) ? null : (pausedHandoff ?? input);
 		if (!cpu(g)) {
 			previous = { a: source() };
-			report = "Human control · " + g.orders + " orders left";
+			report = "Human control · " + g.orders + " actions left";
 		}
 	}
 	resumeMatch();
@@ -725,7 +766,7 @@ function buildPanel(a) {
 				(spec.tiles.length === 1 ? " tile" : " tiles"),
 			(select ? "◀ " : "") + spec.name + (select ? " ▶" : ""),
 		) +
-		cell(spec.cost + " ore · 1 order", spec.benefit) +
+		cell(spec.cost + " ore · 1 action", spec.benefit) +
 		cell(
 			select
 				? "Plan " + (piece + 1) + " / " + structures.length
@@ -798,8 +839,10 @@ function scoreboard() {
 					flags +
 					(i ? "Brass Fleet" : "Alliance") +
 					" <b>" +
-					teamPoints(g, i) +
-					"</b></span>"
+					teamScore(g, i) +
+					"</b>" +
+					(g.banked ? "<small>+" + teamPoints(g, i) + "</small>" : "") +
+					"</span>"
 				);
 			})
 			.join("");
@@ -815,8 +858,10 @@ function scoreboard() {
 				(cpu(g, i) ? "CPU" : "P") +
 				(i + 1) +
 				" <b>" +
-				points(g, i) +
-				"</b></span>",
+				score(g, i) +
+				"</b>" +
+				(g.banked ? "<small>+" + points(g, i) + "</small>" : "") +
+				"</span>",
 		)
 		.join("");
 }
@@ -856,7 +901,7 @@ function prepareCPU() {
 		},
 		fast
 			? 100
-			: g.orders === (holdsClock(owned(g)) ? 3 : 2) && !g.donations
+			: g.orders === baseOrders(g, owned(g)) && !g.donations
 				? 2100
 				: 900,
 	);
@@ -877,7 +922,7 @@ function cpuCaption(a, b) {
 		);
 	if (o.type === "donate")
 		return (
-			"Give " + o.cost + " ore to " + kingdom(g, o.recipient) + " · +1 order"
+			"Give " + o.cost + " ore to " + kingdom(g, o.recipient) + " · +1 action"
 		);
 	if (o.type === "cut") return "Break bridge to " + b.name;
 	if (o.type === "repair") return "Build bridge to " + b.name;
@@ -1157,7 +1202,9 @@ function resultSummary(r, a, b) {
 				r.chance === undefined ? "" : " · " + percent(r.chance) + " odds";
 			return (
 				cell(r.wins ? "Captured from " + defender : "Attack repelled", b.name) +
-				cell("Attack · Defense" + odds, r.sent + " vs " + r.defense) +
+				(r.ruin
+					? cell(ruins[r.ruin].name + " found", ruins[r.ruin].reward)
+					: cell("Attack · Defense" + odds, r.sent + " vs " + r.defense)) +
 				cell(
 					owner + " holds",
 					troops(b.units) +
@@ -1496,7 +1543,7 @@ function drawUI(snap = false) {
 		g.ore[g.player] +
 		" ore · " +
 		g.orders +
-		" order" +
+		" action" +
 		(g.orders === 1 ? "" : "s") +
 		"</h2>";
 	if (mode === "result") return showOrderResult(snap);
@@ -1516,7 +1563,7 @@ function drawUI(snap = false) {
 			cell(landmarkName(b), islandYield(b)) +
 			cell(
 				strength(b) + " defense",
-				armorBonus(b) ? "+" + armorBonus(b) + " armor" : "No armor",
+				shield(b),
 			);
 		$("keys").hidden = false;
 		// A distant island can be inspected without a route from the source.
@@ -1602,7 +1649,7 @@ function drawUI(snap = false) {
 	const next = "Review";
 	let bar =
 		cell(kind(a), label(a)) +
-		cell("Order " + (index + 1) + " / " + actions().length, type) +
+		cell("Action " + (index + 1) + " / " + actions().length, type) +
 		cell(
 			b ? kind(b) : "Effect",
 			b
@@ -1615,7 +1662,7 @@ function drawUI(snap = false) {
 		["left", "◀"],
 		["right", "Island ▶"],
 		["up", "▲"],
-		["down", "Order ▼"],
+		["down", "Action ▼"],
 		["tour", input.confirm + "  " + next],
 		["capture", input.map + "  Map"],
 		["back", input.cancel + "  Menu"],
@@ -1657,7 +1704,7 @@ function drawUI(snap = false) {
 				(g.orders === 0 ? " · Weather" : ""),
 		);
 		if (g.orders) bar += incomeCell(owned(g));
-		if (g.orders === 3) bar += cell("Grand Clock", "3 starting orders");
+		if (holdsClock(owned(g))) bar += cell("Grand Clock", g.orders + " starting actions");
 		buttons = [
 			["tour", input.confirm + "  Start turn"],
 			["back", input.cancel + "  Menu"],
@@ -1726,7 +1773,7 @@ function drawUI(snap = false) {
 						: "Attack ";
 				bar =
 					cell("From " + a.name, troops(a.units)) +
-					cell(type, goal + b.name) +
+					cell(type, goal + b.name + (friendly ? "" : gains(b))) +
 					cell(
 						friendly
 							? b.owner === g.player
@@ -1751,15 +1798,15 @@ function drawUI(snap = false) {
 					cell(
 						"Recruit at " + a.name,
 						a.units + " → " + (a.units + 3) + " troops",
-					) + cell("2 ore · 1 order", blocked || "Ready this turn");
+					) + cell("2 ore · 1 action", blocked || "Ready this turn");
 			} else if (o.type === "end") {
 				bar =
 					cell("End turn", "Pass to the next player") +
-					cell("Unused orders", g.orders + " left");
+					cell("Unused actions", g.orders + " left");
 			} else {
 				bar =
 					cell("Build on " + a.name, "Choose a building") +
-					cell("Cost", "1–" + plans.Clock.cost + " ore · 1 order");
+					cell("Cost", "1–" + plans.Clock.cost + " ore · 1 action");
 				verb = "Plans";
 			}
 			buttons = [
@@ -1784,7 +1831,7 @@ function drawUI(snap = false) {
 					cell("End turn", "Pass to the next player") +
 					cell(
 						"Forfeit",
-						g.orders + " unused order" + (g.orders === 1 ? "" : "s"),
+						g.orders + " unused action" + (g.orders === 1 ? "" : "s"),
 					);
 			buttons = [
 				...(count ? [["", "◀ ▶  Change troops"]] : []),
@@ -1810,7 +1857,7 @@ function drawUI(snap = false) {
 	if (board && o.type === "map") {
 		bar =
 			cell("Island map", "Choose a holding") +
-			cell(owned(g).length + " owned", "No order spent");
+			cell(owned(g).length + " owned", "No action spent");
 		buttons = [
 			["tour", input.confirm + "  Open map"],
 			["back", input.cancel + "  Menu"],
@@ -1872,7 +1919,7 @@ function drawUI(snap = false) {
 			) +
 			cell(
 				"Lowest rival score",
-				points(g, who) +
+				score(g, who) +
 					" pts · " +
 					g.ore[who] +
 					" → " +
@@ -1880,7 +1927,7 @@ function drawUI(snap = false) {
 					" ore",
 			) +
 			cell(
-				"No order spent",
+				"No action spent",
 				res.error || g.orders + " → " + (g.orders + 1) + " remaining",
 			);
 		buttons = [
@@ -1909,7 +1956,7 @@ function drawUI(snap = false) {
 			cell(
 				title + " · " + bridgeCosts[o.type] + " ore",
 				a.name + (cut ? " × " : " ↔ ") + b.name,
-			) + cell("1 order", res.error || res.text);
+			) + cell("1 action", res.error || res.text);
 		if (review)
 			buttons = [
 				["tour", input.confirm + "  " + title],
@@ -1928,7 +1975,7 @@ function drawUI(snap = false) {
 				a.name + " · " + value(a) + " pts",
 				a.units + " troops + buildings",
 			) +
-			cell("1 order · Immediate", "No alliance");
+			cell("1 action · Immediate", "No alliance");
 		buttons = selecting
 			? [
 					...(input.pad
@@ -2037,6 +2084,8 @@ function commit(build = null) {
 				: o.type === "recruit"
 					? "Recruited at " + a.name
 					: "Passed");
+	if (r.ruin)
+		report += " · " + ruins[r.ruin].name + " " + ruins[r.ruin].reward;
 	if (o.type === "donate")
 		report =
 			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);

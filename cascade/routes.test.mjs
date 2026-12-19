@@ -252,7 +252,7 @@ console.log(
 		assert.ok(issue(match, home.id, { ...gift, recipient }).error);
 	assert.equal(issue(match, home.id, { ...donation(match), cost: -1 }).cost, 4);
 	assert.deepEqual(match.ore, [6, 0, 11, 7, 0]);
-	assert.equal(match.orders, 3);
+	assert.equal(match.orders, 4);
 	const restored = JSON.parse(JSON.stringify(match));
 	assert.deepEqual(donation(restored), {
 		type: "donate",
@@ -261,14 +261,14 @@ console.log(
 	});
 	assert.equal(issue(restored, home.id, donation(restored)).cost, 6);
 	assert.deepEqual(restored.ore, [0, 0, 11, 13, 0]);
-	assert.equal(restored.orders, 4);
+	assert.equal(restored.orders, 5);
 	assert.equal(restored.player, 0);
 	restored.ore[0] = 99;
 	assert.equal(donation(restored), undefined);
 	assert.ok(issue(restored, home.id, gift).error);
 	issue(restored, home.id, { type: "end" });
 	assert.equal(restored.player, 1);
-	assert.equal(restored.orders, 2);
+	assert.equal(restored.orders, 3);
 	assert.equal(donation(restored).cost, 4);
 	const team = newMatch(725, 4, "alliance");
 	assert.equal(donation(team).recipient, 2);
@@ -376,6 +376,7 @@ console.log(
 	const order = (n, type) =>
 		choices(g, n.id).find((o) => o.type === type && g.edges[o.edge] === span);
 	g.player = a.owner;
+	g.orders = 2; // The cut below is the last order of the turn.
 	assert.notEqual(a.owner, b.owner);
 	assert.ok(!order(a, "move"));
 	const repair = order(a, "repair");
@@ -394,12 +395,12 @@ console.log(
 	assert.ok(!order(b, "move"));
 	assert.equal(issue(g, b.id, order(b, "repair")).cost, 1);
 	assert.equal(order(b, "move").to, a.id);
-	assert.equal(g.orders, 1);
+	assert.equal(g.orders, 2);
 	assert.ok(!preview(g, b.id, order(b, "move")).error);
 }
 
 // The bell is checked at handoff. A captured clock follows the island and
-// multiple clocks never stack. Purchased orders are still independent.
+// a built and a captured clock stack. Purchased orders are still independent.
 {
 	const g = newMatch(9102, 2),
 		a = owned(g, 0)[0],
@@ -411,7 +412,7 @@ console.log(
 	const clock = fit(a, "Clock");
 	g.ore[0] = plans.Clock.cost;
 	assert.equal(issue(g, a.id, build(clock)).cost, plans.Clock.cost);
-	assert.equal(g.orders, 1);
+	assert.equal(g.orders, 2);
 	assert.equal(
 		preview(g, a.id, build(fit(a, "Clock"))).error,
 		"Already hold a Grand Clock",
@@ -419,10 +420,10 @@ console.log(
 	const end = () => issue(g, owned(g)[0].id, { type: "end" });
 	end();
 	end();
-	assert.equal(g.orders, 3);
+	assert.equal(g.orders, 4);
 	g.ore[0] = 12;
 	issue(g, a.id, donation(g));
-	assert.equal(g.orders, 4);
+	assert.equal(g.orders, 5);
 	const backup = g.nodes.find((n) => n.owner === neutral);
 	backup.owner = 0;
 	end();
@@ -431,10 +432,29 @@ console.log(
 	b.units = 40;
 	const attack = choices(g, b.id).find((o) => o.type === "move");
 	assert.ok(issue(g, b.id, attack, 32).wins);
-	assert.equal(g.orders, 1);
-	end();
 	assert.equal(g.orders, 2);
-	b.built = [clock];
 	end();
 	assert.equal(g.orders, 3);
+	b.built = [clock];
+	end();
+	assert.equal(g.orders, 5); // A built and a captured Clock stack.
+}
+
+// Older saves move to the current rules in place.
+{
+	const { migrate, seatMap, generateMap, points } = await import("./routes.mjs");
+	const old = seatMap(generateMap(9), 4, null, true, "v4");
+	old.player = 2;
+	const before = old.nodes.map((n) => n.units);
+	migrate(old);
+	assert.equal(old.variant, "v5");
+	assert.deepEqual(old.banked, [0, 0, points(old, 2), 0]);
+	assert.ok(old.nodes.some((n) => n.ruin));
+	assert.ok(old.nodes.every((n) => n.guard === 1));
+	for (const [i, n] of old.nodes.entries())
+		if (n.owner === neutral && n.kind !== "Keep")
+			assert.equal(n.units, Math.max(1, before[i] - 1));
+	const again = structuredClone(old);
+	assert.deepEqual(migrate(again), old);
+	console.log("Saved matches migrate to the current rules");
 }

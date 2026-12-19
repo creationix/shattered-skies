@@ -165,8 +165,8 @@ assert.equal(
 	issue(narrow, starting.id, { type: "build", plan: tower }).cost,
 	1,
 );
-assert.equal(armorBonus(starting), 2);
-assert.equal(narrow.orders, 1);
+assert.equal(armorBonus(starting), 3); // Watchtower and standing guard
+assert.equal(narrow.orders, 2);
 assert.equal(conflict(starting, tower), "Site occupied");
 const reload = structuredClone(starting);
 surveyIsland(narrow, reload);

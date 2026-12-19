@@ -7,8 +7,8 @@ export const commands = [
 	["map", "Island map", "Y"],
 	["repair", "Build bridge", bridgeCosts.repair + " ore"],
 	["cut", "Break bridge", bridgeCosts.cut + " ore"],
-	["donate", "Extra order", donationCosts[0] + " ore"],
-	["revive", "Revive", "1 order"],
+	["donate", "Extra action", donationCosts[0] + " ore"],
+	["revive", "Revive", "1 action"],
 	["end", "End turn", ""],
 ];
 export function orderList(selected, choices, ore, units, input) {

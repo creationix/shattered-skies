@@ -50,6 +50,7 @@ export function simulate(
 		combat = "fixed",
 		trial = 0,
 		variant = "v4",
+		rounds,
 	} = {},
 ) {
 	const g = init(map, mode, balanced, variant),
@@ -58,6 +59,7 @@ export function simulate(
 	if (lineup.length !== g.players)
 		throw Error("One strategy per seat required");
 	g.truce = truce;
+	if (rounds) g.roundLimit = rounds;
 	g.chance = combat === "chance";
 	g.rollState = (g.seed * 971 + trial * 2654435761) >>> 0;
 	if (offset && size !== g.players)
