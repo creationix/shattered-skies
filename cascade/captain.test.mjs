@@ -17,11 +17,13 @@ import {
 } from "./routes.mjs";
 import { captains, decide } from "./captain.mjs";
 import { init, world } from "./balance/match.mjs";
-// A rival can send two more troops than the garrison. One tower forces a tie.
+// A rival without ore to recruit can bring three more troops than the garrison
+// with its capital's income. One tower forces a tie.
 {
 	const game = newMatch(724, 4);
 	game.round = 4;
 	game.ore[0] = 1;
+	game.ore[1] = 0;
 	const home = owned(game)[0];
 	const rival = owned(game, 1)[0];
 	game.edges = [{ a: home.id, b: rival.id, kind: "bridge" }];

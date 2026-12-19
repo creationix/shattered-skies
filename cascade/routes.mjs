@@ -529,8 +529,7 @@ export function seatMap(
 	if (preset) pair(g, preset);
 	if (variant >= "v5") {
 		hideRuins(g);
-		// The first player begins without a turn change, so bank their opening here.
-		g.banked = g.ore.map((_, p) => (p ? 0 : points(g, 0)));
+		g.banked = g.ore.map(() => 0);
 	}
 	return g;
 }
@@ -568,8 +567,8 @@ export function migrate(g) {
 		n.guard = 1;
 	}
 	hideRuins(g);
-	// Banking starts now. The player on the move banks this turn's holdings.
-	g.banked = g.ore.map((_, p) => (p === g.player ? points(g, p) : 0));
+	// Banking starts now, at the end of the current turn.
+	g.banked = g.ore.map(() => 0);
 	return g;
 }
 export function owned(g, p = g.player) {
@@ -713,15 +712,26 @@ function survivingSides(g) {
 		g.nodes.filter((n) => n.owner !== neutral).map((n) => team(g, n.owner)),
 	).size;
 }
-// A score adds the points banked at the start of each turn to what is held now.
-export const score = (g, p) => points(g, p) + (g.banked?.[p] ?? 0);
+// From v5 a score is the points banked at the end of each of a kingdom's
+// turns, so every bank counts what it held before anyone could reply.
+// Earlier rules score the land held at the end.
+export const score = (g, p) => (g.banked ? g.banked[p] : points(g, p));
 export function teamScore(g, p) {
-	return g.ore.reduce(
-		(sum, _, q) => sum + (allied(g, p, q) ? g.banked?.[q] ?? 0 : 0),
-		teamPoints(g, p),
-	);
+	if (!g.banked) return teamPoints(g, p);
+	return g.ore.reduce((sum, _, q) => sum + (allied(g, p, q) ? g.banked[q] : 0), 0);
+}
+// Standing in board points: what a side holds plus its banked points spread
+// over the turns left, so on the last turn it is the final score.
+export function outlook(g, p) {
+	const turns = Math.max(0, roundLimit(g) - g.round) + 1;
+	return teamPoints(g, p) + (g.banked ? teamScore(g, p) / turns : 0);
 }
 export function winners(g) {
+	// Taking the last rival island wins outright, whatever was banked.
+	if (g.done && survivingSides(g) === 1) {
+		const side = team(g, g.nodes.find((n) => n.owner !== neutral).owner);
+		return g.ore.flatMap((_, i) => (team(g, i) === side ? [i] : []));
+	}
 	const scores = g.ore.map((_, i) => teamScore(g, i));
 	return scores.flatMap((s, i) => (s === Math.max(...scores) ? [i] : []));
 }
@@ -764,8 +774,8 @@ export function baseOrders(g, lands) {
 export function donation(g) {
 	const cost = donationCosts[g.donations ?? 0];
 	if (!cost || g.done || !g.orders) return;
-	// Rank live rivals by personal score, then ore, then upcoming turn order.
-	const scores = g.ore.map((_, p) => score(g, p));
+	// Rank live rivals by what they banked and hold, then ore, then turn order.
+	const scores = g.ore.map((_, p) => (g.banked?.[p] ?? 0) + points(g, p));
 	let recipient;
 	for (let step = 1; step < g.players; step++) {
 		const p = (g.player + step) % g.players;
@@ -925,6 +935,7 @@ export function finishFallenTurn(g) {
 	advance(g);
 }
 function advance(g) {
+	if (g.banked) g.banked[g.player] += points(g, g.player);
 	delete g.wildWeather;
 	g.donations = 0;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
@@ -951,7 +962,7 @@ function advance(g) {
 			if (event) g.wildWeather = event;
 		}
 		g.round++;
-		g.standings = g.ore.map((_, i) => teamPoints(g, i));
+		g.standings = g.ore.map((_, i) => outlook(g, i));
 	}
 	g.player = next ?? calendar[0];
 	if (!alive.includes(g.player)) {
@@ -959,8 +970,6 @@ function advance(g) {
 		return;
 	}
 	const lands = owned(g);
-	// From v5 each turn banks the points a kingdom holds as it begins.
-	if (g.banked) g.banked[g.player] += points(g, g.player);
 	g.orders = baseOrders(g, lands);
 	if (g.round === 1) return;
 	g.ore[g.player] += oreIncome(lands).income;

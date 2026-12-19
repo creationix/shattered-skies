@@ -448,7 +448,7 @@ console.log(
 	const before = old.nodes.map((n) => n.units);
 	migrate(old);
 	assert.equal(old.variant, "v5");
-	assert.deepEqual(old.banked, [0, 0, points(old, 2), 0]);
+	assert.deepEqual(old.banked, [0, 0, 0, 0]);
 	assert.ok(old.nodes.some((n) => n.ruin));
 	assert.ok(old.nodes.every((n) => n.guard === 1));
 	for (const [i, n] of old.nodes.entries())
@@ -457,4 +457,23 @@ console.log(
 	const again = structuredClone(old);
 	assert.deepEqual(migrate(again), old);
 	console.log("Saved matches migrate to the current rules");
+}
+
+// Each turn ends by banking what that kingdom holds, before anyone replies.
+// Taking the last rival island wins outright, whatever was banked.
+{
+	const { score, winners, points } = await import("./routes.mjs");
+	const g = newMatch(733, 2);
+	assert.deepEqual(g.banked, [0, 0]);
+	const held = points(g, 0);
+	issue(g, owned(g)[0].id, { type: "end" });
+	assert.deepEqual(g.banked, [held, 0]);
+	assert.equal(score(g, 0), held);
+	g.banked = [0, 50];
+	const last = owned(g, 1)[0];
+	for (const n of owned(g, 1)) if (n !== last) n.owner = neutral;
+	last.owner = 0;
+	g.done = true;
+	assert.deepEqual(winners(g), [0]);
+	console.log("End-of-turn banks and elimination wins passed");
 }

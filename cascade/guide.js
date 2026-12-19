@@ -545,7 +545,7 @@ export function guide(page, input, atTitle, limit) {
 			],
 			[
 				"Bank points every turn",
-				"Each turn banks the points you hold. " +
+				"Your turn ends by banking your points. " +
 					(limit
 						? "The highest total after round " + limit + " wins."
 						: "Set the round limit in New match. The highest total wins.") +

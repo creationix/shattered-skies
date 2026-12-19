@@ -4,6 +4,7 @@ import {
 	record,
 	orderEvent,
 	finishLog,
+	keep,
 	reports,
 } from "./match-log.mjs";
 import { lockPageZoom } from "./web-app.js";
@@ -126,6 +127,10 @@ let demo = params.has("demo"),
 const updates = persist && !demo ? window.appUpdate : null;
 const website =
 	/^https?:$/.test(location.protocol) && location.pathname.startsWith("/play/");
+// Every saved game keeps a journal of its turns and actions, on every device,
+// and finished games stay on the device for feedback and training.
+const recording = persist && !params.has("benchmark"),
+	appVersion = updates?.current ?? SKIES_VERSION;
 // The desktop, TV and tablet packages, demos and test boards never send games.
 const submit =
 	website && updates && !params.has("native") && !params.has("benchmark")
@@ -168,9 +173,9 @@ function restore() {
 			id = data.id;
 			index = data.index ?? 0;
 			hasSave = true;
-			if (submit) {
+			if (recording) {
 				journal =
-					data.journal ?? (!g.done ? newLog(g, updates.current, true) : null);
+					data.journal ?? (!g.done ? newLog(g, appVersion, true) : null);
 				rating = data.rating ?? null;
 			}
 			// Only the tab that explicitly saved for this reload should resume.
@@ -188,12 +193,13 @@ function restore() {
 }
 function save(updateStamp) {
 	if (!persist || demo || atTitle) return false;
-	if (submit && journal && !journal.finish && journal.turns.length) {
+	if (journal && !journal.finish && journal.turns.length) {
 		const last = journal.turns.at(-1);
 		if (g.wildWeather) last.wild = g.wildWeather;
 		if (g.done) {
 			finishLog(journal, g);
-			submit(journal);
+			keep(journal);
+			submit?.(journal);
 		}
 	}
 	try {
@@ -1317,7 +1323,7 @@ function ratingPanel() {
 	);
 }
 function rateMatch(k) {
-	if (!journal?.finish || rating) return false;
+	if (!submit || !journal?.finish || rating) return false;
 	const choice = ratings.find((value) => k === "rate-" + value);
 	if (choice || (vote >= 0 && k === "tour")) {
 		rating = choice || ratings[vote];
@@ -1711,7 +1717,7 @@ function drawUI(snap = false) {
 		];
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel());
-		if (journal?.finish) bar += ratingPanel();
+		if (submit && journal?.finish) bar += ratingPanel();
 		buttons = [
 			["left", "◀"],
 			[
@@ -1728,7 +1734,8 @@ function drawUI(snap = false) {
 				["right", "▶"],
 				["back", input.cancel + "  Cancel"],
 			];
-		else if (journal?.finish && !rating) buttons.push(["up", "▲  Rate game"]);
+		else if (submit && journal?.finish && !rating)
+			buttons.push(["up", "▲  Rate game"]);
 	}
 	if (demo && wide && !g.done) {
 		bar =
@@ -2028,7 +2035,7 @@ function start(seed, preset = g.preset, options = g) {
 	if (options.computers) g.computers = options.computers.slice();
 	pausedHandoff = null;
 	if (options.palette) g.palette = options.palette;
-	journal = submit ? newLog(g, updates.current) : null;
+	journal = recording ? newLog(g, appVersion) : null;
 	rating = null;
 	vote = -1;
 	$("battle").hidden = true;

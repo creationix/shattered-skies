@@ -9,6 +9,8 @@ import {
 	protectedKeep,
 	team,
 	teamPoints,
+	outlook,
+	troopIncome,
 	choices,
 	preview,
 	value,
@@ -232,6 +234,11 @@ function strategy(
 	const scores = g.ore.map(() => 0);
 	for (const n of g.nodes)
 		if (n.owner !== neutral) scores[team(g, n.owner)] += value(n);
+	// Rank sides by banked totals too, so an early lead can't hide.
+	if (g.banked)
+		scores.forEach((_, i) => {
+			if (scores[i] && team(g, i) === i) scores[i] = outlook(g, i);
+		});
 	const order = scores
 		.map((_, i) => i)
 		.filter((i) => scores[i] > 0)
@@ -353,13 +360,25 @@ function strategy(
 	}
 	for (const a of g.nodes)
 		for (const b of exits[a.id]) tactics.link(a.id, b.id);
+	// A rival can recruit twice before it attacks with its last action.
+	const muster = (x) =>
+		x.units - 1 + 3 * Math.min(2, Math.floor(g.ore[x.owner] / 2)) + troopIncome(x);
+	// Land banks its points every turn, so losing it costs more early on.
+	const worth = (n) => value(n) * (1 + remaining / 3);
 	for (const a of holdings) {
-		const exposed = tactics.danger(a.id);
+		const reach = Math.max(
+			0,
+			...g.nodes.filter((x) => rival(x) && exits[x.id].includes(a)).map(muster),
+		);
+		// After a kingdom's last bank nothing it loses counts, so its final turn
+		// keeps no reserve.
+		const exposed =
+			!remaining && g.banked ? 0 : Math.max(tactics.danger(a.id), reach);
 		const danger = exposed > defense(a);
 		const reserve = Math.max(1, exposed - armorBonus(a));
 		const frontier = exits[a.id].filter((n) => !friend(n));
 		const near = frontier.some(rival);
-		const dangerCost = danger ? value(a) * (cautious ? 4 : 2) : 0;
+		const dangerCost = danger ? worth(a) * (cautious ? 4 : 2) : 0;
 		const consider = (order, score, count, why = stance) => {
 			if (score <= best.score || preview(g, a.id, order, count).error) return;
 			best = {
@@ -434,6 +453,9 @@ function strategy(
 				}
 				let score = tactics.attack(a.id, b.id);
 				const count = tactics.troops();
+				// Don't march out and leave the island for a rival's muster.
+				if (count && a.units - count < reserve && exposed > armorBonus(a))
+					score -= 6 * worth(a);
 				if (!remaining && count)
 					score += tactics.finish(
 						team(g, b.owner),
@@ -456,7 +478,12 @@ function strategy(
 					tactics.danger(b.id) > defense(b) &&
 					defense(b) + spare >= tactics.danger(b.id);
 				if (save)
-					consider(o, 9 + value(b) * (cautious ? 4 : 2), spare, "Reinforce");
+					consider(
+						o,
+						9 + worth(b) * (cautious ? 4 : 2),
+						spare,
+						"Reinforce",
+					);
 				if (b.owner === player) {
 					const opens = tactics.opening(b.id, b.units + spare);
 					if (opens) consider(o, (g.orders > 1 ? 6 : 3) + opens * 0.74, spare);
@@ -471,10 +498,10 @@ function strategy(
 				const opens = tactics.opening(a.id, a.units + 3);
 				if (g.orders >= 2 && opens)
 					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0));
-				if (danger && defense(a) + 3 >= exposed)
+				if (danger)
 					consider(
 						o,
-						7 + value(a) * (cautious ? 4 : 2),
+						7 + worth(a) * (cautious ? 4 : 2),
 						undefined,
 						"Reinforce",
 					);

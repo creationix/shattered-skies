@@ -80,3 +80,25 @@ for (const [players, length, preset, passOnly] of [
 		"bytes",
 	);
 }
+
+// Finished games stay on the device, newest first and at most archiveSize.
+{
+	const store = new Map();
+	globalThis.localStorage = {
+		getItem: (k) => store.get(k) ?? null,
+		setItem: (k, v) => {
+			if (v.length > 4000) throw Error("Quota");
+			store.set(k, String(v));
+		},
+	};
+	const { keep, kept, archiveSize } = await import("./match-log.mjs");
+	for (let i = 0; i < archiveSize + 3; i++) keep({ id: "g" + i, turns: [] });
+	assert.equal(kept().length, archiveSize);
+	assert.equal(kept()[0].id, "g" + (archiveSize + 2));
+	keep({ id: "g5", turns: [] });
+	assert.equal(kept().filter((game) => game.id === "g5").length, 1);
+	keep({ id: "big", turns: Array(40).fill("x".repeat(90)) });
+	assert.equal(kept()[0].id, "big"); // Older games make room for the newest.
+	delete globalThis.localStorage;
+	console.log("Finished games are kept on the device");
+}

@@ -77,6 +77,31 @@ export function finishLog(log, g) {
 	};
 }
 
+// Finished games stay on this device, newest first, for feedback and training.
+export const archiveKey = "skies-games-v1",
+	archiveSize = 20;
+export function kept() {
+	try {
+		return JSON.parse(localStorage.getItem(archiveKey)) || [];
+	} catch {
+		return [];
+	}
+}
+export function keep(log) {
+	const games = [
+		{ ...log, kept: Date.now() },
+		...kept().filter((game) => game.id !== log.id),
+	];
+	// Drop the oldest games until the archive fits in storage.
+	while (games.length) {
+		try {
+			localStorage.setItem(archiveKey, JSON.stringify(games.slice(0, archiveSize)));
+			return;
+		} catch {
+			games.pop();
+		}
+	}
+}
 // One durable entry per finished game, independent of the active match save.
 // A vote can replace the queued packet while its first request is in flight.
 const prefix = "skies-pending-v1-";
