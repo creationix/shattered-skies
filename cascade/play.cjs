@@ -304,6 +304,23 @@ const assert = require("node:assert/strict");
 		}
 		assert.equal((await stateOf()).mode, "done");
 		assert.match(await p.locator("#order").innerText(), /Ember wins/);
+		// The final screen points to the winner, not to whoever moved last.
+		assert.deepEqual(
+			await p.evaluate(() => {
+				const { g } = inspectMatch();
+				const color = (el) => getComputedStyle(el).getPropertyValue("--color").trim();
+				const first = document.querySelector("#scores .box");
+				return {
+					last: g.player,
+					active: [...document.querySelectorAll("#scores .box")].map((el) => el.classList.contains("active")),
+					bar: getComputedStyle(document.body).getPropertyValue("--player").trim() === color(first),
+					cursors: document.querySelectorAll(".token.dest").length,
+					stock: document.querySelector("#stock").hidden,
+					lit: [...document.querySelectorAll(".token.candidate")].every((el) => g.nodes[el.dataset.id].owner === 0),
+				};
+			}),
+			{ last: 1, active: [true, false], bar: true, cursors: 0, stock: true, lit: true },
+		);
 		console.log("Two-player gamepad match passed through final scoring");
 		// Start from the results menu and play through the CPU turns with the pad.
 		await pad("back", "down", "down", "tour", "right", "right");

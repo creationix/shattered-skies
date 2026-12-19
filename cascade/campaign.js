@@ -1512,6 +1512,9 @@ function buildPanel(a) {
 
 let decision = null,
 	fast = false;
+// The map points to whoever is playing, then to the winners once the last
+// action has been shown.
+const spotlight = () => (g.done && !g.lastOrder ? winners(g) : [g.player]);
 function resultLabel() {
 	const winning = winners(g);
 	if (!fixed(g))
@@ -1569,7 +1572,7 @@ function scoreboard() {
 					.join("");
 				return (
 					'<span class="box ' +
-					(allied(g, i, g.player) ? "active" : "") +
+					(spotlight().some((p) => allied(g, i, p)) ? "active" : "") +
 					'" style="--color:' +
 					ink(i) +
 					'">' +
@@ -1584,13 +1587,14 @@ function scoreboard() {
 			})
 			.join("");
 	}
+	const stars = spotlight();
 	return g.ore
 		.map(
 			(_, i) =>
 				'<span style="--color:' +
 				ink(i) +
 				'" class="box ' +
-				(i === g.player ? "active" : "") +
+				(stars.includes(i) ? "active" : "") +
 				'">' +
 				(cpu(g, i) ? "CPU" : "P") +
 				(i + 1) +
@@ -2283,7 +2287,9 @@ function drawUI(snap = false) {
 			return animateWeather(event, true);
 		}
 	}
-	$("stock").hidden = $("title").hidden = false;
+	$("title").hidden = false;
+	// The last mover's ore means nothing once the match is over.
+	$("stock").hidden = g.done && !g.lastOrder;
 	if (!demo && !g.done && (mode === "select" || (cpu(g) && mode === "pass"))) {
 		if (!prepareStorm() && cpu(g)) prepareCPU();
 	}
@@ -2307,7 +2313,9 @@ function drawUI(snap = false) {
 	document.body.classList.toggle("six", g.players > 4);
 	document.body.classList.toggle("large", g.players > 6);
 	$("scores").style.setProperty("--columns", Math.ceil(g.players / 2));
-	document.body.style.setProperty("--player", ink(g.player));
+	const stars = spotlight(),
+		tied = stars.some((p) => !allied(g, p, stars[0]));
+	document.body.style.setProperty("--player", tied ? "#ffdc96" : ink(stars[0]));
 	$("title").innerHTML =
 		"<small>" +
 		(g.chance ? "High Chance" : "The Cascades") +
@@ -2426,9 +2434,9 @@ function drawUI(snap = false) {
 					.map((n) =>
 						token(
 							n,
-							n === (!g.done ? cursor : a)
+							n === cursor && !g.done
 								? "dest cursor"
-								: n.owner === g.player
+								: stars.includes(n.owner)
 									? "candidate"
 									: g.done
 										? ""
