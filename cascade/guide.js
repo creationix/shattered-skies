@@ -565,7 +565,7 @@ export function guide(page, input, atTitle, limit) {
 			points,
 			[
 				"Hold valuable land",
-				"Foundries score 3, capitals 2, other islands 1. A gold ✦ ruin gives its first taker 4 ore, 4 troops or an action.",
+				"Foundries score 3, capitals 2, others 1. The Great Engine adds 1 a turn held, up to 4. Gold ✦ ruins pay once.",
 			],
 			[
 				"Grow your supply",

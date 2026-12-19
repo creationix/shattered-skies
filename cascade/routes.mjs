@@ -11,6 +11,7 @@ import {
 	survive,
 	trains,
 } from "./corps.mjs";
+import { engineNote, enginePoints, hasEngine, placeEngine, speedup, wind } from "./engine.mjs";
 import { has, offers, rewards, rising } from "./levels.mjs";
 import {
 	plans,
@@ -38,6 +39,7 @@ export const value = (n) =>
 	total(n, "Keep") * 2 +
 	total(n, "Depot") +
 	(has(n, "gardens") ? 3 : 0) +
+	enginePoints(n) +
 	(n.kind === "Keep" && skilled(n, "coronation") ? 2 : 0);
 // A capital is a settled island. A Keep built later only adds prestige.
 export const landmarkName = (n) =>
@@ -56,6 +58,7 @@ export function islandYield(n) {
 	const troops = troopIncome(n);
 	return [
 		value(n) + (value(n) === 1 ? " pt" : " pts"),
+		hasEngine(n) && engineNote(n),
 		total(n, "Clock") && "Grand Clock",
 		n.ruin && ruins[n.ruin].name + " " + ruins[n.ruin].reward,
 		ore && "+" + ore + " ore",
@@ -558,6 +561,7 @@ export function seatMap(
 	}
 	if (preset) pair(g, preset);
 	if (variant >= "v5") {
+		placeEngine(g, routes, neutral);
 		hideRuins(g);
 		g.banked = g.ore.map(() => 0);
 		g.crafts = g.ore.map(() => []);
@@ -573,7 +577,7 @@ export const ruins = {
 };
 function hideRuins(g) {
 	const kinds = Object.keys(ruins),
-		free = (n) => n.owner === neutral && !n.river && !n.ruin;
+		free = (n) => n.owner === neutral && !n.river && !n.ruin && !hasEngine(n);
 	let k = g.seed;
 	for (let p = 0; p < g.players; p++) {
 		const home = owned(g, p)[0];
@@ -592,12 +596,18 @@ function hideRuins(g) {
 // Bring a saved match up to the current rules in place, keeping its board.
 export function migrate(g) {
 	g.crafts ??= g.ore.map(() => []);
-	if (g.variant >= "v5") return g;
+	const engine = () =>
+		g.done || g.nodes.some(hasEngine) || placeEngine(g, routes, neutral);
+	if (g.variant >= "v5") {
+		engine();
+		return g;
+	}
 	g.variant = "v5";
 	for (const n of g.nodes) {
 		if (n.owner === neutral && n.kind !== "Keep") n.units = Math.max(1, n.units - 1);
 		n.guard = 1;
 	}
+	engine();
 	hideRuins(g);
 	// Banking starts now, at the end of the current turn.
 	g.banked = g.ore.map(() => 0);
@@ -759,7 +769,11 @@ export const banksLeft = (g, p) =>
 	g.done ? 0 : Math.max(0, roundLimit(g) - g.round) + (p >= g.player ? 1 : 0);
 // The final score if no more land changes hands.
 export const projected = (g, p) =>
-	score(g, p) + (g.banked ? points(g, p) * banksLeft(g, p) : 0);
+	score(g, p) +
+	(g.banked
+		? points(g, p) * banksLeft(g, p) +
+			owned(g, p).reduce((sum, n) => sum + speedup(n, banksLeft(g, p)), 0)
+		: 0);
 // Standing in board points: what a side holds plus its banked points spread
 // over the turns left, so on the last turn it is the final score.
 export function outlook(g, p) {
@@ -1062,6 +1076,7 @@ function advance(g) {
 		const held = points(g, g.player);
 		g.banked[g.player] += held;
 		if (g.round >= roundLimit(g)) lastRound(g).banks[g.player] = held;
+		else wind(owned(g));
 	}
 	delete g.wildWeather;
 	g.donations = 0;
@@ -1171,6 +1186,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			if (g.banked && g.round >= roundLimit(g))
 				lastRound(g).taken.push([p, b.owner, b.id]);
 			b.owner = p;
+			if (hasEngine(b)) b.engine = 0;
 		}
 		if (result.wins && b.ruin) {
 			result.ruin = b.ruin;

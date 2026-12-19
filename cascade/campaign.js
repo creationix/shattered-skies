@@ -75,6 +75,7 @@ import {
 } from "./effects.js";
 import { chapters, guide } from "./guide.js";
 import { crafts, recruits, unready } from "./crafts.mjs";
+import { engineName, hasEngine } from "./engine.mjs";
 import { corps, draft, enough, squad, stand, strike, trains } from "./corps.mjs";
 import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
 import { growth, numeral, rewardPanel } from "./level-menu.js";
@@ -264,6 +265,7 @@ const icons = {
 	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
 	windriders: icon("M5 1.2L10 7.4 6.7 6.2 5 8.8 3.3 6.2 0 7.4z"),
 	archers: icon("M2.8.3C9 1.7 9 8.3 2.8 9.7L2.5 8.6C6.7 7.3 6.7 2.7 2.5 1.4zM2.3.9h.7v8.2h-.7zM0 4.6h7.4V3.3L10 5 7.4 6.7V5.4H0z"),
+	engine: icon("M4 1.5L4.2 0.2L5.8 0.2L6 1.5L6.8 1.9L7.8 1L9 2.2L8.1 3.2L8.5 4L9.8 4.2L9.8 5.8L8.5 6L8.1 6.8L9 7.8L7.8 9L6.8 8.1L6 8.5L5.8 9.8L4.2 9.8L4 8.5L3.2 8.1L2.2 9L1 7.8L1.9 6.8L1.5 6L0.2 5.8L0.2 4.2L1.5 4L1.9 3.2L1 2.2L2.2 1L3.2 1.9zM5 3.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4z"),
 	wall: icon("M.6 1h2v1.4h1.5V1h1.8v1.4h1.5V1h2v4.2C9.4 7.6 7.4 9 5 9.8 2.6 9 .6 7.6.6 5.2z"),
 };
 function gains(n) {
@@ -312,6 +314,7 @@ function token(n, cls, text) {
 		"</strong>" +
 		badges(n) +
 		(n.ruin ? '<i class="ruin">✦</i>' : "") +
+		(hasEngine(n) ? '<i class="engine">' + icons.engine + "</i>" : "") +
 		(level(n) > 1 ? '<i class="level">' + numeral(n) + "</i>" : "") +
 		text +
 		gains(n) +
@@ -1946,6 +1949,8 @@ function resultSummary(r, a, b) {
 				cell(r.wins ? "Captured from " + defender : "Attack repelled", b.name) +
 				(r.ruin
 					? cell(ruins[r.ruin].name + " found", ruins[r.ruin].reward)
+					: r.wins && hasEngine(b)
+						? cell(engineName + " taken", "+1 pt each turn you hold it")
 					: cell("Attack · Defense" + odds, r.sent + " vs " + r.defense)) +
 				cell(
 					owner + " holds",
@@ -2942,6 +2947,7 @@ function commit(build = null) {
 					: "Passed");
 	if (r.ruin)
 		report += " · " + ruins[r.ruin].name + " " + ruins[r.ruin].reward;
+	if (r.wins && hasEngine(b)) report += " and the " + engineName;
 	if (o.type === "donate")
 		report =
 			kingdom(g, p) + " gave " + r.cost + " ore to " + kingdom(g, o.recipient);

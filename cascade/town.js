@@ -3,6 +3,7 @@ import { Batch, V } from "./mesh.js";
 import { architecture } from "./encantis/town.js";
 import { colors } from "./territory.js";
 import { rewards } from "./levels.mjs";
+import { hasEngine, enginePoints } from "./engine.mjs";
 import {
 	used,
 	footprints,
@@ -98,6 +99,12 @@ export function survey(n, w, landings) {
 	}
 	if (n.base) n.reserved.push(...cells(n.base).map((c) => key(...c)));
 	if (n.outpost) n.reserved.push(n.outpost);
+	if (hasEngine(n)) {
+		// The Engine keeps the open plot nearest the middle.
+		const taken = used(n);
+		w.engine = plots.map((c) => key(...c)).find((k) => !taken.has(k)) ?? plots[0].join();
+		n.reserved.push(w.engine);
+	}
 	// A pennant fits beside a plot at the front rim, without monopolizing it.
 	// Pick the clearest rim point away from bridge landings and wind routes.
 	let best = -Infinity;
@@ -186,6 +193,40 @@ function complex(b, w, p, model = p.kind) {
 	shell(-0.07, 0, 0.018, 0xb69c78);
 	architecture(b, model, lots.length, pos(0, 0, 0), p.turn, colors[w.owner]);
 }
+// The Great Engine is a brass orrery on a stone tower. Its rings turn faster as
+// it pays more.
+const brass = 0xe2ab45;
+function tower(b, w) {
+	const { x, y, z } = w.maps.get(w.engine);
+	const at = (h) => V(x, y + h, z);
+	b.cylinder(at(0.1), 0.5, 0.56, 0.3, 0x8d8494, 8);
+	b.cylinder(at(0.85), 0.2, 0.36, 1.3, 0xc9bda8, 8);
+	b.cylinder(at(0.42), 0.36, 0.38, 0.12, colors[w.owner], 8);
+	b.cylinder(at(1.54), 0.4, 0.2, 0.16, brass, 8);
+	b.stone(at(2.45), 0.3, 0.44, 0.3, 0x86fff0);
+}
+export function rings(w) {
+	const { x, y, z } = w.maps.get(w.engine);
+	w.rings = [1, 0.74, 0.5].map((r, i) => {
+		const b = new Batch();
+		b.shape(new T.TorusGeometry(r, 0.07, 4, 20), V(), 1, 1, 1, i === 1 ? 0xffdc8c : brass);
+		for (const s of [-r, r]) b.blob(V(s, 0, 0), 0.13, 0.13, 0.13, 0xffe08a);
+		const ring = b.mesh();
+		ring.castShadow = false;
+		ring.position.set(x, y + 2.45, z);
+		ring.rotation.set(0.5 + i, i * 1.3, 0);
+		w.decor.add(ring);
+		return ring;
+	});
+}
+export function turnRings(w, n, ms) {
+	if (!w.rings) return;
+	const step = Math.min(ms, 100) * 0.0003 * enginePoints(n);
+	for (const [i, ring] of w.rings.entries()) {
+		ring.rotation.y += step * (i % 2 ? -1.3 : 1);
+		ring.rotation.x += step * 0.3 * i;
+	}
+}
 // Level rewards show on the ground that's still open. They give way to any
 // building placed there later.
 function adorn(b, w, n, id, open) {
@@ -244,6 +285,10 @@ export function develop(b, w, n, preview) {
 		);
 	}
 	for (const p of n.built) complex(b, w, p);
+	if (w.engine) {
+		taken.add(w.engine);
+		tower(b, w);
+	}
 	const open = [...w.maps].filter(([k]) => !taken.has(k));
 	for (const id of Object.keys(rewards))
 		if (n.rewards?.includes(id)) for (const [k] of adorn(b, w, n, id, open)) taken.add(k);

@@ -455,10 +455,11 @@ console.log(
 	assert.equal(old.variant, "v5");
 	assert.deepEqual(old.banked, [0, 0, 0, 0]);
 	assert.ok(old.nodes.some((n) => n.ruin));
+	assert.equal(old.nodes.filter((n) => n.engine === 0).length, 1);
 	assert.ok(old.nodes.every((n) => n.guard === 1));
 	for (const [i, n] of old.nodes.entries())
 		if (n.owner === neutral && n.kind !== "Keep")
-			assert.equal(n.units, Math.max(1, before[i] - 1));
+			assert.equal(n.units, n.engine === 0 ? 3 : Math.max(1, before[i] - 1));
 	const again = structuredClone(old);
 	assert.deepEqual(migrate(again), old);
 	console.log("Saved matches migrate to the current rules");

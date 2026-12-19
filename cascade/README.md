@@ -154,6 +154,10 @@ Islands grow as you build on them. The second building brings level 2 and the fo
 
 Rewards stay with the island, so a capture takes them too. The banner shows II or III. To measure a pair, run `node balance/crafts.mjs 4 30001 200 militia+gardens`. Use `flat` for a seat that ignores levels when it picks what to build.
 
+### The Great Engine
+
+One island in the basin carries the Great Engine, a brass orrery guarded by 3 troops. It stands where every capital can reach it in about as many marches. It adds 1 point to its island. Each time its holder banks, it speeds up and adds 1 more, up to 4. A capture slows it back to 1. The banner shows a gear, and the projected score counts the speed still to come.
+
 ### Windriders and Archers
 
 | Unit | Craft | Ore | What they do |

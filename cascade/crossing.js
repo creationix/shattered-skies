@@ -4,7 +4,7 @@ import { eventScene, currentPath, updraft } from "./weather-fx.js";
 import { cultures, identity } from "./cultures.mjs";
 import { neutral, roundLimit } from "./routes.mjs";
 import { cells, conflict } from "./plots.mjs";
-import { survey, develop, overlay } from "./town.js";
+import { survey, develop, overlay, rings, turnRings } from "./town.js";
 import * as T from "./vendor/three.module.js";
 import { V, Batch } from "./mesh.js";
 import { terrain } from "./world.js";
@@ -127,6 +127,7 @@ function town(w, n, preview) {
 	w.count = n.built.length;
 	for (const { out } of w.fringe) b.append(out);
 	w.decor = b.mesh();
+	if (w.engine) rings(w);
 	w.group.add(w.decor);
 }
 export function landscape(tv) {
@@ -1019,6 +1020,7 @@ export function landscape(tv) {
 	) {
 		glints(world[selected]);
 		updateSky(Math.max(0, t - last));
+		g.nodes.forEach((n) => world[n.id].rings && turnRings(world[n.id], n, Math.max(0, t - last)));
 		if (flight) {
 			heights.update([], 1);
 			const shot = flight.frame(t, rate);
@@ -1092,7 +1094,8 @@ export function landscape(tv) {
 		for (const el of labels) {
 			const n = g.nodes[+el.dataset.id],
 				pos = point(n)
-					.add(V(0, overview ? 1 : 2.75, 0))
+					// Labels clear the top of the Great Engine.
+					.add(V(0, overview ? 1 : world[n.id].rings ? 5 : 2.75, 0))
 					.project(camera);
 			const x = Math.round((1 + pos.x) * 0.5 * innerWidth),
 				y = Math.round((1 - pos.y) * 0.5 * innerHeight);
