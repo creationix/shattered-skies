@@ -18,7 +18,9 @@ Choose **Fly the Isles** on the title screen for an endless tour of your saved w
 
 **Settings** has three sound switches. **Sound effects** controls menu clicks, orders, weather and short fanfares. **Island ambience** adds wind, leaves and timber sounds. It starts off. **Victory music** plays [Above the Isles](sound/victory.mp3) once when flying from the final score. Back fades it out. A title tour never triggers the score, even with a completed save. On the first launch after upgrading, a previous Sound effects setting of Off also starts Victory music off.
 
-Choose **New match** from the title screen or pause menu. P1 starts human and the remaining seats default to computer captains. Use left and right to set the number of seats. Move down to **Rounds** to set 5–50 turns per player. Left and right adjust by one. A or OK jumps to the next multiple of five and wraps from 50 to 5. While choosing players, the suggested length grows from 10 rounds for up to five players to 20 for ten. Adjusting the length keeps your choice even when you change the player count. Open any seat with OK or A, change its color and controls, then save. Picking a color in use swaps the two kingdoms. Any seat can be human or CPU. CPU seats also have a strategy setting. Set the combat rule and select **Start match**. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands respectively.
+Choose **New match** from the title screen or pause menu. Everything is on one screen. Tap or click any choice. On a gamepad, keyboard or remote, the arrows move and A, Enter or OK chooses. LB and RB switch players. Press Y on a gamepad or hold OK on a remote to start from anywhere.
+
+Pick the number of players, then pick a player to set their color and who plays them: a person or a CPU captain. P1 starts human. All fourteen colors stay in view and show who holds them. Taking a held color swaps the two. The map shows the world you will play and where each player starts. **New map** deals another. **Rounds** sets 5 to 50 turns per player and suggests two per player, with a minimum of 10. The next match starts from the same choices. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands.
 
 Start each turn with two orders, or three if you hold a Grand Clock. Take the last opposing island to win early or hold the most points at the end of the selected final round. A foundry island is worth three, a capital is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
 
@@ -65,7 +67,7 @@ A human’s unexpected High Chance outcome stays up until dismissed, even on the
 
 ### Playing with computer opponents
 
-Open a seat in **New match** and change **Controls** to Human or CPU. For a CPU, use **Strategy** to choose a captain. New captains default to Adaptive. The game shows the captain's current aim during its turn. Press A during a CPU turn to fast-forward until a human plays.
+Pick a player in **New match**, then choose Human or a CPU captain. New captains default to Adaptive. The game shows the captain's current aim during its turn. Press A during a CPU turn to fast-forward until a human plays.
 
 Raider attacks early. Builder invests in production. Warden protects exposed land. Patient avoids attacking rivals for the first half of the match, up to five rounds. Opportunist can break that waiting period to counter a threat or take exposed land. Classic uses the original priorities. The modern captains can independently target a dangerous leader or give just enough aid to keep a valuable island out of the leader's hands. They look one order ahead for routes through a newly captured island, reserve troops against likely counterattacks and reconsider after each order. In the final round they compare the points from construction with the possible score swing from a capture. They use visible odds without reading upcoming rolls.
 
@@ -75,7 +77,7 @@ In new games, rival capitals are protected through round two. The first side in 
 
 See the [interactive tournament results](balance/Results.html) and [offline simulation instructions](balance/README.md).
 
-For fixed teams, set three or four players in **New match**, then change **Alliances** to 2 vs 1 or 2 vs 2. P1 and P2 share a team. Set each seat to Human or CPU independently.
+For fixed teams, set three or four players in **New match**, then change **Sides** to 2 vs 1 or 2 vs 2. P1 and P2 share a team. Set each seat to Human or CPU independently.
 
 In a free-for-all, each color scores separately. Make deals out loud. Choose **Send troops**, aim at another player's island, and press **A** to review. Use **X** to switch between an attack and giving troops. On the remote, hold OK during review. Check the number, then press **A** or tap OK to confirm. A gift costs one order. The recipient keeps the troops and nobody is bound by a truce. Computer captains can receive gifts, but they make their own decisions each turn.
 

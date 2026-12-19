@@ -122,28 +122,19 @@ const { pathToFileURL } = require("node:url");
 		assert.equal((await state()).mode, "cpu");
 		await page.reload();
 		await page.waitForFunction(() => window.inspectMatch != null);
-		await pad(
-			"back",
-			"down",
-			"down",
-			"down",
-			"tour",
-			"right",
-			"right",
-			"down",
-			"down",
-			"tour",
-			"right",
-			"right",
-			"right",
-			"right",
-		);
+		const choose = (...list) =>
+			page.evaluate(
+				(list) => list.forEach((id) => document.querySelector('[data-pick="' + id + '"]').click()),
+				list,
+			);
+		await pad("back", "down", "down", "down", "tour");
+		await choose("count:4", "seats:0", "color:4");
 		await snap("palette");
-		await pad("tour", "down", "tour", "down", "down", "right", "tour");
+		await choose("seats:1", "who:2");
 		await snap("kingdoms");
 		const bounds = await page.locator("#modal").boundingBox();
 		assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 720);
-		await pad("up", "up", "up", "up", "tour");
+		await choose("start:0");
 		let s = await state();
 		assert.equal(s.g.players, 6);
 		assert.equal(s.g.palette[0], 4);
@@ -153,39 +144,25 @@ const { pathToFileURL } = require("node:url");
 		for (const n of oldSix.g.nodes) if (n.owner === 10) n.owner = 6;
 		assert.equal(s.g.captains[1], "raider");
 		assert.equal(s.g.nodes.length, 51);
-		await pad("down", "down", "down", "tour");
+		await pad("map");
 		assert.ok((await state()).wide);
 		await snap("six");
 		await pad("back");
-		await pad(
-			"back",
-			"down",
-			"down",
-			"down",
-			"tour",
-			"right",
-			"right",
-			"right",
-			"right",
-			"up",
-			"up",
-			"up",
-		);
+		await pad("back", "down", "down", "down", "tour");
+		await choose("count:8");
 		await snap("ten-lobby");
 		const large = await page.locator("#modal").boundingBox();
 		assert.ok(
 			large.y >= 0 && large.y + large.height <= 720,
 			JSON.stringify(large),
 		);
-		await pad("down", "down", "down", "down");
-		assert.match(await page.locator("#modal .selected").innerText(), /20/);
-		await pad("tour", "left");
+		assert.equal(await page.locator(".rounds .on").innerText(), "20");
+		await page.locator(".rounds button", { hasText: "30" }).click();
 		await snap("rounds");
-		assert.match(await page.locator("#modal .selected").innerText(), /24/);
-		await pad("up", "up", "tour");
+		await choose("start:0");
 		s = await state();
-		assert.equal(s.g.roundLimit, 24);
-		assert.match(await page.locator("#title").innerText(), /1 \/ 24/);
+		assert.equal(s.g.roundLimit, 30);
+		assert.match(await page.locator("#title").innerText(), /1 \/ 30/);
 		assert.equal(s.g.players, 10);
 		assert.equal(s.g.nodes.length, 84);
 		assert.equal(s.g.captains[9], "adaptive");
@@ -234,14 +211,14 @@ const { pathToFileURL } = require("node:url");
 		await pad("back");
 		assert.equal((await state()).g.ore[0], 10);
 		await pad("tour", "tour");
-		assert.equal((await state()).g.orders, 3);
-		assert.match(await page.locator("#stock").innerText(), /6 ore · 3 actions/i);
+		assert.equal((await state()).g.orders, 4);
+		assert.match(await page.locator("#stock").innerText(), /6 ore · 4 actions/i);
 		await snap("extra-confirmed");
 		assert.equal((await state()).g.ore[1], 7);
 		await pad("up", "up", "tour", "tour");
-		assert.equal((await state()).g.orders, 4);
-		assert.match(await page.locator("#stock").innerText(), /0 ore · 4 actions/i);
-		console.log("Two purchases show 2 to 3 to 4 orders");
+		assert.equal((await state()).g.orders, 5);
+		assert.match(await page.locator("#stock").innerText(), /0 ore · 5 actions/i);
+		console.log("Two purchases show 3 to 4 to 5 actions");
 		assert.equal((await state()).g.ore[2], 9);
 		assert.equal((await state()).g.ore[0], 0);
 		assert.doesNotMatch(
@@ -297,10 +274,10 @@ const { pathToFileURL } = require("node:url");
 		const long = structuredClone(s);
 		long.g.round = 11;
 		await saves({ version: 3, g: long.g, id: long.id, index: 0, mood: 0 });
-		assert.match(await page.locator("#title").innerText(), /11 \/ 24/);
+		assert.match(await page.locator("#title").innerText(), /11 \/ 30/);
 		await snap("round-eleven");
 		await pad("back", "up", "tour", "down", "tour");
-		assert.match(await page.locator("#title").innerText(), /1 \/ 24/);
+		assert.match(await page.locator("#title").innerText(), /1 \/ 30/);
 		await saves({ version: 2, g: oldSix.g, id: oldSix.id, index: 0, mood: 0 });
 		assert.equal(await page.locator("#scores span").count(), 6);
 		const migrated = async () =>

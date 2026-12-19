@@ -99,7 +99,7 @@ const { pathToFileURL } = require("node:url");
 			await offer();
 			assert.equal(await page.evaluate(() => sessionStorage.reloaded), undefined);
 		}
-		await keys("up", "tour");
+		await keys("map"); // Start from anywhere on the New match screen.
 		const before = await saved();
 		await keys("back");
 		if (url) {

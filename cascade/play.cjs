@@ -248,23 +248,10 @@ const assert = require("node:assert/strict");
 		assert.ok(state.g.edges.some((e) => e.broken));
 		await press("tour", "back", "down", "down", "tour");
 		await snap("rules");
-		await press(
-			"back",
-			"down",
-			"tour",
-			"left",
-			"left",
-			"down",
-			"down",
-			"down",
-			"tour",
-			"down",
-			"left",
-			"tour",
-			"down",
-			"down",
-			"tour",
-		);
+		await press("back", "down", "tour");
+		await press("up", "left", "left", "tour"); // Two players
+		await press("down", "right", "tour", "down", "down", "left", "tour"); // P2 human
+		await press("capture"); // Hold OK starts from anywhere.
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
 		await press(
 			"back",
@@ -323,13 +310,13 @@ const assert = require("node:assert/strict");
 		);
 		console.log("Two-player gamepad match passed through final scoring");
 		// Start from the results menu and play through the CPU turns with the pad.
-		await pad("back", "down", "down", "tour", "right", "right");
-		// P2 is a guest. Pick Raider for P3 and Warden for P4.
-		await pad("down", "down", "down", "tour", "down", "left", "tour");
-		await pad("down", "tour", "down", "down", "right", "tour");
-		await pad("down", "tour", "down", "down", "right", "right", "right");
+		await pad("back", "down", "down", "tour");
+		await pad("up", "right", "right", "tour"); // Four players
+		// P2 is still a guest. Pick Raider for P3 and Warden for P4.
+		await pad("down", "right", "right", "tour", "down", "down", "right", "tour");
+		await pad("rb", "down", "left", "tour");
 		await snap("captains");
-		await pad("tour", "down", "down", "down", "tour");
+		await pad("map");
 		assert.deepEqual((await stateOf()).g.captains, [
 			null,
 			null,
@@ -375,19 +362,9 @@ const assert = require("node:assert/strict");
 			"Free-for-all gamepad match with two CPUs passed through final scoring",
 		);
 		// Switch combat in place. A seeded underdog attack makes the story reproducible.
-		await pad(
-			"back",
-			"down",
-			"down",
-			"tour",
-			"up",
-			"up",
-			"up",
-			"right",
-			"down",
-			"down",
-			"tour",
-		);
+		await pad("back", "down", "down", "tour");
+		await pad("right", "right", "right", "right", "down", "down", "right", "tour"); // High Chance
+		await pad("map");
 		assert.equal((await stateOf()).g.chance, true);
 		await pad("back", "up", "up", "up", "tour", "right");
 		assert.equal((await stateOf()).g.chance, false);
@@ -446,7 +423,7 @@ const assert = require("node:assert/strict");
 			await pad("tour");
 		}
 		assert.equal(await p.locator(".guide:visible").count(), 0);
-		await pad("up", "tour", "up", "tour", "back");
+		await pad("up", "tour", "map", "back"); // Start a new match, then pause.
 		await p.waitForFunction(
 			() => levels().length === 1 && levels().every((n) => n > 0.0001),
 			null,

@@ -1,4 +1,4 @@
-import { cultures } from "./cultures.mjs";
+import { maxPlayers } from "./cultures.mjs";
 import { skilled } from "./crafts.mjs";
 import { has } from "./levels.mjs";
 import { stand } from "./corps.mjs";
@@ -102,7 +102,7 @@ export const holdsClock = (lands) => lands.some((n) => total(n, "Clock") > 0);
 export const clocks = (lands) => lands.reduce((sum, n) => sum + total(n, "Clock"), 0);
 // From v5 a held island keeps a standing guard that never marches.
 export const guard = (n) =>
-	n.owner < cultures.length ? (n.guard ?? 0) + Number(skilled(n, "ramparts")) : 0;
+	n.owner < maxPlayers ? (n.guard ?? 0) + Number(skilled(n, "ramparts")) : 0;
 export const armorBonus = (n) =>
 	total(n, "Armory") * armoryDefense +
 	total(n, "Watchtower") * watchtowerDefense +

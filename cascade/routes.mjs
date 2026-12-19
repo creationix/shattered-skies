@@ -1,5 +1,5 @@
 import { naturalWeather } from "./weather-rules.mjs";
-import { kingdom, cultures } from "./cultures.mjs";
+import { kingdom, cultures, maxPlayers } from "./cultures.mjs";
 import { crafts, price, skilled, spread, unready } from "./crafts.mjs";
 import {
 	combine,
@@ -23,7 +23,7 @@ import {
 } from "./plots.mjs";
 // No rendering dependencies. The seed controls both geography and the transport graph.
 export const bands = ["Highlands", "Midlands", "Lowlands"];
-export const maxPlayers = cultures.length;
+export { maxPlayers };
 export const names = cultures.map((c) => c[0]);
 export const rounds = 10,
 	neutral = maxPlayers;

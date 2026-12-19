@@ -142,7 +142,7 @@ const assert = require("node:assert/strict");
 			if (tablet) await page.locator('.guideNav [data-key="back"]').tap();
 			else await press("back");
 			await choose(page.locator('nav [data-action="new"]'));
-			await choose(page.locator("[data-seat]").last());
+			await choose(page.locator('[data-pick="start:0"]'));
 			const hints = () => page.locator("#keys").innerText();
 			assert.match(
 				await hints(),

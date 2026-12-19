@@ -24,6 +24,7 @@ import {
 	lobby,
 	setupKey,
 	setupPanel,
+	pick as pickSetup,
 	settings,
 	roster,
 	rosterPanel,
@@ -578,7 +579,8 @@ function menuKey(k, step, arrow) {
 			mode = "help";
 			break;
 		case "new":
-			draftLobby = lobby(g);
+			// Leaving the screen keeps the choices made so far.
+			draftLobby ??= lobby(g, newSeed());
 			mode = "lobby";
 			break;
 		case "settings":
@@ -2181,7 +2183,7 @@ function newSeed() {
 function leaveTitle() {
 	atTitle = false;
 	document.body.classList.remove("launch", "front");
-	$("modal").classList.remove("front", "manual", "players");
+	$("modal").classList.remove("front", "manual", "players", "newMatch");
 	$("modal").hidden = true;
 }
 const panels = ["menu", "help", "lobby", "roster", "crafts", "reward"];
@@ -2189,7 +2191,8 @@ function drawModal() {
 	const modal = $("modal");
 	modal.classList.remove("forecast");
 	modal.classList.toggle("manual", mode === "help");
-	modal.classList.toggle("players", mode === "lobby" || mode === "roster");
+	modal.classList.toggle("players", mode === "roster");
+	modal.classList.toggle("newMatch", mode === "lobby");
 	document.body.classList.toggle("reading", mode === "help");
 	modal.classList.toggle("craftBoard", mode === "crafts" || mode === "reward");
 	modal.hidden = !panels.includes(mode);
@@ -2197,17 +2200,12 @@ function drawModal() {
 	if (mode === "lobby") {
 		modal.innerHTML = setupPanel(
 			draftLobby,
-			newSeed(),
 			input,
-			!atTitle || hasSave,
+			(!atTitle || hasSave) && !g.done,
+			submit
+				? "When the game ends, we send turns and scores to the developer for balancing. Rating the game is optional."
+				: "",
 		);
-		if (submit) {
-			const note = document.createElement("p");
-			note.className = "matchNote";
-			note.textContent =
-				"When the game ends, we send turns and scores to the developer for balancing. Rating the game is optional.";
-			modal.querySelector(".banner").append(note);
-		}
 		$("keys").hidden = true;
 	}
 	if (mode === "roster") {
@@ -2883,6 +2881,12 @@ function drawUI(snap = false) {
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
 	else view.focus(a, b, o.kind, wide, snap, false, neighbors);
 }
+function startDraft() {
+	const { seed } = draftLobby,
+		options = settings(draftLobby);
+	draftLobby = undefined;
+	start(seed, options.preset, options);
+}
 function start(seed, preset = g.preset, options = g) {
 	if (atTitle) leaveTitle();
 	nextWorld = false;
@@ -3203,7 +3207,7 @@ function key(k, auto = false, fromPad = false) {
 		return true;
 	}
 	if (k === "menu") k = "back";
-	if (k === "lb" || k === "rb") {
+	if (mode !== "lobby" && (k === "lb" || k === "rb")) {
 		if (wide) k = k === "lb" ? "layerPrev" : "layerNext";
 		else if (mode === "place") k = k === "lb" ? "counter" : "capture";
 		else if (mode === "select" || mode === "catalog")
@@ -3263,11 +3267,11 @@ function key(k, auto = false, fromPad = false) {
 		if (result === "cancel") mode = "menu";
 		if (result === "apply") applyRoster();
 	} else if (mode === "lobby") {
-		const result = setupKey(draftLobby, k);
+		// Hold OK and Y start right away. On a keyboard, M is too easy to hit.
+		const result = setupKey(draftLobby, k === "capture" && input === keyboard ? "" : k);
 		if (result === "back") mode = "menu";
 		if (result === "start") {
-			const options = settings(draftLobby);
-			start(newSeed(), options.preset, options);
+			startDraft();
 			return true;
 		}
 	} else if (mode === "menu") {
@@ -3511,26 +3515,12 @@ document.onclick = (e) => {
 		key("right");
 		return;
 	}
-	const seat = e.target.closest("[data-seat]"),
-		field = e.target.closest("[data-field]");
-	if (mode === "lobby" && seat && !draftLobby.edit) {
-		draftLobby.row = +seat.dataset.seat;
-		key(
-			draftLobby.row <= 1
-				? e.clientX <
-					seat.querySelector("b").getBoundingClientRect().left +
-						seat.querySelector("b").getBoundingClientRect().width / 2
-					? "left"
-					: "right"
-				: "tour",
-		);
-		return;
-	}
-	if (mode === "lobby" && field) {
-		draftLobby.field = +field.dataset.field;
-		key(
-			e.clientX < field.getBoundingClientRect().right - 60 ? "left" : "right",
-		);
+	const choice = e.target.closest("[data-pick]");
+	if (mode === "lobby" && choice) {
+		const [name, i] = choice.dataset.pick.split(":");
+		sound("step");
+		if (pickSetup(draftLobby, name, +i) === "start") startDraft();
+		else drawUI();
 		return;
 	}
 	const item = e.target.closest("[data-row]");

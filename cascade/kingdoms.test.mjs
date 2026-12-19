@@ -24,10 +24,10 @@ import {
 } from "./plots.mjs";
 import { decide } from "./captain.mjs";
 import { surveyIsland } from "./crossing.js";
-import { lobby, settings, setupKey } from "./lobby.mjs";
+import { lobby, pick, settings, setupKey, setupPanel } from "./lobby.mjs";
 import { stormChoices, resolveStorm } from "./storms.mjs";
 import { cultures, kingdom } from "./cultures.mjs";
-assert.equal(cultures.length, 10);
+assert.ok(cultures.length > 10);
 for (let count = 2; count <= 10; count++) {
 	const game = newMatch(724, count);
 	const before = structuredClone(game);
@@ -39,44 +39,83 @@ for (let count = 2; count <= 10; count++) {
 	assert.equal(settings(choices).preset, null);
 	assert.deepEqual(game, before);
 }
+const press = (l, ...keys) => keys.map((k) => setupKey(l, k)).at(-1);
+// Move with the arrows alone: up to the player count, then pick 6.
 const room = lobby(newMatch(724, 4));
-for (const k of [
-	"right",
-	"right",
-	"down",
-	"down",
-	"tour",
-	"right",
-	"right",
-	"right",
-	"right",
-	"tour",
-	"down",
-	"tour",
-	"down",
-	"right",
-	"tour",
-])
-	setupKey(room, k);
+assert.deepEqual(room.focus, ["seats", 0]);
+press(room, "up", "right", "right", "tour");
+assert.equal(room.count, 6);
+assert.equal(room.roundLimit, 12);
+// OK on a player opens the colors, at the one they have.
+press(room, "down", "tour");
+assert.deepEqual(room.focus, ["color", 0]);
+press(room, "right", "right", "right", "right", "tour"); // Swap with P5.
+// The next player keeps the focus on colors, at their own.
+press(room, "rb");
+assert.deepEqual([room.seat, room.focus], [1, ["color", 1]]);
+press(room, "down", "down", "left", "tour");
+assert.deepEqual(room.focus[0], "who");
 const seats = settings(room);
 assert.deepEqual(seats.palette, [4, 1, 2, 3, 0, 5]);
-assert.deepEqual(seats.captains, [
-	null,
-	null,
-	"adaptive",
-	"adaptive",
-	"adaptive",
-	"adaptive",
-]);
-// Toggle the second seat back to CPU for the simulation.
-for (const k of ["tour", "down", "right", "tour"]) setupKey(room, k);
+assert.deepEqual(seats.captains, [null, null, ...Array(4).fill("adaptive")]);
+// Give the second seat back to a CPU for the simulation below.
+press(room, "right", "tour");
+assert.equal(settings(room).captains[1], "adaptive");
+// The focus shows each choice before it's made, and moving changes nothing else.
+{
+	const before = structuredClone(settings(room));
+	for (const k of ["up", "left", "right", "down", "right", "right", "right", "up", "up", "down", "lb"])
+		press(room, k);
+	assert.deepEqual(settings(room), before);
+}
+// Down from anywhere reaches Start, and every button can be reached.
+for (const count of [2, 3, 4, 7, 10]) {
+	const l = lobby(newMatch(724, count));
+	for (let i = 0; i < 16; i++) press(l, "down");
+	assert.deepEqual(l.focus, ["start", 0]);
+	const seen = new Set(),
+		queue = [l];
+	for (const at of queue)
+		for (const k of ["up", "down", "left", "right"]) {
+			const next = { ...structuredClone(at) };
+			setupKey(next, k);
+			const id = next.focus.join(":");
+			if (!seen.has(id)) {
+				seen.add(id);
+				queue.push(next);
+			}
+		}
+	const html = setupPanel(l, { confirm: "OK", cancel: "Back", map: "Hold OK" }, true);
+	const drawn = new Set([...html.matchAll(/<button data-pick="([^"]+)"/g)].map((m) => m[1]));
+	assert.deepEqual([...seen].sort(), [...drawn].sort());
+	assert.match(html, /replaces the current match/);
+	assert.equal((html.match(/class="home/g) ?? []).length, count);
+	assert.equal(press(l, "tour"), "start");
+	assert.equal(press(l, "back"), "back");
+}
+// A new color is free to take, and handing one over swaps them.
+{
+	const l = lobby(newMatch(724, 3));
+	pick(l, "color", 10);
+	pick(l, "seats", 1);
+	pick(l, "color", 10);
+	assert.deepEqual(settings(l).palette, [1, 10, 2]);
+	assert.equal(new Set(l.seats.map((s) => s.color)).size, 10);
+	pick(l, "world", 0);
+	assert.equal(l.seed, 725);
+	// The next setup starts from the last match.
+	const last = settings(l);
+	assert.deepEqual(settings(lobby({ ...newMatch(724, 3), ...last })), last);
+}
 for (const count of [3, 4]) {
 	const teamRoom = lobby(newMatch(724, count));
-	for (const k of ["up", "up", "right"]) setupKey(teamRoom, k);
+	pick(teamRoom, "teams", 1);
 	const teamGame = settings(teamRoom);
 	assert.equal(teamGame.preset, count === 3 ? "practice" : "alliance");
 	assert.deepEqual(teamGame.computers, [false, ...Array(count - 1).fill(true)]);
-	for (const k of ["down", "down", "right", "right"]) setupKey(teamRoom, k);
+	pick(teamRoom, "count", 3); // Five players can't play in teams.
+	assert.equal(settings(teamRoom).preset, null);
+	pick(teamRoom, "teams", 1);
 	assert.equal(settings(teamRoom).preset, null);
 }
 
@@ -107,48 +146,33 @@ for (const kind of ["pass", "falls"]) {
 		[["move", "updraft"]],
 	);
 }
-room.row = 0;
-for (let i = 0; i < 5; i++) setupKey(room, "right");
+pick(room, "count", 8);
 const full = settings(room);
 assert.equal(full.players, 10);
 assert.deepEqual(full.captains, [null, ...Array(9).fill("adaptive")]);
-// Configuring a guest, hiding that seat and restoring it keeps their choice.
-const guests = lobby(newMatch(724, 5));
-for (const k of [
-	"up",
-	"up",
-	"up",
-	"tour",
-	"down",
-	"right",
-	"tour",
-	"down",
-	"down",
-	"down",
-	"left",
-	"right",
-])
-	setupKey(guests, k);
-assert.equal(settings(guests).captains[4], null);
-console.log(
-	"Default CPU seats, guest edits, team layouts and new-match limits passed",
-);
 assert.equal(full.roundLimit, 20);
-for (const key of ["down", "tour", "left", "up", "left", "right"])
-	setupKey(room, key);
-assert.equal(settings(room).roundLimit, 24);
-setupKey(room, "down");
-for (let i = 0; i < 30; i++) setupKey(room, "right");
-assert.equal(settings(room).roundLimit, 50);
-setupKey(room, "tour");
-setupKey(room, "left");
-assert.equal(settings(room).roundLimit, 5);
 assert.equal(new Set(full.palette).size, 10);
+// Hiding a seat and bringing it back keeps what was chosen for it.
+const guests = lobby(newMatch(724, 5));
+pick(guests, "seats", 4);
+pick(guests, "who", 2);
+pick(guests, "count", 1);
+assert.equal(guests.seat, 2);
+pick(guests, "count", 3);
+assert.equal(settings(guests).captains[4], "raider");
+// A length chosen by hand stays when the number of players changes.
+pick(guests, "rounds", 0);
+assert.equal(settings(guests).roundLimit, 5);
+pick(guests, "count", 8);
+assert.equal(settings(guests).roundLimit, 5);
+console.log(
+	"New match: default seats, focus, colors, teams, limits and remembered setups passed",
+);
 assert.throws(() => islandCount(11), RangeError);
 const custom = lobby({ ...newMatch(724, 4), palette: [9, 8, 3, 4] });
-for (let i = 0; i < 5; i++) setupKey(custom, "left");
+pick(custom, "count", 0);
 assert.equal(custom.count, 2);
-for (let i = 0; i < 8; i++) setupKey(custom, "right");
+pick(custom, "count", 8);
 assert.equal(new Set(settings(custom).palette).size, 10);
 // Every vacant square can take a tower, including gaps left after construction.
 const narrow = newMatch(724, 4);

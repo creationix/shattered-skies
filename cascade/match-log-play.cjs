@@ -41,9 +41,10 @@ assert.ok(
 		await page.goto(url.href);
 		await page.waitForSelector("nav [data-action=new]");
 		await page.evaluate(() => appUpdate.offlineReady);
-		await keys("tour", "left", "left", "down", ...Array(6).fill("left"), "up", "up");
+		await keys("tour", "up", "left", "left", "tour"); // Two players
+		await keys("down", "right", "right", "down", "left", "tour"); // Five rounds
 		await shot("lobby-share");
-		await keys("tour");
+		await keys("map"); // Start from anywhere
 		const first = await saved();
 		assert.equal(first.g.roundLimit, 5);
 		assert.equal(first.g.players, 2);

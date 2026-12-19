@@ -1,7 +1,7 @@
 import { span, spanShape } from "./encantis/town.js";
 import { battlefield } from "./battle.js";
 import { eventScene, currentPath, updraft } from "./weather-fx.js";
-import { cultures, identity } from "./cultures.mjs";
+import { cultures, identity, lettering } from "./cultures.mjs";
 import { neutral, roundLimit } from "./routes.mjs";
 import { cells, conflict } from "./plots.mjs";
 import { survey, develop, overlay, rings, turnRings } from "./town.js";
@@ -22,7 +22,9 @@ const atlasPitch = 1.42;
 export function atlasPoint(n) {
 	return [-n.z, n.x * Math.sin(atlasPitch) - (n.y + 1) * Math.cos(atlasPitch)];
 }
-export const ink = (i) => "#" + colors[i].toString(16).padStart(6, "0");
+const letters = [];
+export const ink = (i) =>
+	letters[i] ?? "#" + colors[i].toString(16).padStart(6, "0");
 const point = (n) => V(n.x, n.y, n.z);
 const local = (n, x, y, z) =>
 	V(x, y, z)
@@ -398,7 +400,10 @@ export function landscape(tv) {
 		sun.shadow.normalBias = 0.2 * texel;
 		sun.shadow.bias =
 			(-0.52 * texel) / (sun.shadow.camera.far - sun.shadow.camera.near);
-		for (let i = 0; i < neutral; i++) colors[i] = cultures[identity(g, i)][2];
+		for (let i = 0; i < neutral; i++) {
+			colors[i] = cultures[identity(g, i)][2];
+			letters[i] = lettering(identity(g, i));
+		}
 		colors[neutral] = 0xb1b5a6;
 		land = new T.Group();
 		scene.add(land);

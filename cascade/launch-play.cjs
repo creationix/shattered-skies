@@ -116,29 +116,20 @@ const { pathToFileURL } = require("node:url");
 			assert.equal(await saved(), null);
 			await choose("new");
 			await snap("new");
-			assert.equal(
-				await page.locator("[data-seat]").filter({ hasText: "Human" }).count(),
-				1,
-			);
-			assert.equal(
-				await page
-					.locator("[data-seat]")
-					.filter({ hasText: "CPU · Adaptive" })
-					.count(),
-				3,
-			);
-			await keys("right", "right", "right", "right", "right", "right");
-			assert.equal(
-				await page
-					.locator("[data-seat]")
-					.filter({ hasText: "CPU · Adaptive" })
-					.count(),
-				9,
-			);
+			const seats = async () => [
+				await page.locator(".card.human").count(),
+				await page.locator(".card", { hasText: "Adaptive" }).count(),
+			];
+			assert.deepEqual(await seats(), [1, 3]);
+			await keys("up", "right", "right", "right", "right", "right", "right", "tour");
+			assert.deepEqual(await seats(), [1, 9]);
 			await keys("back");
 			assert.equal(await saved(), null);
 			await choose("new");
-			await keys("up");
+			// Leaving the screen kept the choices.
+			assert.deepEqual(await seats(), [1, 9]);
+			await keys("left", "left", "left", "left", "left", "left", "tour");
+			await keys(...Array(10).fill("down"));
 			assert.doesNotMatch(
 				await page.locator("#modal").innerText(),
 				/replaces the current match/,
@@ -177,7 +168,8 @@ const { pathToFileURL } = require("node:url");
 			assert.ok(await page.locator(touch ? "#dock" : "#orders").isVisible());
 			await keys("back");
 			await choose("new");
-			await keys("up", "up", "right", "down", "tour");
+			await keys("right", "right", "right", "right", "down", "down", "down");
+			await keys("right", "tour", "down", "tour");
 			assert.equal((await saved()).g.preset, "alliance");
 			assert.deepEqual((await saved()).g.computers, [false, true, true, true]);
 			await keys("back");
