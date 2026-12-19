@@ -48,8 +48,8 @@ export func island(i: u32, troops: f64, armor: f64, points: f64, hostile: u32, o
 export func link(a: u32, b: u32) {
   let source = land(a)
   let dest = land(b)
-  assert source.exits < limit
-  let e = source.exits as u32#limit
+  let e = source.exits
+  assert e < limit
   paths[a][e] = b
   source.exits = e + 1
   if source.acts {
@@ -164,7 +164,7 @@ global me: u32#most = 0
 export func standings(count: u32, player: u32) {
   assert count <= most && player < count
   me = player as u32#most
-  sides = count as u32#(most + 1)
+  sides = count
 }
 export func score_for(side: u32, points: f64) {
   assert side < sides
