@@ -1,8 +1,9 @@
-import { span } from "./encantis/town.js";
+import { span, spanShape } from "./encantis/town.js";
+import { battlefield } from "./battle.js";
 import { eventScene, currentPath, updraft } from "./weather-fx.js";
 import { cultures, identity } from "./cultures.mjs";
 import { neutral, roundLimit } from "./routes.mjs";
-import { conflict } from "./plots.mjs";
+import { cells, conflict } from "./plots.mjs";
 import { survey, develop, overlay } from "./town.js";
 import * as T from "./vendor/three.module.js";
 import { V, Batch } from "./mesh.js";
@@ -210,8 +211,7 @@ export function landscape(tv) {
 		g,
 		marker,
 		route,
-		links,
-		caravan = null;
+		links;
 	const gold = new T.MeshBasicMaterial({
 		color: 0xffdd72,
 		transparent: true,
@@ -224,6 +224,61 @@ export function landscape(tv) {
 		opacity: 0.83,
 		depthTest: false,
 	});
+	// Where soldiers can stand and how they cross.
+	const stand = (n, x, z) => {
+		const p = local(n, x, 0, z);
+		p.y = world[n.id].h(x, z) + 0.03;
+		return p;
+	};
+	const ground = {
+		heart: (n) => stand(n, 0, 0),
+		// Level spots clear of houses, and of trees while there is room.
+		open(n) {
+			const taken = new Set(
+				[...(n.base ? [n.base] : []), ...n.built].flatMap(cells).map(String),
+			);
+			const spots = [],
+				wooded = [];
+			for (const t of world[n.id].tiles) {
+				const x = Math.round(t.x - n.x),
+					z = Math.round(t.z - n.z);
+				if (taken.has(x + "," + z) || n.outpost === x + "," + z) continue;
+				for (const i of [-0.25, 0.25])
+					for (const j of [-0.25, 0.25])
+						(t.woods ? wooded : spots).push(stand(n, x + i, z + j));
+			}
+			return spots.length < 30 ? [...spots, ...wooded] : spots;
+		},
+		road(from, e) {
+			const a = g.nodes[e.a],
+				b = g.nodes[e.b],
+				down = from === a;
+			let at, length;
+			if (e.kind === "bridge") {
+				const [p, q] = banks(a, b, world);
+				const deck = down ? spanShape(p, q) : spanShape(q, p);
+				length = deck.length;
+				at = (d) => deck.point(d / length).add(V(0, 0.06, 0));
+			} else {
+				const z = world[a.id].stream(a.rx),
+					drop = b.y - a.y;
+				const [top, base] = endpoints(a, b, 1.7);
+				const curve = down
+					? new T.CatmullRomCurve3([
+							local(a, a.rx - 0.6, 0.15, z),
+							local(a, a.rx + 0.5, 0.1, z),
+							local(a, a.rx + 0.9, drop * 0.5, z),
+							local(a, a.rx + 1.2, drop + 0.25, z),
+						])
+					: currentPath(base, top);
+				length = curve.getLength();
+				at = (d) => curve.getPointAt(d / length);
+			}
+			const along = at(length).sub(at(0)).setY(0).normalize();
+			return { at, length, across: V(-along.z, 0, along.x) };
+		},
+	};
+	const army = battlefield(scene, tv, ground);
 	const tint = new T.Color(),
 		wire = new T.MeshBasicMaterial({
 			transparent: true,
@@ -412,22 +467,6 @@ export function landscape(tv) {
 		pan = 1.09,
 		last = 0,
 		overview = false;
-	function travel(n, team) {
-		if (!route) return;
-		const mat = new T.MeshBasicMaterial({
-			color: colors[team],
-			depthTest: false,
-			transparent: true,
-		});
-		const units = new T.Group();
-		for (let i = 0; i < Math.min(n, 9); i++) {
-			const chip = new T.Mesh(new T.OctahedronGeometry(0.36), mat);
-			chip.renderOrder = 9;
-			units.add(chip);
-		}
-		marker.add(units);
-		caravan = { units, t: performance.now(), mat };
-	}
 	let grid, previewIsland, shot;
 	// The same subject always frames the same way, whatever came before it.
 	const shots = new Map();
@@ -560,10 +599,6 @@ export function landscape(tv) {
 			distance = goal * zoom;
 			pitch = cameraPitch();
 			angle = pan + yaw;
-		}
-		if (caravan) {
-			caravan.mat.dispose();
-			caravan = null;
 		}
 		if (marker) dispose(marker);
 		marker = new T.Group();
@@ -794,39 +829,63 @@ export function landscape(tv) {
 		}
 		settle();
 	}
-	// Is an island in view, with everything it connects to? Its whole shore
-	// counts, clear of the score bar, the info strip and the action buttons.
-	function inView(n) {
+	// Do these places fit on the screen, clear of the score bar, the info strip
+	// and the action buttons? Each has a radius and some headroom.
+	function fits(places) {
 		const s = (2 * free.distance) / innerHeight,
 			tall = Math.sin(freePitch()),
 			lean = Math.cos(freePitch());
-		return g.nodes
-			.filter(
-				(o) =>
-					o === n ||
-					g.edges.some(
-						(e) =>
-							(e.a === n.id && e.b === o.id) || (e.b === n.id && e.a === o.id),
-					),
-			)
-			.every((o) => {
-				const d = point(o).sub(free.at),
-					r = Math.max(o.rx, o.rz) / s;
-				const x =
-						innerWidth / 2 +
-						(d.x * Math.cos(free.angle) - d.z * Math.sin(free.angle)) / s,
-					y =
-						innerHeight / 2 +
-						((d.x * Math.sin(free.angle) + d.z * Math.cos(free.angle)) * tall -
-							d.y * lean) /
-							s;
-				return (
-					x - r > 0 &&
-					x + r < innerWidth - 130 &&
-					y - r * tall > 60 &&
-					y + r * tall < innerHeight - 60
-				);
-			});
+		return places.every(({ at, r, roof = 0 }) => {
+			const d = at.clone().sub(free.at);
+			const x =
+					innerWidth / 2 +
+					(d.x * Math.cos(free.angle) - d.z * Math.sin(free.angle)) / s,
+				y =
+					innerHeight / 2 +
+					((d.x * Math.sin(free.angle) + d.z * Math.cos(free.angle)) * tall -
+						d.y * lean) /
+						s;
+			return (
+				x - r / s > 0 &&
+				x + r / s < innerWidth - 130 &&
+				y - (r * tall + roof * lean) / s > 60 &&
+				y + (r * tall) / s < innerHeight - 60
+			);
+		});
+	}
+	// An island in view, with everything it connects to and its whole shore.
+	const inView = (n) =>
+		fits(
+			g.nodes
+				.filter(
+					(o) =>
+						o === n ||
+						g.edges.some(
+							(e) =>
+								(e.a === n.id && e.b === o.id) || (e.b === n.id && e.a === o.id),
+						),
+				)
+				.map((o) => ({ at: point(o), r: Math.max(o.rx, o.rz) })),
+		);
+	// Come close to a battle: the target, and the near end of each crossing.
+	// Leave the camera alone when it is already there.
+	function gather(target, sides) {
+		if (!freeing()) return;
+		const places = [
+			{ at: point(target), r: 1.5, roof: 6.5 },
+			...sides.map(([n, e]) => ({ at: ground.road(n, e).at(0), r: 1.6, roof: 2.5 })),
+		];
+		const was = { at: free.at.clone(), distance: free.distance };
+		const inside = fits(places);
+		free.at.set(0, 0, 0);
+		for (const { at } of places) free.at.addScaledVector(at, 1 / places.length);
+		free.distance = 6.5;
+		while (free.distance < worldSpan && !fits(places)) {
+			free.distance *= 1.04;
+		}
+		if (!inside || was.distance > free.distance * 1.25) return;
+		free.distance = was.distance;
+		free.at.copy(was.at);
 	}
 	function lookAt(a, b) {
 		if (!b && inView(a)) return;
@@ -1015,13 +1074,6 @@ export function landscape(tv) {
 		bg.orient(angle, pitch, innerWidth / innerHeight);
 		time.value = t * 0.001;
 		if (effect && !effect.update(t)) effect = null;
-		if (caravan) {
-			caravan.units.children.forEach((chip, i) => {
-				const f = Math.min(1, Math.max(0, (t - caravan.t - i * 53) / 790));
-				chip.position.copy(route.getPointAt(f));
-				chip.rotation.y = t * 0.004;
-			});
-		}
 		if (route) {
 			const count = Math.max(
 				3,
@@ -1055,6 +1107,7 @@ export function landscape(tv) {
 				el.dataset.last = transform;
 			}
 		}
+		army.draw(t, camera, innerHeight / (2 * distance));
 		renderer.render(scene, camera);
 		finish?.(t);
 	}
@@ -1072,7 +1125,25 @@ export function landscape(tv) {
 		filter,
 		plan,
 		focus,
-		travel,
+		gather,
+		army: {
+			...army,
+			// The same places on the screen, for the fingers.
+			layout() {
+				const field = army.layout();
+				return (
+					field && {
+						order: onScreen(field.order),
+						roads: field.roads.map(({ id, flag, exit, rail }) => ({
+							id,
+							flag: onScreen(flag),
+							exit: onScreen(exit),
+							rail: rail.map(onScreen),
+						})),
+					}
+				);
+			},
+		},
 		render,
 		resize,
 		adjust,

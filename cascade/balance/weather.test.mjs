@@ -157,7 +157,7 @@ function ready() {
 	assert.equal(points(g, 1), score);
 }
 // Regression map for the current routes. A revived seat wins.
-const story = play(world(13438), roster, "fixed", "harbor");
+const story = play(world(23899), roster, "fixed", "harbor");
 assert.deepEqual(story.revivals, [0]);
 assert.equal(story.win.length, 1);
 assert.ok(story.revivals.includes(story.win[0]), "A revived player can win");

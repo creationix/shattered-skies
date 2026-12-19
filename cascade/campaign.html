@@ -117,7 +117,8 @@ body.touch #keys{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em;fon
 body.touch #keys button:not(.act){min-height:46px;padding:.4em 1.1em;margin:0;border-radius:.55em;background:#29506c;font-weight:700}
 body.touch #keys button[data-key="tour"]{background:#ffda8b;color:#102637}
 body.touch #keys>span{background:#0b1e31e6;border-radius:.5em;padding:.5em 1em;color:#cbdee6}
-#sending{display:flex;gap:1.1em;white-space:nowrap}#order #sending{border:0;padding:0}#count{width:clamp(150px,26vw,420px);height:46px;accent-color:#ffda8b;touch-action:none}
+body.battle #labels{visibility:hidden}
+.grip{position:absolute;left:0;top:0;pointer-events:auto;border:0;padding:0;border-radius:50%;background:none;box-shadow:none;touch-action:none}.strike{width:76px;height:76px}.cancel{width:48px;height:48px}.knob{width:64px;height:72px;z-index:1;cursor:grab}
 body.stack #keys:not([hidden]){position:fixed;right:max(1.6vw,env(safe-area-inset-right));bottom:calc(max(2.2vh,env(safe-area-inset-bottom)) + 56px);display:grid;direction:rtl;grid-auto-flow:column;grid-template-rows:repeat(var(--rows),auto);gap:6px;max-width:none}
 body.stack #keys>*{direction:ltr;min-height:44px!important}body.stack #keys>span{max-width:13em}
 body.stack footer{left:24vw;right:20vw}body.stack #order{padding-top:.45em;padding-bottom:.45em}

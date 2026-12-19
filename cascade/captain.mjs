@@ -335,6 +335,7 @@ function strategy(
 	}
 	const buildFinish = (points) =>
 		remaining ? 0 : tactics.finish(neutral, points, 1, 0, +finalOrder);
+	const islands = new Map();
 	for (const n of g.nodes) {
 		const enemy = rival(n);
 		// Ore buys three troops for two, so a Mine outproduces a Farm.
@@ -345,9 +346,9 @@ function strategy(
 		// Ruins pay once, so they matter most while there is time to use them.
 		const find = n.ruin && remaining > 1 ? 4 : 0;
 		const pressure = (target(n) ? 10 : unite && enemy ? -6 : 0) + clock + find;
-		tactics.island(
+		const tell = (units) => tactics.island(
 			n.id,
-			n.units,
+			units,
 			armorBonus(n),
 			value(n),
 			+enemy,
@@ -357,25 +358,38 @@ function strategy(
 			pressure,
 			+!!rush,
 		);
+		tell(n.units);
+		islands.set(n.id, tell);
 	}
 	for (const a of g.nodes)
 		for (const b of exits[a.id]) tactics.link(a.id, b.id);
-	// A rival can recruit twice before it attacks with its last action.
-	const muster = (x) =>
-		x.units - 1 + 3 * Math.min(2, Math.floor(g.ore[x.owner] / 2)) + troopIncome(x);
+	// A rival can recruit twice before it attacks with its last action, and then
+	// march from every island that touches the target at once.
+	const reachable = (a) => {
+		const forces = new Map();
+		for (const x of g.nodes)
+			if (rival(x) && exits[x.id].includes(a))
+				forces.set(
+					x.owner,
+					(forces.get(x.owner) ??
+						3 * Math.min(2, Math.floor(g.ore[x.owner] / 2))) +
+						x.units - 1 + troopIncome(x),
+				);
+		return Math.max(0, ...forces.values());
+	};
+	const reserves = new Map();
+	const exposure = (a) =>
+		// After a kingdom's last bank nothing it loses counts, so its final turn
+		// keeps no reserve.
+		!remaining && g.banked ? 0 : Math.max(tactics.danger(a.id), reachable(a));
+	for (const a of holdings)
+		reserves.set(a.id, Math.max(1, exposure(a) - armorBonus(a)));
 	// Land banks its points every turn, so losing it costs more early on.
 	const worth = (n) => value(n) * (1 + remaining / 3);
 	for (const a of holdings) {
-		const reach = Math.max(
-			0,
-			...g.nodes.filter((x) => rival(x) && exits[x.id].includes(a)).map(muster),
-		);
-		// After a kingdom's last bank nothing it loses counts, so its final turn
-		// keeps no reserve.
-		const exposed =
-			!remaining && g.banked ? 0 : Math.max(tactics.danger(a.id), reach);
+		const exposed = exposure(a);
 		const danger = exposed > defense(a);
-		const reserve = Math.max(1, exposed - armorBonus(a));
+		const reserve = reserves.get(a.id);
 		const frontier = exits[a.id].filter((n) => !friend(n));
 		const near = frontier.some(rival);
 		const dangerCost = danger ? worth(a) * (cautious ? 4 : 2) : 0;
@@ -450,6 +464,40 @@ function strategy(
 							help,
 							"Aid vs " + kingdom(g, threatLeader),
 						);
+				}
+				// Pool what the other islands around the target can spare. Plan as
+				// if this island held the whole force, then share out the march.
+				const helpers = holdings
+					.filter((n) => n !== a && exits[n.id].includes(b))
+					.map((n) => ({ from: n.id, count: n.units - reserves.get(n.id) }))
+					.filter((h) => h.count > 0);
+				const pool = helpers.reduce((sum, h) => sum + h.count, 0);
+				if (pool) {
+					islands.get(a.id)(a.units + pool);
+					let score = tactics.attack(a.id, b.id);
+					const force = tactics.troops();
+					islands.get(a.id)(a.units);
+					let rest = force - 1;
+					const joined = helpers
+						.map((h) => {
+							const count = Math.min(h.count, rest);
+							rest -= count;
+							return { from: h.from, count };
+						})
+						.filter((h) => h.count > 0);
+					const count = force - joined.reduce((sum, j) => sum + j.count, 0);
+					if (a.units - count < reserve && exposed > armorBonus(a))
+						score -= 6 * worth(a);
+					if (!remaining && force)
+						score += tactics.finish(
+							team(g, b.owner),
+							value(b),
+							force,
+							defense(b),
+							+finalOrder,
+						);
+					if (score > 0 && joined.length)
+						consider({ ...o, joined }, score, count, "Join forces");
 				}
 				let score = tactics.attack(a.id, b.id);
 				const count = tactics.troops();

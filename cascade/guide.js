@@ -433,7 +433,7 @@ export function guide(page, input, atTitle, limit) {
 			[
 				"Three actions a turn",
 				touch
-					? "Each turn gives three actions. Select one of your islands and tap Attack on a neighbor. Or select a target and pick which island attacks."
+					? "Each turn gives three actions. Select one of your islands and tap Attack on a neighbor. Or tap a target and attack it from every side you hold."
 					: `Each turn gives three actions. The gold row is your action. Press up or down to change it. Press left or right to pick a route, then ${confirm} to review.`,
 			],
 			[
@@ -461,8 +461,10 @@ export function guide(page, input, atTitle, limit) {
 					: pad
 						? "Aim with the left stick and press A."
 						: "Choose a route and press " + confirm + ".") +
-					(touch ? " Slide" : " Use left and right") +
-					" to choose how many troops to send. Leave at least one behind.",
+					(touch
+						? " Drag each counter to send troops."
+						: " Left and right change the troops, up and down the island.") +
+					" Islands that share a target march together. Each leaves one behind.",
 			],
 			[
 				"Predictable combat",
@@ -472,7 +474,7 @@ export function guide(page, input, atTitle, limit) {
 				"High Chance",
 				"Choose Settings → Combat. Either side can win. Check your odds, then " +
 					(touch
-						? "tap Attack or Cancel."
+						? "tap the swords or ✕."
 						: "press " + confirm + " to roll or " + cancel + " to cancel."),
 			],
 		],

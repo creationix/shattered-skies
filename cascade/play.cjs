@@ -372,7 +372,8 @@ const assert = require("node:assert/strict");
 		assert.match(await p.locator("#order").innerText(), /26% to capture/);
 		assert.equal((await stateOf()).g.rollState, 0);
 		await pad("tour");
-		await p.waitForSelector("#battle.story", { timeout: 5000 });
+		// The soldiers act the upset out first, slowly on a software renderer.
+		await p.waitForSelector("#battle.story", { timeout: 20000 });
 		await snap("chance-upset");
 		await pad("tour");
 		assert.equal((await stateOf()).g.orders, 2);

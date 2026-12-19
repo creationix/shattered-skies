@@ -239,6 +239,7 @@ const resumeAfterUpdate = hasSave && !atTitle;
 g.secondChances = !demo;
 const view = landscape(tv);
 view.load(g);
+const battlefield = view.army;
 const source = () => g.nodes[id],
 	actions = () => {
 		const list = choices(g, id);
@@ -787,7 +788,7 @@ function hop(x, y) {
 // Which connections to draw: the whole web on the map, the neighbors of an
 // inspected island, or the other sides from which the target can be reached.
 function connections() {
-	if (demo || g.done || cpu(g) || mode === "pass") return [];
+	if (demo || g.done || cpu(g) || ["pass", "review", "travel"].includes(mode)) return [];
 	const line = (a, b, e, width) => ({
 		a: e.a,
 		b: e.b,
@@ -809,7 +810,7 @@ function connections() {
 	const close = near || mode === "inspect",
 		seen = near ? g.nodes[picked.island] : close ? inspected : wide ? cursor : null;
 	if (!close && (mode !== "select" || !wide)) {
-		const to = mode === "select" || mode === "review" ? current()?.to : null;
+		const to = mode === "select" ? current()?.to : null;
 		if (to == null || current().type !== "move") return [];
 		const sides = approaches(g, g.nodes[to]).filter((n) => n.id !== id);
 		return g.edges
@@ -877,29 +878,36 @@ function marches(from, to) {
 const verbFor = (b) => (allied(g, b.owner, g.player) ? "Reinforce" : "Attack");
 // Marches live on the map. The button hangs under the label of the island at
 // the far end: a target, or the island that can march on the selected one.
-const march = (at, from, order, title) => {
+const march = (at, from, order, title, detail) => {
 	const p = preview(g, from, order);
 	return {
 		at,
 		html: act(
 			title,
-			p.error || p.text.replace("Capture · ", ""),
+			p.error || detail || p.text.replace("Capture · ", ""),
 			p.error ? null : () => begin(from, order),
 		),
 	};
 };
 function islandMarches(n) {
-	const routes = (a) => choices(g, a.id).filter((o) => o.type === "move");
+	const routes = (a, ...types) =>
+		choices(g, a.id).filter((o) => o.type === "move" || types.includes(o.type));
+	// A missing bridge can't be tapped, so its far island offers to build it.
 	return n.owner === g.player
-		? routes(n).map((o) => march(o.to, n.id, o, verbFor(g.nodes[o.to])))
-		: approaches(g, n).map((a) =>
-				march(
-					a.id,
-					a.id,
-					routes(a).find((o) => o.to === n.id),
-					verbFor(n) + " from here",
-				),
-			);
+		? routes(n, "repair").map((o) =>
+				o.type === "repair"
+					? march(o.to, n.id, o, "Build bridge", bridgeCosts.repair + " ore")
+					: march(o.to, n.id, o, verbFor(g.nodes[o.to])),
+			)
+		: allied(g, n.owner, g.player)
+			? approaches(g, n).map((a) =>
+					march(a.id, a.id, marches(a, n)[0], "Reinforce from here"),
+				)
+			: // An attack belongs to its target. The strongest neighbor leads it.
+				approaches(g, n)
+					.sort((a, b) => b.units - a.units)
+					.slice(0, 1)
+					.map((a) => march(n.id, a.id, marches(a, n)[0], "Attack", strength(n) + " defense"));
 }
 function crossingMarches(e) {
 	return [e.a, e.b]
@@ -937,7 +945,7 @@ function crossingActs(e) {
 			return offer(
 				i,
 				o,
-				(o.type === "cut" ? "Break" : "Rebuild") +
+				(o.type === "cut" ? "Break bridge" : "Build bridge") +
 					" · " +
 					bridgeCosts[o.type] +
 					" ore",
@@ -950,6 +958,7 @@ function crossingActs(e) {
 function placeSpots() {
 	const spots = [...$("spots").children];
 	if (!spots.length) return;
+	if (mode === "review") return placeBattle();
 	const within = (v, low, high) => Math.max(low, Math.min(high, v));
 	const hits = (a, b) =>
 		Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
@@ -1068,36 +1077,204 @@ function drawPicked(snap) {
 	else view.focus(null, null, null, false, snap);
 	drawModal();
 }
-// Choose the troops with a slider, beside what that number would do.
-function sending() {
-	const a = source(),
-		b = g.nodes[current().to];
-	const res = preview(g, id, aid ? { ...current(), aid: true } : current(), count);
+// A march in the making: each island that can join, and what it sends. The
+// first is where the player began. Friendly marches leave from there alone.
+let squads = [],
+	mover = 0;
+function muster() {
+	const o = current(),
+		b = g.nodes[o.to];
+	const squad = (n, edge, count) => ({ id: n.id, edge, count });
+	squads = [squad(source(), o.edge, source().units - 1)];
+	mover = 0;
+	count = squads[0].count;
+	if (!aid && !allied(g, b.owner, g.player))
+		for (const a of approaches(g, b)) {
+			if (a.id === id || a.units < 2) continue;
+			const route = marches(a, b)[0];
+			// Call on neighbors only until the island should fall.
+			if (route) squads.push(squad(a, route.edge, likely(plan().result) ? 0 : a.units - 1));
+		}
+	if (touching())
+		view.gather(b, squads.map((s) => [g.nodes[s.id], g.edges[s.edge]]));
+}
+const likely = (r) => r.wins ?? r.chance > 0.5;
+// The order that the squads add up to.
+function plan() {
+	const [first, ...rest] = squads.filter((s) => s.count);
+	const order = { type: "move", to: current().to, edge: first.edge };
+	if (aid) order.aid = true;
+	if (rest.length)
+		order.joined = rest.map(({ id, count }) => ({ from: id, count }));
+	return {
+		from: first.id,
+		order,
+		count: first.count,
+		result: preview(g, first.id, order, first.count),
+	};
+}
+function send(i, n) {
+	const others = squads.reduce((sum, s, k) => sum + (k === i ? 0 : s.count), 0);
+	mover = i;
+	count = Math.max(others ? 0 : 1, Math.min(g.nodes[squads[i].id].units - 1, n));
+	if (squads[i].count === count) return false;
+	squads[i].count = count;
+	return true;
+}
+// Everything the soldiers need to act a march out, before or after the roll.
+function skirmish({ from, order, count, result }, others = []) {
+	const b = g.nodes[order.to],
+		{ friendly, chance } = result,
+		force = result.force ?? count;
+	const side = (id, edge, count) => ({
+		node: g.nodes[id],
+		edge: g.edges[edge],
+		units: g.nodes[id].units,
+		count,
+		color: ink(g.player),
+	});
+	const wins = likely(result);
+	let after = result.after;
+	if (after === undefined)
+		after = wins
+			? Math.max(1, force - result.defense)
+			: Math.min(b.units, Math.max(1, result.defense - force));
+	return {
+		target: b,
+		friendly,
+		sides: [
+			side(from, order.edge, count),
+			...(order.joined ?? []).map((j) =>
+				side(j.from, marches(g.nodes[j.from], b)[0].edge, j.count),
+			),
+			...others.map((s) => side(s.id, s.edge, 0)),
+		],
+		guard: {
+			units: b.units,
+			armor: friendly ? 0 : armorBonus(b),
+			color: b.owner === neutral ? "#cfd6c4" : ink(b.owner),
+		},
+		outcome: friendly
+			? null
+			: {
+					wins,
+					lost: wins ? force - Math.min(force, after) : force,
+					killed: wins ? b.units : b.units - after,
+					upset: result.wins !== undefined && chance < 1 && wins !== chance > 0.5,
+				},
+	};
+}
+// Roll on a copy first, so the soldiers can show what is about to happen.
+// Returns how long to wait before the real order.
+function actOut(from, order, count, rate = 1) {
+	const result = issue(structuredClone(g), from, order, count);
+	if (result.error) return 0;
+	const scene = skirmish({ from, order, count, result });
+	if (touching())
+		view.gather(scene.target, scene.sides.map((s) => [s.node, s.edge]));
+	return battlefield.play(scene, rate, () => sound("clash"));
+}
+// Controllers and keys change one island at a time.
+function marchBar(b, who = b.name) {
+	const { result } = plan(),
+		n = g.nodes[squads[mover].id];
 	return (
-		cell(a.name + " sends", count + " of " + a.units) +
-		cell((aid ? "Aid " : verbFor(b) + " ") + garrison(b), res.text)
+		cell(
+			(aid ? "Aid " : verbFor(b) + " ") + who,
+			"◀ Send " + count + " of " + n.units + " ▶",
+		) +
+		cell(
+			squads.length > 1 ? "▲▼ From " + n.name : "At " + n.name,
+			n.units - count + " stay behind",
+		) +
+		cell(garrison(b), result.text)
 	);
 }
-function drawSending() {
+// Update the numbers and the soldiers while a finger is still dragging.
+function drawForce() {
+	const p = plan(),
+		b = g.nodes[p.order.to];
+	const scene = skirmish(p, squads.filter((s) => !s.count));
+	scene.buttons = touching();
+	scene.active = squads[mover].id;
+	battlefield.show(scene);
+	if (!touching()) return;
+	const force = p.result.force ?? p.count;
 	$("order").innerHTML =
-		'<div id="sending">' +
-		sending() +
-		'</div><input type="range" id="count" aria-label="Troops to send" min="1" max="' +
-		(source().units - 1) +
-		'" value="' +
-		count +
-		'">';
-	const b = g.nodes[current().to];
-	acts = [];
-	$("keys").innerHTML =
-		act("Cancel", "", () => key("back")) +
-		(canAid(g, current())
-			? act(aid ? "Attack instead" : "Send aid instead", "", () => key("seed"))
-			: "") +
-		act(aid ? "Give aid" : verbFor(b), "", () => key("tour"), "go");
-	$("keys").hidden = false;
-	stackButtons();
+		cell(
+			(aid ? "Aid " : verbFor(b) + " ") + b.name,
+			force + " troop" + (force === 1 ? "" : "s") + " against " + strength(b),
+		).replace(p.result.friendly ? " against " + strength(b) : "", "") +
+		cell(garrison(b), p.result.text);
+	for (const el of $("spots").querySelectorAll("[data-squad]")) {
+		el.setAttribute("aria-valuenow", squads[+el.dataset.squad].count);
+	}
 }
+function drawSending() {
+	acts = [];
+	const b = g.nodes[current().to],
+		friendly = aid || allied(g, b.owner, g.player);
+	// The world draws the flags and medals. These only give fingers a target.
+	const button = (cls, name, run) =>
+		'<button class="grip ' + cls + '" aria-label="' + name + '" data-act="' +
+		(acts.push(run) - 1) + '"></button>';
+	$("spots").innerHTML =
+		button("strike", friendly ? "Send" : "Attack", () => key("tour")) +
+		squads
+			.map(
+				(s, i) =>
+					'<div class="grip knob" role="slider" aria-label="Troops from ' +
+					g.nodes[s.id].name +
+					'" aria-valuemin="0" aria-valuemax="' +
+					(g.nodes[s.id].units - 1) +
+					'" data-squad="' + i + '"></div>' +
+					button("cancel", "Cancel", () => key("back")),
+			)
+			.join("");
+	$("keys").innerHTML = canAid(g, current())
+		? act(aid ? "Attack instead" : "Send aid instead", "", () => key("seed"))
+		: "";
+	$("keys").hidden = !$("keys").innerHTML;
+	stackButtons();
+	drawForce();
+}
+// Keep the touch targets on the things they belong to.
+function placeBattle() {
+	const field = battlefield.layout();
+	if (!field) return;
+	const put = (el, [x, y]) => {
+		el.style.transform =
+			"translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+	};
+	const all = (cls) => $("spots").querySelectorAll(cls);
+	put(all(".strike")[0], field.order);
+	// The battlefield lists idle islands last, so look each one up.
+	squads.forEach((squad, i) => {
+		const road = field.roads.find((r) => r.id === squad.id);
+		put(all(".knob")[i], road.flag);
+		put(all(".cancel")[i], road.exit);
+	});
+}
+// Drag a flag along its crossing.
+let dragging = null;
+document.addEventListener("pointerdown", (e) => {
+	const knob = e.target.closest?.("[data-squad]");
+	dragging = knob && mode === "review" ? +knob.dataset.squad : null;
+	if (dragging !== null) knob.setPointerCapture(e.pointerId);
+});
+document.addEventListener("pointermove", (e) => {
+	if (dragging === null || mode !== "review") return;
+	const squad = squads[dragging];
+	const [[x, y], to] = battlefield.layout().roads.find((r) => r.id === squad.id).rail;
+	const dx = to[0] - x,
+		dy = to[1] - y;
+	const f = ((e.clientX - x) * dx + (e.clientY - y) * dy) / (dx * dx + dy * dy || 1);
+	if (!send(dragging, Math.round(f * (g.nodes[squad.id].units - 1)))) return;
+	sound("step");
+	drawForce();
+});
+for (const name of ["pointerup", "pointercancel"])
+	document.addEventListener(name, () => (dragging = null));
 // Every plan at once. A plan that doesn't fit says why.
 function drawPlans() {
 	const a = source();
@@ -1399,7 +1576,9 @@ function prepareCPU() {
 		() => {
 			if (g !== state || decision !== choice) return;
 			const move = o.type === "move" && !fast;
-			if (move) view.travel(count, g.player);
+			// Linger on an attack against a person.
+			const rate = cpu(g, g.nodes[o.to]?.owner ?? g.player) ? 1.8 : 1.2;
+			const wait = move ? actOut(id, o, count, rate) : fast ? 75 : 450;
 			setTimeout(
 				() => {
 					if (g !== state || decision !== choice) return;
@@ -1409,7 +1588,7 @@ function prepareCPU() {
 					if (!cpu(g) || g.done) fast = false;
 					drawUI();
 				},
-				move ? 1250 : fast ? 75 : 450,
+				wait,
 			);
 		},
 		fast
@@ -1430,8 +1609,9 @@ function cpuCaption(a, b) {
 					: "Attack ") +
 			b.name +
 			" · " +
-			count +
-			" troops"
+			(o.joined ?? []).reduce((sum, j) => sum + j.count, count) +
+			" troops" +
+			(o.joined ? " from " + (o.joined.length + 1) + " islands" : "")
 		);
 	if (o.type === "donate")
 		return (
@@ -1978,6 +2158,7 @@ function drawModal() {
 }
 let cameraSeat;
 function drawUI(snap = false) {
+	if (!["review", "travel", "cpu"].includes(mode)) battlefield.clear();
 	document.body.classList.toggle("touch", input === touchscreen);
 	document.body.classList.remove("stack");
 	$("spots").textContent = "";
@@ -2240,18 +2421,12 @@ function drawUI(snap = false) {
 	if (mode === "select" && o.type === "move" && armorBonus(b))
 		bar += cell("Armor", "+" + armorBonus(b));
 	if (mode === "travel") {
-		bar = cell(aid ? "Giving aid" : type, count + " troops to " + b.name);
+		bar = cell(aid ? "Giving aid" : verbFor(b), b.name);
 		buttons = [];
 	} else if (mode === "review") {
 		bar =
-			cell(
-				type,
-				o.type === "move"
-					? "◀ Send " + count + " of " + a.units + " ▶"
-					: label(a),
-			) + cell(b ? garrison(b) : a.name, res.text);
-		if (o.type === "move")
-			bar += cell("At " + a.name, a.units - count + " stay behind");
+			cell(type, label(a)) + cell(b ? garrison(b) : a.name, res.text);
+		if (o.type === "move") bar = marchBar(b);
 		buttons = [
 			["back", input.cancel + "  Cancel"],
 			["tour", input.confirm + "  Confirm"],
@@ -2394,7 +2569,7 @@ function drawUI(snap = false) {
 		} else if (mode === "review") {
 			const title =
 				o.type === "move"
-					? "Send " + count
+					? "Send " + (plan().result.force ?? count)
 					: o.type === "recruit"
 						? "Spend 2 ore"
 						: "End turn";
@@ -2406,7 +2581,7 @@ function drawUI(snap = false) {
 						g.orders + " unused action" + (g.orders === 1 ? "" : "s"),
 					);
 			buttons = [
-				...(count ? [["", "◀ ▶  Change troops"]] : []),
+				...(o.type === "move" ? [["", "◀ ▶  Change troops"]] : []),
 				["tour", "A  " + title],
 				["back", "B  Cancel"],
 			];
@@ -2476,20 +2651,14 @@ function drawUI(snap = false) {
 	}
 	if (mode === "review" && canAid(g, o)) {
 		const other = kingdom(g, b.owner);
-		bar =
-			cell(
-				(aid ? "Aid " : "Attack ") + other,
-				"◀ Send " + count + " of " + a.units + " ▶",
-			) +
-			cell(garrison(b), res.text) +
-			cell("At " + a.name, a.units - count + " stay behind");
+		bar = marchBar(b, other);
 		buttons = [
 			[
 				"seed",
 				(input.pad ? "X" : tv ? "Hold OK" : "B") +
 					(aid ? "  Switch to attack" : "  Send aid instead"),
 			],
-			["tour", input.confirm + (aid ? "  Give " : "  Attack with ") + count],
+			["tour", input.confirm + (aid ? "  Give " : "  Attack with ") + (plan().result.force ?? count)],
 			["back", input.cancel + "  Cancel"],
 		];
 	}
@@ -2601,6 +2770,14 @@ function drawUI(snap = false) {
 	}
 	drawModal();
 	if (mode === "travel") return;
+	if (mode === "review" && o.type === "move") {
+		drawForce();
+		// Touch already gathered everyone into view. Others frame them all.
+		const rest = squads.slice(1).map((s) => g.nodes[s.id]);
+		if (touching()) view.focus(null, null, null, false, snap);
+		else view.focus(b, null, null, false, snap, false, [g.nodes[squads[0].id], ...rest]);
+		return;
+	}
 	if (passing) view.focus(a, null, null, weatherPass, snap, false, neighbors);
 	else view.focus(a, b, o.kind, wide, snap, false, neighbors);
 }
@@ -2648,6 +2825,7 @@ function commit(build = null) {
 	if (!demo && r.chance !== undefined)
 		announce(r, a, { name: b.name, owner }, o.kind);
 	aid = false;
+	battlefield.clear();
 	const quick = fast && cpu(g, p);
 	if (!demo && (!quick || g.done))
 		sound(
@@ -3011,18 +3189,24 @@ function key(k, auto = false, fromPad = false) {
 		if (
 			(k === "seed" || k === "build" || k === "capture") &&
 			canAid(g, current())
-		)
+		) {
 			aid = !aid;
-		else if (k === "back") {
+			muster();
+		} else if (k === "back") {
 			mode = "select";
 			count = 0;
-		} else if (arrow && count)
-			count = Math.max(1, Math.min(source().units - 1, count + step));
+		} else if (arrow && current().type === "move")
+			if (squads.length > 1 && (k === "up" || k === "down")) {
+				mover = wrap(mover + step, squads.length);
+				count = squads[mover].count;
+			} else send(mover, count + step);
 		else if (ok) {
 			if (current().type === "move") {
-				const move = aid ? { ...current(), aid: true } : current();
+				const { from, order: move, count: sent } = plan();
+				id = from;
+				index = actions().findIndex((o) => o.type === "move" && o.edge === move.edge);
+				count = sent;
 				mode = "travel";
-				view.travel(count, g.player);
 				const playingDemo = demo,
 					travelRun = runNumber;
 				setTimeout(() => {
@@ -3035,7 +3219,7 @@ function key(k, auto = false, fromPad = false) {
 					commit(move);
 					save();
 					drawUI();
-				}, 1250);
+				}, actOut(from, move, sent));
 			} else {
 				commit();
 				save();
@@ -3070,6 +3254,7 @@ function key(k, auto = false, fromPad = false) {
 			mode = "review";
 			aid = false;
 			count = p.count || 0;
+			if (current().type === "move") muster();
 		}
 	}
 	drawUI();
@@ -3198,11 +3383,6 @@ document.onclick = (e) => {
 		key("tour");
 	} else if (e.target.dataset.key) key(e.target.dataset.key);
 };
-document.addEventListener("input", (e) => {
-	if (e.target.id !== "count" || mode !== "review") return;
-	count = +e.target.value;
-	$("sending").innerHTML = sending();
-});
 if (params.has("test"))
 	window.inspectMatch = () => ({
 		g,
@@ -3614,6 +3794,8 @@ function subjects() {
 		return e ? pair(e.a, e.b) : pair(picked?.island);
 	}
 	if (mode === "inspect") return [inspected];
+	if (mode === "review" && current().type === "move")
+		return [current().to, ...squads.map((s) => s.id)].map((i) => g.nodes[i]);
 	if (mode === "select" || mode === "review") return pair(id, current()?.to);
 	return [];
 }
@@ -3634,6 +3816,8 @@ function frame(t) {
 		subjects(),
 	);
 	document.body.classList.toggle("far", view.far());
+	// The soldiers carry their own names and numbers.
+	document.body.classList.toggle("battle", battlefield.active());
 	placeSpots();
 	if (leg) routeTitle(leg);
 	benchmark?.(t);

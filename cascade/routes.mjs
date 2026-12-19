@@ -853,6 +853,22 @@ export function protectedKeep(g, n) {
 		!allied(g, n.owner, g.player)
 	);
 }
+// Islands that share a target can attack it together, as one action. The order
+// names the others in `joined`, each with the troops it sends.
+function joinedForce(g, id, order) {
+	const joined = order.joined ?? [];
+	if (new Set([id, ...joined.map((j) => j.from)]).size <= joined.length) return;
+	let force = 0;
+	for (const { from, count } of joined) {
+		const ready = choices(g, from, false).some(
+			(o) => o.type === "move" && o.to === order.to,
+		);
+		const most = g.nodes[from]?.units - 1;
+		if (!ready || !Number.isInteger(count) || count < 1 || count > most) return;
+		force += count;
+	}
+	return force;
+}
 export function preview(g, id, order, count) {
 	const fail = (error) => ({ error });
 	const a = g.nodes[id];
@@ -912,12 +928,16 @@ export function preview(g, id, order, count) {
 		return fail("Invalid force");
 	const friendly = !!order.aid || allied(g, b.owner, g.player);
 	const find = b.ruin && !friendly ? " · " + ruins[b.ruin].reward : "";
-	const attack = Math.max(0, count - armorBonus(b));
+	const help = joinedForce(g, id, order);
+	if (help === undefined || (help && friendly)) return fail("Invalid force");
+	const force = count + help;
+	const attack = Math.max(0, force - armorBonus(b));
 	if (g.chance && !friendly) {
 		const defense = strength(b);
-		const chance = odds(count, defense);
+		const chance = odds(force, defense);
 		return {
 			count,
+			force,
 			max,
 			cost: 0,
 			friendly,
@@ -930,6 +950,7 @@ export function preview(g, id, order, count) {
 	const after = friendly ? b.units + count : Math.abs(attack - b.units);
 	return {
 		count,
+		force,
 		max,
 		cost: 0,
 		wins,
@@ -940,8 +961,8 @@ export function preview(g, id, order, count) {
 			: friendly
 				? after + " troops at destination"
 				: wins
-					? "Capture · " + after + " remain" + find
-					: "Repelled · " + after + " defenders left",
+					? "Capture · " + after + (after === 1 ? " remains" : " remain") + find
+					: "Repelled · " + after + (after === 1 ? " defender left" : " defenders left"),
 	};
 }
 export function finishFallenTurn(g) {
@@ -1034,10 +1055,11 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			result.wins = result.chance === 1 || roll(g) < result.chance;
 			// A surprise winner still has to hold the island. Armor never creates troops.
 			result.after = result.wins
-				? Math.max(1, result.count - result.defense)
-				: Math.min(b.units, Math.max(1, result.defense - result.count));
+				? Math.max(1, result.force - result.defense)
+				: Math.min(b.units, Math.max(1, result.defense - result.force));
 		}
 		a.units -= result.count;
+		for (const j of order.joined ?? []) g.nodes[j.from].units -= j.count;
 		b.units = result.after;
 		if (result.wins) {
 			if (g.banked && g.round >= roundLimit(g))
@@ -1059,7 +1081,7 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			const receipt = { type: order.type, from: id, before };
 			if (b) receipt.to = b.id;
 			if (order.type === "move") {
-				receipt.sent = result.count;
+				receipt.sent = result.force;
 				if (result.ruin) receipt.ruin = result.ruin;
 				if (!result.friendly)
 					Object.assign(receipt, {

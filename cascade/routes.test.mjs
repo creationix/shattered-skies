@@ -17,6 +17,7 @@ import {
 	winners,
 	points,
 	rounds,
+	odds,
 } from "./routes.mjs";
 
 {
@@ -156,7 +157,7 @@ console.log(
 	"100 seeded maps, waterfall commitment, updraft return, elimination and scoring passed",
 );
 
-import { plans, cells, fit, key, conflict } from "./plots.mjs";
+import { plans, cells, fit, key, conflict, armorBonus } from "./plots.mjs";
 const garden = generateMap(724);
 const home = owned(garden, 0)[0].id,
 	site = garden.nodes[home];
@@ -518,4 +519,57 @@ console.log(
 	for (const n of g.nodes) if (n.owner < 3) n.owner = 1;
 	assert.deepEqual(finale(g), { conquest: g.round });
 	console.log("Forecast, approaches and final-round recap passed");
+}
+{
+	// Islands that share a target attack it together, as one action.
+	const g = newMatch(733, 3);
+	g.banked = undefined;
+	const target = g.nodes.find(
+		(n) => !n.home && linkedTo(n.id).length > 1,
+	);
+	function linkedTo(id) {
+		return g.edges
+			.filter((e) => e.kind === "bridge" && !e.broken && (e.a === id || e.b === id))
+			.map((e) => (e.a === id ? e.b : e.a));
+	}
+	const [a, b] = linkedTo(target.id).map((i) => g.nodes[i]);
+	for (const n of [a, b]) Object.assign(n, { owner: g.player, units: 5 });
+	Object.assign(target, { owner: 2, units: 5, built: [], home: undefined });
+	delete target.ruin;
+	g.round = 4;
+	const route = routes(g, a.id).find((r) => r.to === target.id);
+	const order = { ...route, type: "move" };
+	assert.equal(preview(g, a.id, order).wins, false);
+	const joint = { ...order, joined: [{ from: b.id, count: 3 }] };
+	// The island's armor counts once against the whole force.
+	assert.equal(armorBonus(target), 1);
+	const p = preview(g, a.id, joint, 4);
+	assert.deepEqual([p.force, p.count, p.wins, p.after], [7, 4, true, 1]);
+	for (const joined of [
+		[{ from: b.id, count: 5 }],
+		[{ from: b.id, count: 0 }],
+		[{ from: b.id, count: 1.5 }],
+		[{ from: a.id, count: 1 }],
+		[{ from: b.id, count: 1 }, { from: b.id, count: 1 }],
+		[{ from: target.id, count: 1 }],
+		[{ from: 9999, count: 1 }],
+	])
+		assert.equal(preview(g, a.id, { ...order, joined }, 1).error, "Invalid force");
+	assert.ok(preview(g, a.id, { ...joint, aid: true }, 1).error);
+	const orders = g.orders;
+	const lucky = structuredClone(g);
+	issue(g, a.id, joint, 4);
+	assert.deepEqual([a.units, b.units, target.units], [1, 2, 1]);
+	assert.equal(target.owner, g.player);
+	assert.equal(g.orders, orders - 1);
+	lucky.chance = true;
+	assert.equal(preview(lucky, a.id, joint, 4).chance, odds(7, 6));
+	const { clashes } = await import("./battle.js");
+	assert.deepEqual(clashes(3, 3), [[1, 1], [1, 1], [1, 1]]);
+	assert.deepEqual(clashes(0, 7, true).map(([, d]) => d), [2, 2, 3]);
+	for (const [x, y, upset] of [[5, 2, false], [0, 0, true], [9, 1, true]]) {
+		const sum = clashes(x, y, upset).reduce((s, c) => [s[0] + c[0], s[1] + c[1]], [0, 0]);
+		assert.deepEqual(sum, [x, y]);
+	}
+	console.log("Joint attacks and their clashes passed");
 }

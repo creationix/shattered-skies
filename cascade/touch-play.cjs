@@ -255,7 +255,7 @@ const assert = require("node:assert/strict");
 		assert.deepEqual((await state()).camera, still);
 		console.log("Islands, bridge, waterfall and sky selection passed");
 
-		// Hold two sides of one island and choose which side marches.
+		// Hold two sides of one island and send both against it.
 		const pincer = await page.evaluate(() => {
 			const { g, id } = inspectMatch();
 			const spans = (n) =>
@@ -269,39 +269,80 @@ const assert = require("node:assert/strict");
 				for (const other of spans(to))
 					if (other !== id && g.nodes[to].owner !== g.player) {
 						g.nodes[other].owner = g.player;
-						g.nodes[other].units = 7;
+						g.nodes[other].units = 9;
 						return { to, other, names: g.nodes.map((n) => n.name) };
 					}
 		});
 		await press("Whole world");
 		await settle();
 		await tapIsland(pincer.to);
-		assert.equal(await page.locator("#spots .act").count(), 2);
-		// Each button hangs by the island it marches from, clear of the others.
-		const boxes = await page.locator("#spots .act").evaluateAll((els) =>
-			els.map((el) => {
-				const r = el.getBoundingClientRect();
-				return [r.left, r.top, r.right, r.bottom];
-			}),
-		);
-		const [p, q] = boxes;
-		assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1]);
-		const side = page.locator('#spots [data-at="' + pincer.other + '"] .act');
-		assert.match(await side.innerText(), /Attack from here/);
-		await side.tap({ timeout: 20000 });
+		// The attack belongs to the target, led by the strongest neighbor.
+		const attack = page.locator('#spots [data-at="' + pincer.to + '"] .act');
+		assert.equal(await page.locator("#spots .act").count(), 1);
+		assert.match(await attack.innerText(), /^Attack/);
+		await attack.tap({ timeout: 20000 });
 		assert.equal((await state()).mode, "review");
 		assert.equal((await state()).id, pincer.other);
-		await page.locator("#count").evaluate((el) => {
-			el.value = 4;
-			el.dispatchEvent(new Event("input", { bubbles: true }));
-		});
-		assert.equal((await state()).count, 4);
-		assert.match(await page.locator("#sending").innerText(), /4 of 7/);
+		assert.equal((await state()).count, 8);
+		await settle();
+		assert.equal(await page.locator(".cancel").count(), 2);
+		// Drag each counter along its rail. It stops at the ends.
+		const slide = async (i, to) => {
+			const box = await page.locator(".knob").nth(i).boundingBox();
+			const knob = [box.x + box.width / 2, box.y + box.height / 2];
+			// Pull well past the end, along the line between the islands.
+			const way = await page.evaluate(
+				([from, target]) => {
+					const { g, view } = inspectMatch();
+					const [a, b] = [from, target].map((n) => view.spot(g.nodes[n]));
+					return [b[0] - a[0], b[1] - a[1]];
+				},
+				[i ? home.id : pincer.other, pincer.to],
+			);
+			const goal = knob.map((v, k) => v + way[k] * (to ? 1.5 : -1.5));
+			await touch("Start", at(...knob));
+			for (const f of [0.3, 0.7, 1])
+				await touch("Move", at(...knob.map((v, k) => v + (goal[k] - v) * f)));
+			await touch("End");
+		};
+		await slide(0, 0);
+		// At least one soldier has to go.
+		assert.equal((await state()).count, 1);
+		await slide(1, 1);
+		await slide(0, 0);
+		assert.equal((await state()).count, 0);
+		await slide(0, 1);
+		assert.equal((await state()).count, 8);
+		const force = await page.evaluate((i) => {
+			const m = inspectMatch();
+			return 8 + m.g.nodes[i].units - 1;
+		}, home.id);
+		assert.match(
+			await page.locator("#order").innerText(),
+			new RegExp(force + " troops against"),
+		);
 		await snap("touch-send");
-		await press("Cancel");
+		await page.locator(".cancel").first().tap({ timeout: 20000 });
 		assert.equal((await state()).mode, "select");
 		assert.deepEqual((await state()).picked, { island: pincer.to });
-		console.log("Two-sided approach and troop slider passed");
+		console.log("Joint attack and troop counters passed");
+
+		// A missing bridge is offered on the island across the gap.
+		const gap = await page.evaluate((id) => {
+			const { g } = inspectMatch();
+			const e = g.edges.find(
+				(e) => e.kind === "bridge" && !e.broken && (e.a === id || e.b === id),
+			);
+			e.broken = true;
+			return { edge: g.edges.indexOf(e), far: e.a === id ? e.b : e.a };
+		}, home.id);
+		await tapIsland(home.id);
+		const offer = page.locator('#spots [data-at="' + gap.far + '"]');
+		assert.match(await offer.innerText(), /Build bridge\s+1 ore/);
+		await snap("touch-build-bridge");
+		await page.evaluate((i) => {
+			inspectMatch().g.edges[i].broken = false;
+		}, gap.edge);
 
 		// Drag a building across the grid, turn it and leave it unbuilt.
 		await tapIsland(home.id);
