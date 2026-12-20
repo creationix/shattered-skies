@@ -238,14 +238,14 @@ Run `npm run build` followed by `bash tv/build.sh` to package the offline WebVie
 
 ## Profiling Big TV
 
-The campaign benchmark uses a temporary World 733 with four and ten players. It measures a close view, the full-detail overhead map and the same map with reduced detail. The TV renderer skips the lower cliff, roots, pebbles and some foliage when the map is high overhead. Zooming in restores the full mesh.
+The campaign benchmark uses a temporary World 733 with four and ten players. It measures the usual close view, the widest full-detail view at the lowest angle a player can reach, and the whole world. On a TV the camera rises to look straight down as it zooms out, and from there the renderer skips the lower cliff, roots, pebbles and some foliage. Tilting the stick cannot bring them back. Drawing ten players' islands in full once hung Big TV's graphics chip, so `node particles-play.cjs` checks that no tilt or zoom can do it.
 
 ```sh
 adb -s "$TV" shell am start -S -n studio.roama.cascades/.Main --ez benchmark true
 adb -s "$TV" logcat -T 1 -s Cascades:I | grep MapBench
 ```
 
-Each sample runs for five seconds after warmup. The test skips the saved match. Start the activity again without extras to return manually. The first Big TV run at 1080p measured 24.6 → 39.7 callbacks/s with 33 islands and 7.7 → 21.4 with 84 islands. The close view measured 22.9 with 33 islands. A long startup stall invalidated the ten-player close sample. Both map settings include GPU spray.
+Each sample runs for five seconds after warmup. The test skips the saved match. Start the activity again without extras to return manually. On December 19, 2026, three runs on Big TV at 1080p gave 30.5 callbacks/s close up, 26 tilted and 43 for the whole world with 33 islands, and 18 tilted and 25 for the whole world with 84 islands.
 
 ### Editor benchmarks
 

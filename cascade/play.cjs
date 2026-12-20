@@ -402,11 +402,19 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		}
 		assert.equal(await p.locator(".guide:visible").count(), 0);
 		await pad("up", "tour", "map", "back"); // Start a new match, then pause.
-		await p.waitForFunction(
-			() => levels().length === 1 && levels().every((n) => n > 0.0001),
-			null,
-			{ timeout: 2200 },
-		);
+		// Menu sounds are shorter than one slow frame, so step until one is heard.
+		const heard = await p.evaluate(async () => {
+			for (let i = 0; i < 60; i++) {
+				tvAction("down", true);
+				tvAction("up", true);
+				for (let j = 0; j < 4; j++) {
+					await new Promise((done) => setTimeout(done, 15));
+					if (levels().length === 1 && levels()[0] > 0.0001) return true;
+				}
+			}
+			return false;
+		});
+		assert.ok(heard, "menu sounds reach the speakers");
 		await snap("pad-options");
 		await pad("up", "up", "up", "tour", "down", "tour");
 		assert.match(

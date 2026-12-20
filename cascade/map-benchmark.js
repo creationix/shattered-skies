@@ -1,8 +1,8 @@
 // Developer-only TV run. Use the normal campaign renderer and a disposable
-// World 733, with the same camera and unchanged lighting for both map passes.
+// World 733, from the heaviest views a player can reach.
 export function mapBenchmark(show) {
 	const runs = [4, 10].flatMap((seats) =>
-		["board", "full", "compact"].map((view) => ({ seats, view })),
+		["board", "tilted", "world"].map((view) => ({ seats, view })),
 	);
 	let since,
 		last,

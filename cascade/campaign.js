@@ -3410,10 +3410,12 @@ const benchmark =
 					id = owned(g)[0].id;
 					view.load(g);
 				}
-				wide = g.done = stage !== "board";
+				wide = g.done = stage === "world";
 				mode = wide ? "done" : "select";
-				view.allowMapDetail(stage !== "full");
 				drawUI(true);
+				// Tilt as far as a player can, close up and over the whole world.
+				if (stage === "tilted") view.adjust(0, 1, -0.37, 1);
+				if (stage === "world") view.adjust(0, 1, 0, 1);
 			})
 		: null;
 // The islands whose height the view explains, by shading the other levels.

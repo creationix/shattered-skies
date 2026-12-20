@@ -340,8 +340,7 @@ export function landscape(tv) {
 		land.add(links);
 		renderer.shadowMap.needsUpdate = true;
 	}
-	let compact = false,
-		allowCompact = true;
+	let compact = false;
 	function mapDetail(enabled) {
 		if (!tv || compact === enabled) return;
 		compact = enabled;
@@ -357,6 +356,9 @@ export function landscape(tv) {
 	function load(state) {
 		network([]);
 		subject = before = null;
+		// A new world starts with the usual view, not the last player's tilt.
+		free.angle = heading;
+		free.lean = 0;
 		free.distance = 17;
 		heights.clear();
 		recenter();
@@ -687,10 +689,13 @@ export function landscape(tv) {
 	let worldSpan = 37,
 		subject = "";
 	function freePitch() {
-		const f = clamp((free.distance - 17) / Math.max(1, worldSpan - 17), 0, 1);
+		// A TV can only draw a wide view from high above, where mapDetail drops
+		// the cliffs. It gets there sooner and tilting can't bring them back.
+		const high = tv ? Math.min(worldSpan, 31) : worldSpan;
+		const f = clamp((free.distance - 17) / Math.max(1, high - 17), 0, 1);
 		return clamp(
 			freeLow + (atlasPitch - freeLow) * f * f * (3 - 2 * f) + free.lean,
-			0.4,
+			tv ? 0.4 + 0.95 * clamp((free.distance - 20) / 8, 0, 1) : 0.4,
 			1.48,
 		);
 	}
@@ -978,7 +983,7 @@ export function landscape(tv) {
 			angle;
 		angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
 		pitch += ((roam ? freePitch() : slant) - pitch) * k;
-		mapDetail(allowCompact && overview && pitch > 1.33 && distance > 29);
+		mapDetail(pitch > 1.33 && distance > 29);
 		camera.top = distance;
 		camera.bottom = -distance;
 		camera.right = (distance * innerWidth) / innerHeight;
@@ -1034,9 +1039,6 @@ export function landscape(tv) {
 		finish?.(t);
 	}
 	return {
-		allowMapDetail: (enabled) => {
-			allowCompact = enabled;
-		},
 		fly,
 		landCamera,
 		showcase,

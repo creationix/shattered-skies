@@ -80,9 +80,25 @@ const { pathToFileURL } = require("node:url");
 			[3, 20],
 		]) {
 			assert.equal(stats[i].glints, 1);
-			assert.equal(stats[i + 1].pools, count);
 			assert.equal(stats[i + 2].pools, count);
-			assert.ok(stats[i + 2].triangles < stats[i + 1].triangles * 0.6);
+		}
+		console.log(stats);
+		// Tilting or zooming must never draw the whole world in full detail. That
+		// once hung a TV's graphics chip with ten players.
+		for (const tilt of [-1, 1]) {
+			await page.goto(url);
+			const most = await page.evaluate((tilt) => {
+				const { view } = inspectMatch();
+				let most = 0;
+				for (let d = 0; d < 12; d++) {
+					view.adjust(0, tilt, d ? -0.1 : 0, 1);
+					const { triangles } = advance(14);
+					if (view.cameraState().distance > 29) most = Math.max(most, triangles);
+				}
+				return most;
+			}, tilt);
+			console.log("tilt", tilt, most);
+			assert.ok(most > 0 && most < stats[2].triangles * 1.15, most + " triangles when tilted");
 		}
 		assert.ok(samples.includes("MapBench skipped stall 3000 ms"));
 		assert.equal(samples.at(-1), "MapBench finished");
