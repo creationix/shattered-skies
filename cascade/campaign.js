@@ -77,7 +77,9 @@ import {
 import { chapters, guide } from "./guide.js";
 import { crafts, recruits, unready } from "./crafts.mjs";
 import { engineName, hasEngine } from "./engine.mjs";
-import { corps, draft, squad, stand, strike } from "./corps.mjs";
+import { corps, draft, power, stand, strike, trains } from "./corps.mjs";
+import { awards } from "./awards.mjs";
+import { deal, found, people, peoples } from "./peoples.mjs";
 import { craftPanel, firstCraft, stroll } from "./craft-menu.js";
 import { growth, numeral, rewardPanel } from "./level-menu.js";
 import { lessons, nextTip } from "./tips.mjs";
@@ -98,6 +100,8 @@ import {
 import {
 	generateMap,
 	bands,
+	buildCost,
+	freeMarch,
 	owned,
 	oreIncome,
 	points,
@@ -260,6 +264,14 @@ const icons = {
 	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
 	windriders: icon("M5 1.2L10 7.4 6.7 6.2 5 8.8 3.3 6.2 0 7.4z"),
 	archers: icon("M2.8.3C9 1.7 9 8.3 2.8 9.7L2.5 8.6C6.7 7.3 6.7 2.7 2.5 1.4zM2.3.9h.7v8.2h-.7zM0 4.6h7.4V3.3L10 5 7.4 6.7V5.4H0z"),
+	sappers: icon("M4.4 3.2a3.3 3.3 0 1 0 2.4 2.4L7.9 4.5 5.5 2.1zM7 1.2L8.8 3 9.8 1.8 8.6.4z"),
+	falcons: icon("M0 2.6C2.4 2.2 4.2 3.4 5 5 5.8 3.4 7.6 2.2 10 2.6 8.4 4 7 4.6 6.2 6.6L5 9 3.8 6.6C3 4.6 1.6 4 0 2.6z"),
+	boarders: icon("M5 .4a1.5 1.5 0 0 1 .6 2.9V4.4H7.6V5.5H5.6V8.2C7 8 8 7.2 8.3 6L7.4 6.3 8.9 4.2 10 6.6 9.3 6.3C8.9 8.4 7.2 9.6 5 9.6S1.1 8.4.7 6.3L0 6.6 1.1 4.2 2.6 6.3 1.7 6C2 7.2 3 8 4.4 8.2V5.5H2.4V4.4H4.4V3.3A1.5 1.5 0 0 1 5 .4z"),
+	golems: icon("M1.5 2.5H4.4V.6H5.6V2.5H8.5V8.8H1.5zM3 4.4V6H4.4V4.4zM5.6 4.4V6H7V4.4z"),
+	champions: icon("M.8 2.2L3 4.6 5 1 7 4.6 9.2 2.2 8.4 8.8H1.6z"),
+	sellswords: icon("M8.9.6L9.4 1.1 4.9 6.6 5.9 7.6 5.1 8.4 3.9 7.2 2 9.2.8 8 2.8 6.1 1.6 4.9 2.4 4.1 3.4 5.1z"),
+	rangers: icon("M9.4.6C9.8 6 7.4 8.8 3.4 8.2L1.6 9.8.6 8.8 2.2 7C1.4 3 4 .8 9.4.6z"),
+	shieldbearers: icon("M5 .4L9.2 1.8C9.4 6 7.6 8.4 5 9.7 2.4 8.4.6 6 .8 1.8z"),
 	engine: icon("M4 1.5L4.2 0.2L5.8 0.2L6 1.5L6.8 1.9L7.8 1L9 2.2L8.1 3.2L8.5 4L9.8 4.2L9.8 5.8L8.5 6L8.1 6.8L9 7.8L7.8 9L6.8 8.1L6 8.5L5.8 9.8L4.2 9.8L4 8.5L3.2 8.1L2.2 9L1 7.8L1.9 6.8L1.5 6L0.2 5.8L0.2 4.2L1.5 4L1.9 3.2L1 2.2L2.2 1L3.2 1.9zM5 3.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4z"),
 	wall: icon("M.6 1h2v1.4h1.5V1h1.8v1.4h1.5V1h2v4.2C9.4 7.6 7.4 9 5 9.8 2.6 9 .6 7.6.6 5.2z"),
 };
@@ -285,10 +297,14 @@ function shield(b) {
 			.join(" · ") || "No armor"
 	);
 }
-// How many of the garrison fight as two, and when.
-const badges = (n) =>
+// The special troops in a garrison, the most numerous three.
+const trainees = (n) =>
 	Object.keys(corps)
 		.filter((unit) => n[unit])
+		.sort((a, b) => n[b] - n[a])
+		.slice(0, 3);
+const badges = (n) =>
+	trainees(n)
 		.map((unit) => ' <span class="corps">' + icons[unit] + n[unit] + "</span>")
 		.join("");
 function token(n, cls, text) {
@@ -357,6 +373,11 @@ function incomeCell(lands) {
 const troops = (n) => n + (n === 1 ? " troop" : " troops");
 const settlement = (n) =>
 	landmarkName(n) + (level(n) > 1 ? " · Level " + level(n) : "");
+const holder = (n) => {
+	if (n.owner === neutral) return "Neutral";
+	const led = peoples[people(g, n.owner)];
+	return (n.owner === g.player ? "Yours" : kingdom(g, n.owner)) + (led ? " · " + led.name : "");
+};
 const garrison = (n) => n.name + " · " + troops(n.units) + badges(n);
 const label = (n) => n.name + " · " + n.units + badges(n);
 const kind = (n) => bands[n.tier] + " · " + settlement(n);
@@ -851,7 +872,7 @@ function islandMarches(n) {
 		? routes(n, "repair").map((o) =>
 				o.type === "repair"
 					? march(o.to, n.id, o, "Build bridge", bridgeCosts.repair + " ore")
-					: march(o.to, n.id, o, verbFor(g.nodes[o.to])),
+					: march(o.to, n.id, o, verbFor(g.nodes[o.to]), freeMarch(g, o) && "No action"),
 			)
 		: allied(g, n.owner, g.player)
 			? approaches(g, n).map((a) =>
@@ -872,14 +893,28 @@ function crossingMarches(e) {
 				.map((o) => march(o.to, i, o, verbFor(g.nodes[o.to]))),
 		);
 }
+// Whether touch shows the special troops instead of the usual buttons.
+let drilling = false;
 // "Recruit 3", or "3 Archers".
 const recruiting = (n, unit) =>
 	unit ? draft(n, unit).count + " " + corps[unit].name : "Recruit " + recruits(n);
 // The actions that stay put run down the side.
 function islandActs(n) {
 	if (n.owner !== g.player) return "";
-	return choices(g, n.id)
+	const own = choices(g, n.id),
+		special = own.filter((o) => o.unit),
+		many = special.length > 2;
+	if (many && drilling)
+		own.splice(0, own.length, ...special);
+	const more = !many
+		? ""
+		: act(drilling ? "Back" : "Special troops", drilling ? "" : special.length + " kinds", () => {
+				drilling = !drilling;
+				drawUI();
+			});
+	return own
 		.map((o) => {
+			if (o.unit && many && !drilling) return o === special[0] ? more : "";
 			const { error } = preview(g, n.id, o);
 			if (o.type === "build")
 				return act("Build", "From 1 ore", g.ore[g.player] ? () => begin(n.id, o) : null);
@@ -893,7 +928,7 @@ function islandActs(n) {
 				? offer(n.id, o, "Give to " + kingdom(g, o.recipient))
 				: "";
 		})
-		.join("");
+		.join("") + (many && drilling ? more : "");
 }
 function crossingActs(e) {
 	for (const i of [e.a, e.b]) {
@@ -969,7 +1004,8 @@ function placeSpots() {
 function islandItems(n) {
 	const name = (i) => g.nodes[i].name,
 		help = senders(g, n).length;
-	return deeds(g, n).map(({ kind, from, order, text, error }) => {
+	const all = deeds(g, n, list.troops);
+	return (list.troops ? all.filter((d) => d.order.unit) : all).map(({ kind, from, order, text, error }) => {
 		const item = (title, detail, run = () => settle(from, order)) => ({
 			kind,
 			title,
@@ -989,15 +1025,24 @@ function islandItems(n) {
 			case "recruit":
 				return item(
 					recruiting(n, order.unit),
-					draft(n, order.unit).cost + " ore · " + n.units + " → " +
-						(n.units + draft(n, order.unit).count) + " troops",
+					draft(n, order.unit).cost + " ore · " +
+						(order.unit
+							? corps[order.unit].benefit
+							: n.units + " → " + (n.units + draft(n).count) + " troops"),
 				);
+			case "troops":
+				return item("Special troops", trains(n).length + " kinds", () => {
+					list = { turn: false, troops: true, at: 0, from: list.at };
+					sound("open");
+					drawUI();
+				});
 			case "build":
 				return item("Build", "From 1 ore", () => begin(from, order));
 			case "bring":
 				return item(
 					"Bring troops",
-					"From " + (help > 1 ? help + " islands" : other),
+					"From " + (help > 1 ? help + " islands" : other) +
+						(freeMarch(g, order) ? " · No action" : ""),
 					() => begin(from, order),
 				);
 			case "aid":
@@ -1063,13 +1108,13 @@ function planItems() {
 		const plan = plans[kind];
 		const why = duplicateClock({ kind })
 			? "Already hold one"
-			: g.ore[g.player] < plan.cost
-				? "Needs " + plan.cost + " ore"
+			: g.ore[g.player] < buildCost(g, kind)
+				? "Needs " + buildCost(g, kind) + " ore"
 				: fit(a, kind)
 					? ""
 					: "No room";
 		return {
-			title: plan.name + " · " + plan.cost + " ore",
+			title: plan.name + " · " + buildCost(g, kind) + " ore",
 			detail: why || plan.benefit,
 			run: why
 				? null
@@ -1089,7 +1134,7 @@ function listed() {
 	const n = g.nodes[picked.island];
 	return list.turn
 		? { title: "Your turn", items: turnItems(), at: list.at }
-		: { title: n.name, items: islandItems(n), at: list.at };
+		: { title: list.troops ? "Special troops" : n.name, items: islandItems(n), at: list.at };
 }
 function chosen() {
 	const { items, at } = listed();
@@ -1108,6 +1153,7 @@ function openList(turn = false, kind) {
 }
 function drawList() {
 	const open = listed();
+	$("list").classList.remove("awards");
 	$("list").hidden = !open;
 	if (!open) return;
 	$("list").innerHTML =
@@ -1137,7 +1183,7 @@ function drawPointed(snap) {
 		)
 		.join("");
 	$("order").innerHTML =
-		cell(mine ? "Yours" : kingdom(g, n.owner) || "Neutral", garrison(n)) +
+		cell(holder(n), garrison(n)) +
 		cell(settlement(n), islandYield(n)) +
 		cell(strength(n) + " defense", shield(n)) +
 		(mine
@@ -1187,7 +1233,7 @@ function pointKey(k) {
 		openMenu();
 	} else if (k === "back") {
 		sound("back");
-		list = null;
+		list = list.troops ? { turn: false, at: list.from } : null;
 	} else if (k === "map" || k === "capture") {
 		if (list?.turn) list = null;
 		else openList(true);
@@ -1247,7 +1293,7 @@ function drawPicked(snap) {
 		.join("");
 	if (n) {
 		info =
-			cell(n.owner === g.player ? "Yours" : kingdom(g, n.owner) || "Neutral", garrison(n)) +
+			cell(holder(n), garrison(n)) +
 			cell(settlement(n), islandYield(n)) +
 			cell(strength(n) + " defense", shield(n));
 		buttons = islandActs(n) ||
@@ -1369,9 +1415,7 @@ function skirmish({ from, order, count, result }, others = []) {
 		edge: g.edges[edge],
 		units: g.nodes[id].units,
 		count,
-		bonus: friendly ? 0 : squad(g.nodes[id], count).windriders,
-		windriders: g.nodes[id].windriders,
-		archers: g.nodes[id].archers,
+		bonus: friendly ? 0 : power(g.nodes[id], count) - count,
 		color: ink(g.player),
 	});
 	const wins = likely(result);
@@ -1389,15 +1433,15 @@ function skirmish({ from, order, count, result }, others = []) {
 		guard: {
 			units: b.units,
 			armor: friendly ? 0 : result.armor,
-			windriders: b.windriders,
-			archers: b.archers,
 			color: b.owner === neutral ? "#cfd6c4" : ink(b.owner),
 		},
 		outcome: friendly
 			? null
 			: {
 					wins,
-					lost: wins ? force - Math.min(force, after) : force,
+					lost: wins
+						? force - Math.min(force, after)
+						: force - (result.party.falcons ?? 0),
 					killed: wins ? b.units : b.units - after,
 					upset: result.wins !== undefined && chance < 1 && wins !== chance > 0.5,
 				},
@@ -1584,6 +1628,7 @@ function lookAt(hit) {
 function pick(hit) {
 	did("look");
 	picked = hit;
+	drilling = false;
 	if (g.nodes[hit.island]?.owner === g.player) {
 		id = hit.island;
 		index = 0;
@@ -1629,7 +1674,7 @@ function buildPanel(a) {
 	const p = placement,
 		spec = plans[p.kind],
 		issue = conflict(a, p),
-		price = g.ore[g.player] < spec.cost,
+		price = g.ore[g.player] < buildCost(g, p.kind),
 		select = mode === "catalog";
 	const status = duplicateClock(p)
 		? "Already hold a Clock"
@@ -1649,7 +1694,7 @@ function buildPanel(a) {
 			spec.name,
 		) +
 		// The open list already has the prices and the reasons.
-		(select ? "" : cell(spec.cost + " ore · 1 action", spec.benefit)) +
+		(select ? "" : cell(buildCost(g, p.kind) + " ore · 1 action", spec.benefit)) +
 		cell("Growth", growth(a)) +
 		(select ? "" : cell("Rotation " + p.turn * 90 + "°", status));
 	$("keys").hidden = false;
@@ -1745,6 +1790,28 @@ function recap() {
 				)
 			: "")
 	);
+}
+// Everyone's best deed, with the winners on top.
+let honored = "";
+function drawAwards() {
+	const order = g.ore.map((_, p) => p).sort((a, b) => score(g, b) - score(g, a)),
+		list = awards(g, g.ore.map((_, p) => score(g, p)));
+	$("list").hidden = !list.length;
+	const html =
+		"<h2>Awards</h2>" +
+		order
+			.map((p, i) => {
+				const { title, text } = list[p] ?? {};
+				return (
+					'<p style="--color:' + ink(p) + ";--i:" + (order.length - i) + '"><b>' + title +
+					"</b><small><u>" + kingdom(g, p) + "</u> " + text + "</small></p>"
+				);
+			})
+			.join("");
+	$("list").classList.add("awards");
+	$("list").classList.toggle("crowd", order.length > 6);
+	// Drawing them again would replay their entrance.
+	if (html !== honored || !$("list").querySelector("p")) $("list").innerHTML = honored = html;
 }
 function scoreboard() {
 	if (fixed(g)) {
@@ -1860,7 +1927,7 @@ function cpuCaption(a, b) {
 			"Build " +
 			plans[o.plan.kind].name +
 			" · " +
-			plans[o.plan.kind].cost +
+			buildCost(g, o.plan.kind) +
 			" ore" +
 			(o.reward ? " · " + rewards[o.reward].name : "")
 		);
@@ -2669,7 +2736,10 @@ function drawUI(snap = false) {
 							" after you"
 					: "Nobody plays after you",
 			);
-		else if (g.orders) bar += incomeCell(owned(g));
+		else if (g.orders && g.round === 1 && people(g, g.player)) {
+			const { name, power, troop } = peoples[people(g, g.player)];
+			bar += cell("You lead the " + name, power) + cell(corps[troop].name, corps[troop].benefit);
+		} else if (g.orders) bar += incomeCell(owned(g));
 		if (holdsClock(owned(g))) bar += cell("Grand Clock", g.orders + " starting actions");
 		buttons = [
 			["tour", input.confirm + "  Start turn"],
@@ -2677,6 +2747,7 @@ function drawUI(snap = false) {
 		];
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel()) + recap();
+		drawAwards();
 		if (submit && journal?.finish) bar += ratingPanel();
 		buttons = [
 			["left", "◀"],
@@ -2743,6 +2814,9 @@ function start(seed, preset = g.preset, options = g) {
 	if (options.computers) g.computers = options.computers.slice();
 	pausedHandoff = null;
 	if (options.palette) g.palette = options.palette;
+	// Another world keeps everyone's people.
+	const before = options.peoples ?? g.ore.map((_, p) => people(options, p));
+	found(g, before.every(Boolean) ? before : deal(seed, g.players));
 	journal = recording ? newLog(g, appVersion) : null;
 	rating = null;
 	vote = -1;
@@ -2801,6 +2875,7 @@ function commit(build = null) {
 				: o.type === "recruit"
 					? "Recruited " + (o.unit ? corps[o.unit].name + " " : "") + "at " + a.name
 					: "Passed");
+	if (r.party?.falcons && !r.wins && !r.friendly) report += " · Falcons flew home";
 	if (r.ruin)
 		report += " · " + ruins[r.ruin].name + " " + ruins[r.ruin].reward;
 	if (r.wins && hasEngine(b)) report += " and the " + engineName;

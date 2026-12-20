@@ -1,3 +1,4 @@
+import { people } from "./peoples.mjs";
 import { cpu, points, score, teamScore, winners } from "./routes.mjs";
 
 const drivers = (g) => g.ore.map((_, i) => cpu(g, i));
@@ -15,6 +16,7 @@ export function newLog(g, version, partial = false) {
 		computers: drivers(g),
 		captains: g.captains,
 		palette: g.palette,
+		peoples: g.crafts && g.ore.map((_, p) => people(g, p) ?? null),
 		rollState: g.rollState,
 		weatherState: g.weatherState,
 		// Older saves have no record of the moves that led to this position.

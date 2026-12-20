@@ -118,7 +118,7 @@ const { pathToFileURL } = require("node:url");
 			await snap("new");
 			const seats = async () => [
 				await page.locator(".card.human").count(),
-				await page.locator(".card", { hasText: "Adaptive" }).count(),
+				await page.locator(".card:not(.human)").count(),
 			];
 			assert.deepEqual(await seats(), [1, 3]);
 			await keys("up", "right", "right", "right", "right", "right", "right", "tour");

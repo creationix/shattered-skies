@@ -8,6 +8,8 @@ import { bridgeCosts, donationCosts } from "./routes.mjs";
 import { cells, plans } from "./plots.mjs";
 import { crafts } from "./crafts.mjs";
 import { branches } from "./craft-menu.js";
+import { corps } from "./corps.mjs";
+import { peoples } from "./peoples.mjs";
 const gold = "#ffda89",
 	ice = "#9be8ed",
 	red = "#ff6464",
@@ -350,16 +352,36 @@ function branchesArt() {
 		branches
 			.map((b, i) => {
 				const x = 92 + i * 168;
-				const [first, second] = Object.values(crafts).filter((c) => c.branch === b);
 				return (
-					text(x, 62, b, gold, 26) +
-					text(x, 138, first.name, "#fff2db", 20) +
-					text(x, 165, first.cost + " ore", ice, 17) +
-					text(x, 204, "↓", gold, 26) +
-					text(x, 243, second.name, "#fff2db", 20) +
-					text(x, 270, second.cost + " ore", ice, 17)
+					text(x, 46, b, gold, 26) +
+					Object.values(crafts)
+						.filter((c) => c.branch === b)
+						.map(
+							(c, k) =>
+								(k ? text(x, 57 + k * 90, "↓", gold, 22) : "") +
+								text(x, 93 + k * 90, c.name, "#fff2db", 20) +
+								text(x, 117 + k * 90, c.cost + " ore", ice, 16),
+						)
+						.join("")
 				);
 			})
+			.join(""),
+	);
+}
+// Every people and the troop only they can train.
+function peoplesArt() {
+	return svg(
+		Object.values(peoples)
+			.map(({ name, troop }, i) =>
+				at(
+					14 + (i % 3) * 168,
+					38 + Math.floor(i / 3) * 140,
+					1,
+					'<rect width="156" height="122" rx="14" fill="#0f2b41" stroke="#5f8296" stroke-width="2"/>' +
+						text(78, 54, name, gold, 24) +
+						text(78, 88, corps[troop].name, ice, 18),
+				),
+			)
 			.join(""),
 	);
 }
@@ -480,11 +502,21 @@ function pages(input, limit) {
 		{
 			title: "Crafts",
 			art: branchesArt,
-			lead: "Spend ore to learn a craft, one each turn. The first in each branch opens the second.",
+			lead: "Spend ore to learn a craft, one each turn. Each one opens the next in its branch.",
 			facts: [
-				["Rim", "digs ore and rides rivers."],
+				["Rim", "digs ore, rides rivers and breaks walls."],
 				["Valley", "raises armies."],
-				["Hold", "defends its land."],
+				["Hold", "defends its land and earns points."],
+			],
+		},
+		{
+			title: "Your people",
+			art: peoplesArt,
+			lead: "Every kingdom has a people. Pick yours on the New match screen. Open Crafts to see what they do.",
+			facts: [
+				["A head start:", "they already know one craft."],
+				["A power:", "nobody else has it."],
+				["Their own troops:", "train them from your first turn."],
 			],
 		},
 		{

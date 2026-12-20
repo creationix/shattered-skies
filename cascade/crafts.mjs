@@ -1,5 +1,6 @@
 // Crafts a kingdom can learn with ore. Each branch follows one way to play:
-// out along the rim, down in the valleys, or holding what you have.
+// out along the rim, down in the valleys, or holding what you have. The last
+// craft of each is the prize for staying with it.
 export const crafts = {
 	prospecting: {
 		name: "Prospecting",
@@ -14,6 +15,13 @@ export const crafts = {
 		cost: 3,
 		benefit: "Ride rivers up and past armor. Train Windriders",
 	},
+	blasting: {
+		name: "Blasting",
+		branch: "Rim",
+		needs: "windriding",
+		cost: 4,
+		benefit: "Train Sappers, who break down walls",
+	},
 	harvest: {
 		name: "Harvest",
 		branch: "Valley",
@@ -27,6 +35,13 @@ export const crafts = {
 		cost: 3,
 		benefit: "Recruit 5 troops instead of 3",
 	},
+	chivalry: {
+		name: "Chivalry",
+		branch: "Valley",
+		needs: "muster",
+		cost: 4,
+		benefit: "Train Champions, who fight as three",
+	},
 	ramparts: {
 		name: "Ramparts",
 		branch: "Hold",
@@ -39,6 +54,13 @@ export const crafts = {
 		needs: "ramparts",
 		cost: 5,
 		benefit: "+2 points from each Capital",
+	},
+	monuments: {
+		name: "Monuments",
+		branch: "Hold",
+		needs: "coronation",
+		cost: 5,
+		benefit: "+1 point for each level your islands have gained",
 	},
 };
 // Every island carries what its owner knows, so any rule about an island can

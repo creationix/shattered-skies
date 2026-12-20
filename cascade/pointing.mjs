@@ -47,7 +47,9 @@ export const senders = (g, n) =>
 
 // Everything the player can do at an island, best first. A deed that can't be
 // done yet stays in the list and says why.
-export function deeds(g, n) {
+// `all` lists every special troop, which otherwise share a row once there are
+// more than two.
+export function deeds(g, n, all = false) {
 	const mine = n.owner === g.player,
 		friend = allied(g, n.owner, g.player),
 		list = [];
@@ -56,7 +58,10 @@ export function deeds(g, n) {
 	const own = mine ? choices(g, n.id) : [];
 	const [first] = senders(g, n);
 	if (first && !friend) add("attack", first, march(g, first, n));
-	for (const o of own.filter((o) => o.type === "recruit")) add("recruit", n, o);
+	const recruits = own.filter((o) => o.type === "recruit"),
+		few = all || recruits.length <= 3;
+	for (const o of recruits) if (few || !o.unit) add("recruit", n, o);
+	if (!few) add("troops", n, { type: "recruit" }, {});
 	if (own.length)
 		add("build", n, { type: "build" }, g.ore[g.player] ? {} : { error: "Need 1 ore" });
 	if (first && friend) add("bring", first, march(g, first, n));

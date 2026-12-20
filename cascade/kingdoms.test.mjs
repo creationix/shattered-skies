@@ -24,6 +24,7 @@ import {
 } from "./plots.mjs";
 import { decide } from "./captain.mjs";
 import { surveyIsland } from "./crossing.js";
+import { found } from "./peoples.mjs";
 import { lobby, pick, settings, setupKey, setupPanel } from "./lobby.mjs";
 import { stormChoices, resolveStorm } from "./storms.mjs";
 import { cultures, kingdom } from "./cultures.mjs";
@@ -46,8 +47,10 @@ assert.deepEqual(room.focus, ["seats", 0]);
 press(room, "up", "right", "right", "tour");
 assert.equal(room.count, 6);
 assert.equal(room.roundLimit, 12);
-// OK on a player opens the colors, at the one they have.
+// OK on a player opens the peoples, at their own. Colors are one row further.
 press(room, "down", "tour");
+assert.equal(room.focus[0], "people");
+press(room, "down");
 assert.deepEqual(room.focus, ["color", 0]);
 press(room, "right", "right", "right", "right", "tour"); // Swap with P5.
 // The next player keeps the focus on colors, at their own.
@@ -103,9 +106,16 @@ for (const count of [2, 3, 4, 7, 10]) {
 	assert.equal(new Set(l.seats.map((s) => s.color)).size, 10);
 	pick(l, "world", 0);
 	assert.equal(l.seed, 725);
+	// Everyone starts with a people of their own, and two can share one.
+	assert.equal(new Set(settings(l).peoples).size, 3);
+	pick(l, "people", 5);
+	pick(l, "seats", 0);
+	pick(l, "people", 5);
+	assert.deepEqual(settings(l).peoples.slice(0, 2), ["tinkers", "tinkers"]);
 	// The next setup starts from the last match.
 	const last = settings(l);
-	assert.deepEqual(settings(lobby({ ...newMatch(724, 3), ...last })), last);
+	const next = found({ ...newMatch(724, 3), ...last }, last.peoples);
+	assert.deepEqual(settings(lobby(next)), last);
 }
 for (const count of [3, 4]) {
 	const teamRoom = lobby(newMatch(724, count));

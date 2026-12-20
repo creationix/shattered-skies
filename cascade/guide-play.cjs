@@ -106,7 +106,7 @@ const assert = require("node:assert/strict");
 				const all = [];
 				const panel = document.querySelector(".guide");
 				all.push(panel.innerText);
-				for (let i = 2; i <= 8; i++) {
+				for (let i = 2; i <= 9; i++) {
 					if (kind === "Touch")
 						document.querySelector('.guideNav [data-key="tour"]').click();
 					else window.tvAction("right", kind === "Gamepad");
@@ -121,7 +121,7 @@ const assert = require("node:assert/strict");
 				return all;
 			}, kind);
 			const all = pages.join("\n");
-			const find = (title) => pages.find((p) => p.replace(/\s+/g, " ").includes(" OF 9 " + title + " ")) ?? "";
+			const find = (title) => pages.find((p) => p.replace(/\s+/g, " ").includes(" OF 10 " + title + " ")) ?? "";
 			const build = find("Build"),
 				point = find("Point, then choose");
 			assert.match(find("What islands give"), /Capital/);

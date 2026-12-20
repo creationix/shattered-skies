@@ -1,8 +1,11 @@
+import { bank, witness } from "./awards.mjs";
 import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures, maxPlayers } from "./cultures.mjs";
 import { crafts, price, skilled, spread, unready } from "./crafts.mjs";
 import {
+	breach,
 	combine,
+	corps,
 	draft,
 	squad,
 	stand,
@@ -12,7 +15,7 @@ import {
 	trains,
 } from "./corps.mjs";
 import { engineNote, enginePoints, hasEngine, placeEngine, speedup, wind } from "./engine.mjs";
-import { has, offers, rewards, rising } from "./levels.mjs";
+import { has, level, offers, rewards, rising } from "./levels.mjs";
 import {
 	plans,
 	holdsClock,
@@ -40,14 +43,16 @@ export const value = (n) =>
 	total(n, "Depot") +
 	(has(n, "gardens") ? 3 : 0) +
 	enginePoints(n) +
-	(n.kind === "Keep" && skilled(n, "coronation") ? 2 : 0);
+	(n.kind === "Keep" && skilled(n, "coronation") ? 2 : 0) +
+	(skilled(n, "monuments") ? level(n) - 1 : 0);
 // A capital is a settled island. A Keep built later only adds prestige.
 export const landmarkName = (n) =>
 	n.kind === "Keep" ? "Capital" : n.kind === "Harbor" ? "Sky Harbor" : n.kind;
 export const troopIncome = (n) =>
 	Number(n.kind === "Farm" || n.kind === "Keep") +
 	total(n, "Farm") +
-	(skilled(n, "harvest") ? Number(n.kind === "Farm") + total(n, "Farm") : 0);
+	(skilled(n, "harvest") ? Number(n.kind === "Farm") + total(n, "Farm") : 0) +
+	Number(!!n.rangers);
 const mined = (n) =>
 	Number(n.kind === "Mine") +
 	Number(["Mine", "Keep"].includes(n.kind) && skilled(n, "prospecting")) +
@@ -565,6 +570,7 @@ export function seatMap(
 		hideRuins(g);
 		g.banked = g.ore.map(() => 0);
 		g.crafts = g.ore.map(() => []);
+		g.tally = g.ore.map(() => ({}));
 	}
 	return g;
 }
@@ -826,17 +832,35 @@ function revivalOrders(g) {
 	);
 }
 export const donationCosts = [4, 6];
+// What the next extra action costs this kingdom, if it may buy another.
+export function giftCost(g) {
+	const cost = donationCosts[g.donations ?? 0];
+	return cost && cost - (are(g, "merchants") ? 2 : 0);
+}
+const are = (g, people) => !!g.crafts?.[g.player]?.includes(people);
+// Tinkers pay less for their first building of the turn, but nothing is free.
+export const buildCost = (g, kind) =>
+	Math.max(
+		1,
+		plans[kind].cost - Number(are(g, "tinkers") && !g.tinkered),
+	);
+// Falconers march once a turn between their own islands without an action.
+export const freeMarch = (g, order) =>
+	order?.type === "move" &&
+	!g.marched &&
+	are(g, "falconers") &&
+	g.nodes[order.to].owner === g.player;
 // Three actions, plus one for every kingdom's Clock captured into one hand.
 export const maxBaseOrders = 3 + maxPlayers;
 // Each gift and the order it buys, and a beacon or two.
-// One craft a turn is free of actions.
-export const maxActions = maxBaseOrders + 2 * donationCosts.length + 3;
+// One craft a turn and one company of Sellswords or one march are free of actions.
+export const maxActions = maxBaseOrders + 2 * donationCosts.length + 4;
 // From v5 every kingdom gives three actions a turn. Each Grand Clock held adds one.
 export function baseOrders(g, lands) {
 	return (g.variant >= "v5" ? 3 : 2) + clocks(lands);
 }
 export function donation(g) {
-	const cost = donationCosts[g.donations ?? 0];
+	const cost = giftCost(g);
 	if (!cost || g.done || !g.orders) return;
 	// Rank live rivals by what they banked and hold, then ore, then turn order.
 	const scores = g.ore.map((_, p) => (g.banked?.[p] ?? 0) + points(g, p));
@@ -928,11 +952,11 @@ function joinedForce(g, id, order) {
 // keeps the island lives to tell of it.
 export function aftermath(b, { wins, party, power, armor, defense }) {
 	return wins
-		? survive(party, Math.min(defense, power - 1), "windriders")
+		? survive(party, Math.min(defense, power - 1), "attack")
 		: survive(
 				b,
 				Math.max(0, Math.min(stand(b) - 1, power - armor)),
-				"archers",
+				"defense",
 			);
 }
 export function preview(g, id, order, count) {
@@ -952,7 +976,7 @@ export function preview(g, id, order, count) {
 		return fail("No route");
 	if (order.aid && !canAid(g, order)) return fail("Choose another kingdom");
 	if (order.type === "donate") {
-		const cost = donationCosts[g.donations ?? 0];
+		const cost = giftCost(g);
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		return { cost, text: "+1 action this turn" };
@@ -962,7 +986,8 @@ export function preview(g, id, order, count) {
 		if (error) return fail(error);
 		if (order.plan.kind === "Clock" && holdsClock(owned(g)))
 			return fail("Already hold a Grand Clock");
-		const { cost, benefit } = plans[order.plan.kind];
+		const { benefit } = plans[order.plan.kind],
+			cost = buildCost(g, order.plan.kind);
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		if (order.reward && !offers(a).includes(order.reward))
@@ -993,7 +1018,8 @@ export function preview(g, id, order, count) {
 	}
 	if (order.type === "end") return { text: "Pass to the next player", cost: 0 };
 	if (order.type === "recruit") {
-		const { cost, count, benefit } = draft(a, order.unit);
+		const { cost, count, benefit, free } = draft(a, order.unit);
+		if (free && g.hired) return fail("Hired this turn");
 		if (g.ore[g.player] < cost)
 			return fail("Need " + (cost - g.ore[g.player]) + " more ore");
 		return { cost, text: benefit ?? "Add " + count + " troops here" };
@@ -1017,7 +1043,7 @@ export function preview(g, id, order, count) {
 		overWalls(g, from, order.to),
 	)
 		? 0
-		: armorBonus(b);
+		: Math.max(0, armorBonus(b) - breach(party));
 	const attack = Math.max(0, power - armor);
 	if (g.chance && !friendly) {
 		const defense = stand(b) + armor;
@@ -1040,8 +1066,8 @@ export function preview(g, id, order, count) {
 	const left = friendly
 		? combine(b, party)
 		: wins
-			? survive(party, armor + stand(b), "windriders")
-			: survive(b, attack, "archers");
+			? survive(party, armor + stand(b), "attack")
+			: survive(b, attack, "defense");
 	const after = left.units;
 	return {
 		count,
@@ -1075,12 +1101,16 @@ function advance(g) {
 	if (g.banked) {
 		const held = points(g, g.player);
 		g.banked[g.player] += held;
+		bank(g, g.player, held, owned(g));
 		if (g.round >= roundLimit(g)) lastRound(g).banks[g.player] = held;
 		else wind(owned(g));
 	}
 	delete g.wildWeather;
 	g.donations = 0;
 	delete g.learned;
+	delete g.hired;
+	delete g.tinkered;
+	delete g.marched;
 	const alive = g.ore.map((_, p) => p).filter((p) => owned(g, p).length);
 	const calendar = weatherEnabled(g) ? g.ore.map((_, i) => i) : alive;
 	const next = calendar.find((p) => p > g.player);
@@ -1126,13 +1156,22 @@ export function finishOrder(g) {
 	advance(g);
 	return true;
 }
-export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
+export function issue(g, id, order, count, options) {
+	const p = g.player,
+		b = g.nodes[order?.to],
+		before = b ? { owner: b.owner, defense: stand(b), name: b.name } : {};
+	const result = carryOut(g, id, order, count, options);
+	if (!result.error) witness(g, p, order, result, before);
+	return result;
+}
+function carryOut(g, id, order, count, { pauseAfterOrder = false } = {}) {
 	const result = preview(g, id, order, count);
 	if (result.error) return result;
 	if (result.rise && !order.reward) return { error: "Choose a reward" };
 	const a = g.nodes[id],
 		b = g.nodes[order.to],
 		p = g.player;
+	const free = freeMarch(g, order);
 	// Capture pre-order numbers only when a local player may need a receipt.
 	const hold = pauseAfterOrder && !cpu(g) && order.type !== "end";
 	const before = hold ? (b ?? a).units : 0,
@@ -1161,11 +1200,17 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		(a.built ??= []).push({ ...order.plan });
 		if (order.reward) (a.rewards ??= []).push(order.reward);
 		if (order.reward === "militia") a.units += 4;
+		if (order.plan.kind === "Farm" && are(g, "shepherds")) a.units += 4;
+		g.tinkered = true;
 	}
 	if (order.type === "recruit") {
-		const { count } = draft(a, order.unit);
+		const { count, free } = draft(a, order.unit);
 		a.units += count;
 		if (order.unit) a[order.unit] = (a[order.unit] ?? 0) + count;
+		if (free) {
+			g.hired = true;
+			return { ...result, passed: false };
+		}
 	}
 	if (order.type === "move") {
 		if (result.chance !== undefined) {
@@ -1178,8 +1223,14 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 			{ from: id, count: result.count },
 			...(order.joined ?? []),
 		]) {
-			const n = g.nodes[from];
-			station(n, combine(n, squad(n, count), -1));
+			const n = g.nodes[from],
+				gone = squad(n, count);
+			// Falcons always live to fly home.
+			if (!result.friendly && !result.wins && gone.falcons) {
+				gone.units -= gone.falcons;
+				delete gone.falcons;
+			}
+			station(n, combine(n, gone, -1));
 		}
 		station(b, result.left);
 		if (result.wins) {
@@ -1187,6 +1238,8 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 				lastRound(g).taken.push([p, b.owner, b.id]);
 			b.owner = p;
 			if (hasEngine(b)) b.engine = 0;
+			if (result.party.boarders) g.ore[p] += corps.boarders.loot;
+			if (are(g, "corsairs") && defender !== neutral) b.units += 3;
 		}
 		if (result.wins && b.ruin) {
 			result.ruin = b.ruin;
@@ -1197,6 +1250,10 @@ export function issue(g, id, order, count, { pauseAfterOrder = false } = {}) {
 		}
 	}
 	spread(g);
+	if (free) {
+		g.marched = true;
+		return { ...result, passed: false };
+	}
 	g.orders--;
 	if (order.type === "end" || !g.orders || survivingSides(g) === 1) {
 		if (!hold) advance(g);

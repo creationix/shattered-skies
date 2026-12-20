@@ -1,14 +1,17 @@
 import { instantiate } from "./encantis/module.js";
 import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
+import { people } from "./peoples.mjs";
 import { crafts, price, recruits, unready } from "./crafts.mjs";
-import { draft, enough, holding, power, stand, strike } from "./corps.mjs";
-import { has, rising, steps } from "./levels.mjs";
+import { breach, corps, draft, enough, holding, power, squad, stand, strike } from "./corps.mjs";
+import { has, level, rising, steps } from "./levels.mjs";
 import {
 	owned,
 	travelKind,
+	buildCost,
+	freeMarch,
 	donation,
-	donationCosts,
+	giftCost,
 	protectedKeep,
 	team,
 	teamPoints,
@@ -88,12 +91,12 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		canInvest &&
 		ore >= plans.Clock.cost - 3 &&
 		holdings.some((n) => n.lots && site(n, "Clock"));
-	const cost = donationCosts[g.donations ?? 0];
+	const cost = giftCost(g);
 	if (
 		!saving &&
 		g.orders === 1 &&
 		cost &&
-		ore >= cost + (remaining === 0 ? 1 : 3)
+		ore >= cost + (remaining === 0 ? 1 : cost < 4 ? 2 : 3)
 	) {
 		const order = donation(g);
 		if (order)
@@ -203,7 +206,7 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		}
 		if (!a.lots?.length) continue;
 		const build = (kind, score) => {
-			if (ore < plans[kind].cost || score <= best.score) return;
+			if (ore < buildCost(g, kind) || score <= best.score) return;
 			const plan = site(a, kind);
 			if (plan)
 				consider({ type: "build", plan, reward: pick(a, remaining, danger, exposed > 0) }, score);
@@ -291,9 +294,22 @@ function study(g, style, { remaining, holdings, exits, friend, defense, threaten
 			(threatened * 2 * troop + (threatened ? 2 : 0)) * Math.min(1, remaining / 3),
 		coronation:
 			holdings.filter((n) => n.kind === "Keep").length * 2 * (remaining + 1) * point,
+		blasting:
+			Math.min(
+				12,
+				g.nodes
+					.filter((n) => !friend(n) && n.owner !== neutral && exits[n.id].some(friend))
+					.reduce((sum, n) => sum + Math.min(6, armorBonus(n)), 0),
+			) *
+			troop *
+			Math.min(1, remaining / 3),
+		// Only a rich kingdom can keep paying for Champions.
+		chivalry: Math.min(remaining, 5) * troop * (g.ore[g.player] >= 10 ? 4 : 2),
+		monuments:
+			holdings.reduce((sum, n) => sum + level(n) - 0.8, 0) * (remaining + 1) * point,
 	};
-	// A root also opens the craft behind it.
-	for (const [id, { needs }] of Object.entries(crafts))
+	// A craft also opens the one behind it.
+	for (const [id, { needs }] of Object.entries(crafts).reverse())
 		if (needs) worth[needs] += 0.25 * worth[id];
 	// An adaptive captain has no favorite. Each seat and world differ a little.
 	const taste =
@@ -465,8 +481,8 @@ function strategy(
 					(forces.get(x.owner) ??
 						recruits(x) * Math.min(2, Math.floor(g.ore[x.owner] / 2))) +
 						strike(x) - 1 + troopIncome(x) +
-						// Walls are no help against windriders.
-						(overWalls(g, x.id, a.id) ? armorBonus(a) : 0),
+						// Walls are no help against windriders, and less against sappers.
+						(overWalls(g, x.id, a.id) ? armorBonus(a) : Math.min(armorBonus(a), breach(x))),
 				);
 		return Math.max(0, ...forces.values());
 	};
@@ -498,6 +514,7 @@ function strategy(
 		};
 	// Land banks its points every turn, so losing it costs more early on.
 	const worth = (n) => value(n) * (1 + remaining / 3);
+	const flock = people(g, player) === "shepherds" ? 4 : 0;
 	for (const a of holdings) {
 		const exposed = exposure(a);
 		const danger = exposed > defense(a);
@@ -584,11 +601,14 @@ function strategy(
 					.map((n) => ({ from: n.id, count: spares(n) }))
 					.filter((h) => h.count > 0);
 				const pool = helpers.reduce((sum, h) => sum + power(g.nodes[h.from], h.count), 0);
-				const open = [a.id, ...helpers.map((h) => h.from)].some((from) =>
-					overWalls(g, from, b.id),
-				);
-				const walls = open ? stand(b) : defense(b);
-				if (open) islands.get(b.id)(strike(b), 0);
+				// Walls that stand against these islands, once their sappers are done.
+				const armor = (group) =>
+					group.some((n) => overWalls(g, n.id, b.id))
+						? 0
+						: Math.max(0, armorBonus(b) - group.reduce((sum, n) => sum + breach(n), 0));
+				const open = armor([a, ...helpers.map((h) => g.nodes[h.from])]);
+				const walls = stand(b) + open;
+				if (open < armorBonus(b)) islands.get(b.id)(strike(b), open);
 				if (pool) {
 					islands.get(a.id)(strike(a) + pool);
 					let score = tactics.attack(a.id, b.id);
@@ -617,12 +637,12 @@ function strategy(
 					if (score > 0 && joined.length)
 						consider({ ...o, joined }, score, count, "Join forces");
 				}
-				const alone = overWalls(g, a.id, b.id);
-				if (open && !alone) islands.get(b.id)(strike(b));
+				const alone = armor([a]);
+				if (open < armorBonus(b)) islands.get(b.id)(strike(b), alone);
 				let score = tactics.attack(a.id, b.id);
 				const force = tactics.troops(),
 					count = Math.min(a.units - 1, enough(a, force));
-				if (alone) islands.get(b.id)(strike(b));
+				if (alone < armorBonus(b)) islands.get(b.id)(strike(b));
 				// Don't march out and leave the island for a rival's muster.
 				if (count && !holds(a, count) && exposed > armorBonus(a))
 					score -= 6 * worth(a);
@@ -631,7 +651,7 @@ function strategy(
 						team(g, b.owner),
 						value(b),
 						force,
-						alone ? stand(b) : defense(b),
+						stand(b) + alone,
 						+finalOrder,
 					);
 				if (score > 0)
@@ -641,42 +661,57 @@ function strategy(
 						count,
 						tactics.has_followup() ? "Chain captures" : stance,
 					);
+				// Falcons wear down a rival and lose nobody.
+				if (a.falcons && !a.sappers && rival(b) && !g.chance && !waitForOpening(b)) {
+					const hurt = Math.min(stand(b) - 1, strike(squad(a, a.falcons)) - alone);
+					if (hurt >= 2 && remaining) consider(o, 3 + hurt, a.falcons, "Wear them down");
+				}
 			} else if (o.type === "move") {
 				const spare = spares(a);
 				if (spare < 1) continue;
+				const bonus = freeMarch(g, o) && g.orders === 1 ? 20 : 0;
 				const save =
 					tactics.danger(b.id) > defense(b) &&
 					defense(b) + spare >= tactics.danger(b.id);
 				if (save)
 					consider(
 						o,
-						9 + worth(b) * (cautious ? 4 : 2),
+						9 + worth(b) * (cautious ? 4 : 2) + bonus,
 						spare,
 						"Reinforce",
 					);
 				if (b.owner === player) {
 					const opens = tactics.opening(b.id, strike(b) + power(a, spare));
-					if (opens) consider(o, (g.orders > 1 ? 6 : 3) + opens * 0.74, spare);
+					if (opens) consider(o, (g.orders > 1 ? 6 : 3) + opens * 0.74 + bonus, spare);
 					else if (
 						remaining > 0 &&
 						!frontier.length &&
 						exits[b.id].some((n) => !friend(n))
 					)
-						consider(o, 4, spare);
+						consider(o, 4 + bonus, spare);
 				}
 			} else if (o.type === "recruit" && ore >= draft(a, o.unit).cost) {
-				const { count, cost } = draft(a, o.unit),
-					bow = o.unit === "archers",
-					rider = o.unit === "windriders";
+				const { count, cost, attack = 1, defense: tough = 1, free } = draft(a, o.unit);
+				if (free && g.hired) continue;
+				// What else a kind brings over the rest of the match.
+				const perk =
+					// Free of actions, so it can wait until the last one.
+					(free && g.orders === 1 && ore > cost ? 15 : 0) +
+					(o.unit === "rangers" ? (a.rangers ? 0 : Math.min(remaining, 6) * 0.7) : 0) +
+					(o.unit === "boarders" ? 1.2 : 0) +
+					(o.unit === "falcons" && near ? 1.2 : 0) +
+					(o.unit === "sappers"
+						? Math.min(5, Math.max(-3, ...frontier.map((n) => armorBonus(n) - breach(a) - 2)))
+						: 0);
 				// Weigh what each kind adds in its own role against plain troops.
 				const extra = (gain) => 0.6 * (gain - recruits(a)) - 0.5 * (cost - 2);
-				const hit = extra(rider ? 2 * count : count),
-					hold = extra(bow ? 2 * count : count);
-				const opens = tactics.opening(a.id, strike(a) + (rider ? 2 : 1) * count);
+				const hit = extra(attack * count) + perk,
+					hold = extra(tough * count) + perk;
+				const opens = tactics.opening(a.id, strike(a) + attack * count);
 				if (g.orders >= 2 && opens)
 					consider(o, 6 + opens * 0.82 + (rush ? 2 : 0) + hit);
 				if (danger) {
-					const saves = exposed <= defense(a) + (bow ? 2 : 1) * count;
+					const saves = exposed <= defense(a) + tough * count;
 					consider(
 						o,
 						7 + worth(a) * (cautious ? 4 : 2) + hold + (o.unit && saves ? 2 : 0),
@@ -699,7 +734,7 @@ function strategy(
 			boon = style === "flat" ? 0 : raise(a, reward, remaining) - dangerCost;
 		function build(kind, score) {
 			if (boon > 0) score += boon;
-			if (ore < plans[kind].cost || score <= best.score) return;
+			if (ore < buildCost(g, kind) || score <= best.score) return;
 			const plan = site(a, kind);
 			if (plan)
 				consider(
@@ -716,7 +751,7 @@ function strategy(
 			);
 		if (remaining >= 4 && !danger) {
 			if (frontier.length && !total(a, "Farm"))
-				build("Farm", (near ? 10 : 8) + (grow ? 4 : 0) - (rush ? 3 : 0));
+				build("Farm", (near ? 10 : 8) + (grow ? 4 : 0) - (rush ? 3 : 0) + flock);
 			if (remaining >= 5 && ore <= 5 && !total(a, "Factory"))
 				build("Factory", (early ? 10 : 5) + (grow ? 6 : 0) - (near ? 2 : 0));
 		}

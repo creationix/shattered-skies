@@ -200,7 +200,9 @@ const { pathToFileURL } = require("node:url");
 		await pad("map");
 		await pick("Zoom in");
 		await page.evaluate(() => {
-			inspectMatch().g.ore[0] = 10;
+			const { g } = inspectMatch();
+			g.ore[0] = 10;
+			g.crafts[0] = []; // Merchants would pay less.
 		});
 		await pad("map");
 		assert.match(await page.locator("#list").innerText(), /Extra action\s+Give 4 ore/);

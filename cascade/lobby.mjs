@@ -1,6 +1,9 @@
 import { captains } from "./captain.mjs";
 import { cultures, paint, onPaint, identity } from "./cultures.mjs";
+import { corps } from "./corps.mjs";
+import { crafts } from "./crafts.mjs";
 import { hasEngine } from "./engine.mjs";
+import { deal, people, peoples } from "./peoples.mjs";
 import {
 	cpu,
 	fixed,
@@ -22,6 +25,15 @@ const sign = (d) =>
 		: "M5 .5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM1.2 9.6c0-2.7 1.7-4.3 3.8-4.3s3.8 1.6 3.8 4.3z") +
 	'"/></svg>';
 const about = (d) => captains[d][0] + ", a CPU captain. " + captains[d][1];
+const tribes = Object.keys(peoples);
+const describe = (id) => {
+	const { name, craft, power, troop } = peoples[id],
+		{ name: unit, benefit } = corps[troop];
+	return (
+		"<b>" + name + "</b> start with " + crafts[craft].name + ". " + power + ". " +
+		unit + ": " + benefit[0].toLowerCase() + benefit.slice(1) + "."
+	);
+};
 // These are the two fixed-team layouts supported by the map generator.
 const teamPreset = (count) =>
 	count === 3 ? "practice" : count === 4 ? "alliance" : null;
@@ -31,12 +43,14 @@ export function lobby(g, seed = g.seed) {
 	const colors = Array.from({ length: g.players }, (_, i) => identity(g, i));
 	for (let c = 0; c < cultures.length; c++) if (!colors.includes(c)) colors.push(c);
 	const known = (i) => i < g.players && !!g.captains?.length;
+	const dealt = deal(seed, maxPlayers);
 	return {
 		seed,
 		seats: Array.from({ length: maxPlayers }, (_, i) => ({
 			color: colors[i],
 			cpu: known(i) ? !!g.captains[i] : i > 0,
 			style: g.captains?.[i] || "adaptive",
+			people: people(g, i) ?? dealt[i],
 		})),
 		count: g.players,
 		roundLimit: roundLimit(g),
@@ -64,6 +78,11 @@ const groups = {
 		size: () => drivers.length,
 		at: ({ seats, seat }) => (seats[seat].cpu ? drivers.indexOf(seats[seat].style) : 0),
 	},
+	people: {
+		cols: 6,
+		size: () => tribes.length,
+		at: (l) => tribes.indexOf(l.seats[l.seat].people),
+	},
 	world: { cols: 1, size: () => 1, at: () => 0 },
 	rounds: {
 		cols: 9,
@@ -74,12 +93,13 @@ const groups = {
 	teams: { cols: 2, size: (l) => (teamPreset(l.count) ? 2 : 0), at: (l) => +l.teams },
 	start: { cols: 1, size: () => 1, at: () => 0 },
 };
-const left = ["count", "seats", "color", "who"],
+const left = ["count", "seats", "people", "color", "who"],
 	right = ["world", "rounds", "combat", "teams", "start"];
 // Where left and right lead from one column to the other.
 const across = {
 	count: "world",
 	seats: "world",
+	people: "rounds",
 	color: "rounds",
 	who: "start",
 	world: "seats",
@@ -136,7 +156,8 @@ export function pick(l, name, i) {
 		const holder = l.seats.find((a) => a.color === i);
 		if (holder) holder.color = s.color;
 		s.color = i;
-	} else if (name === "who") {
+	} else if (name === "people") s.people = tribes[i];
+	else if (name === "who") {
 		s.cpu = i > 0;
 		if (i) s.style = drivers[i];
 	} else if (name === "world") l.seed++;
@@ -154,10 +175,10 @@ export function setupKey(l, key) {
 	if (["up", "down", "left", "right"].includes(key)) move(l, key);
 	else if (key === "lb" || key === "rb") {
 		l.seat = wrap(l.seat + (key === "lb" ? -1 : 1), l.count);
-		enter(l, ["color", "who"].includes(l.focus[0]) ? l.focus[0] : "seats");
+		enter(l, ["people", "color", "who"].includes(l.focus[0]) ? l.focus[0] : "seats");
 	} else if (key === "tour") {
-		// A seat opens its colors, the next thing to choose.
-		if (l.focus[0] === "seats") enter(l, "color");
+		// A seat opens its people, the next thing to choose.
+		if (l.focus[0] === "seats") enter(l, "people");
 		else return pick(l, ...l.focus);
 	}
 }
@@ -171,6 +192,7 @@ export function settings(l) {
 		players: l.count,
 		roundLimit: l.roundLimit,
 		palette: seats.map((s) => s.color),
+		peoples: seats.map((s) => s.people),
 		captains: seats.map((s) => (s.cpu ? s.style : null)),
 		chance: l.chance,
 	};
@@ -244,7 +266,7 @@ function explain(l) {
 			);
 		case "seats":
 			return (
-				who + " is " + cultures[s.color][0] + ". " +
+				who + " is " + cultures[s.color][0] + ", led by the " + peoples[s.people].name + ". " +
 				(s.cpu
 					? about(s.style)
 					: "A person plays this kingdom on this device.")
@@ -257,6 +279,8 @@ function explain(l) {
 				: title + ", " + hue.toLowerCase() + ". " +
 						(holder < 0 ? "Free for " + who + "." : "Swaps colors with P" + (holder + 1) + ".");
 		}
+		case "people":
+			return describe(tribes[i]);
 		case "who":
 			return i
 				? about(drivers[i])
@@ -305,7 +329,7 @@ export function setupPanel(l, input, replacing, note = "") {
 			"seats",
 			i,
 			"<i>" + (i + 1) + "</i><span><b>" + cultures[a.color][0] + (l.teams ? "" : sign(a.cpu)) + "</b><small>" +
-				driver(a) + "</small></span>" +
+				peoples[a.people].name + "</small></span>" +
 				(l.teams ? "<u>" + (i < 2 ? "Alliance" : "Brass Fleet") + "</u>" : ""),
 			a.cpu ? "card" : "card human",
 			colored(a.color),
@@ -326,6 +350,7 @@ export function setupPanel(l, input, replacing, note = "") {
 		'<div class="setup" style="--accent:' + paint(s.color) + '"><section>' +
 		set("count", "Players", Array.from({ length: maxPlayers - 1 }, (_, i) => button("count", i, i + 2))) +
 		set("seats", "Kingdoms", cards) +
+		set("people", who + " people", tribes.map((id, i) => button("people", i, peoples[id].name))) +
 		set("color", who + " color", swatches) +
 		set("who", who + " player", drivers.map((d, i) => button("who", i, sign(d) + (d ? captains[d][0] : "Human")))) +
 		"</section><section>" +

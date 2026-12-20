@@ -4,18 +4,21 @@
 // choose, "none" forbids crafts to that seat and "off" to everybody. Level
 // rewards such as "militia+gardens" make that seat always pick them, and
 // "flat" makes it ignore levels when choosing what to build.
+// PEOPLES deals a people to each seat. Name one to give it to everybody.
 import { issue, newMatch, winners, score, owned, maxActions, roundLimit, versus } from "../routes.mjs";
+import { corps } from "../corps.mjs";
 import { crafts, unready } from "../crafts.mjs";
 import { rewards } from "../levels.mjs";
 import { surveyIsland } from "../crossing.js";
 import { stormChoices, resolveStorm } from "../storms.mjs";
 import { decide } from "../captain.mjs";
+import { deal, found, people } from "../peoples.mjs";
 const [, , players, first, count, path = "free", rounds] = process.argv;
 const preset = versus[players] ? players : null,
 	P = preset ? versus[preset].players : +players;
 const t = {
 	path, games: 0, wins: 0, seat: Array(P).fill(0), changes: 0, margin: 0, close: 0, outs: 0,
-	conquest: 0, learned: {}, learners: {}, openings: {}, holders: {}, heights: {}, trained: {}, engine: {}, when: {}, total: 0, sets: {},
+	conquest: 0, learned: {}, learners: {}, openings: {}, holders: {}, heights: {}, trained: {}, engine: {}, when: {}, total: 0, sets: {}, peoples: {},
 };
 const add = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
 for (let seed = +first; seed < +first + +count; seed++) {
@@ -27,6 +30,12 @@ for (let seed = +first; seed < +first + +count; seed++) {
 		captains: Array(P).fill("adaptive"),
 		rollState: (seed * 971) >>> 0,
 	});
+	const { PEOPLES } = process.env;
+	const folks = deal(seed, P);
+	if (PEOPLES) found(g, /deal|start/.test(PEOPLES) ? folks : Array(P).fill(PEOPLES));
+	if (process.env.NOTROOP) for (const n of Object.values(corps)) if (process.env.NOTROOP === n.craft) n.craft = "";
+	// "start" keeps the first craft and leaves out the power and the troop.
+	if (PEOPLES === "start") g.crafts.forEach((known) => known.pop());
 	if (path === "off") delete g.crafts;
 	// STILL=1 leaves the Great Engine out.
 	if (process.env.STILL) for (const n of g.nodes) delete n.engine;
@@ -118,6 +127,13 @@ for (let seed = +first; seed < +first + +count; seed++) {
 		if (!owned(g, p).length) t.outs++;
 		const known = g.crafts?.[p] ?? [];
 		t.total += known.length;
+		const folk = PEOPLES === "start" ? folks[p] : people(g, p);
+		if (folk) {
+			const row = (t.peoples[folk] ??= { games: 0, wins: 0, score: 0 });
+			row.games++;
+			row.score += score(g, p);
+			if (w.includes(p)) row.wins += 1 / w.length;
+		}
 		const held = owned(g, p).flatMap((n) => n.rewards ?? []);
 		for (const id of new Set(held)) {
 			t.learners[id] ??= 0;

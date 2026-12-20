@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { corps, enough, holding, power, settle, squad, stand, station, strike, survive, trains } from "./corps.mjs";
+import { combine, corps, enough, holding, power, settle, squad, stand, station, strike, survive, trains } from "./corps.mjs";
 import { aftermath, choices, issue, migrate, newMatch, owned, preview } from "./routes.mjs";
 import { strength } from "./plots.mjs";
 import { spread } from "./crafts.mjs";
@@ -10,8 +10,8 @@ for (let units = 1; units <= 9; units++)
 			const n = { units, windriders, archers };
 			for (let c = 0; c <= units; c++) {
 				const s = squad(n, c);
-				assert.ok(s.windriders + s.archers <= c);
-				assert.equal(power(n, c), c + s.windriders);
+				assert.ok((s.windriders ?? 0) + (s.archers ?? 0) <= c);
+				assert.equal(power(n, c), c + (s.windriders ?? 0));
 				if (c) assert.ok(enough(n, power(n, c)) <= c);
 			}
 			for (let s = 1; s <= strike(n); s++) {
@@ -21,19 +21,18 @@ for (let units = 1; units <= 9; units++)
 			for (let s = 1; s <= stand(n); s++) {
 				const left = holding(n, s);
 				const rest = (k) => {
-					const gone = squad(n, units - k);
-					return stand({ units: k, archers: archers - gone.archers });
+					return stand(combine(n, squad(n, units - k), -1));
 				};
 				assert.ok(rest(left) >= s && rest(left - 1) < s);
 			}
-			for (const [tough, total] of [["windriders", strike(n)], ["archers", stand(n)]])
+			for (const [role, total, now] of [["attack", strike(n), strike], ["defense", stand(n), stand]])
 				for (let blows = 0; blows <= total; blows++) {
-					const left = survive(n, blows, tough);
-					const now = left.units + left[tough];
+					const left = survive(n, blows, role);
+					const still = now(left);
 					// The last blow can land on someone tough enough to shrug it off.
-					assert.ok(now - (total - blows) === 0 || now - (total - blows) === 1);
-					assert.ok(left.units >= left.windriders + left.archers);
-					assert.ok(left.windriders >= 0 && left.archers >= 0);
+					assert.ok(still - (total - blows) === 0 || still - (total - blows) === 1);
+					assert.ok(left.units >= (left.windriders ?? 0) + (left.archers ?? 0));
+					assert.ok((left.windriders ?? 1) > 0 && (left.archers ?? 1) > 0);
 					assert.equal(left.units > 0, blows < total);
 				}
 		}

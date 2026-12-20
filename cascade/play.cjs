@@ -231,7 +231,7 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		await snap("rules");
 		await press("back", "down", "tour");
 		await press("up", "left", "left", "tour"); // Two players
-		await press("down", "right", "tour", "down", "down", "left", "tour"); // P2 human
+		await press("down", "right", "tour", "down", "down", "down", "left", "tour"); // P2 human
 		await press("capture"); // Hold OK starts from anywhere.
 		assert.equal(await p.evaluate(() => inspectMatch().g.players), 2);
 		await press("back", "down", "down", "tour");
@@ -282,12 +282,13 @@ const { choose, chosen, seek } = require("./choose.cjs");
 			}),
 			{ last: 1, active: [true, false], bar: true, cursors: 0, stock: true, lit: true },
 		);
+		assert.equal(await p.locator("#list.awards p").count(), 2);
 		console.log("Two-player gamepad match passed through final scoring");
 		// Start from the results menu and play through the CPU turns with the pad.
 		await pad("back", "down", "down", "tour");
 		await pad("up", "right", "right", "tour"); // Four players
 		// P2 is still a guest. Pick Raider for P3 and Warden for P4.
-		await pad("down", "right", "right", "tour", "down", "down", "right", "tour");
+		await pad("down", "right", "right", "tour", "down", "down", "down", "right", "tour");
 		await pad("rb", "down", "left", "tour");
 		await snap("captains");
 		await pad("map");
@@ -386,7 +387,7 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		await p.goto(playUrl + "&pad");
 		await p.waitForFunction(() => window.tvAction);
 		await pad("down", "tour");
-		for (let chapter = 0; chapter <= 8; chapter++) {
+		for (let chapter = 0; chapter <= 9; chapter++) {
 			await snap("guide-" + chapter);
 			assert.equal(await p.locator(".guide").count(), 1);
 			assert.ok(

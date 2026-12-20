@@ -77,6 +77,8 @@ const views = {
 				assert.match((await text(".card"))[1], /Ember/);
 				await pick("who:0");
 				assert.equal(await page.locator(".card.human").count(), 2);
+				await pick("people:5");
+				assert.match(await page.locator(".explain").innerText(), /Golems/);
 				// Tapping a capital on the map picks its player.
 				await press(page.locator('.chart [data-pick="seats:2"]'));
 				assert.match(await page.locator(".setup").innerText(), /P3 color/);
@@ -91,6 +93,9 @@ const views = {
 					page.evaluate(() => document.querySelector(".setup .focus")?.dataset.pick);
 				assert.equal(await focus(), "seats:0");
 				await keys("rb", "tour");
+				assert.match(await focus(), /^people:/);
+				while ((await focus()) !== "people:5") await keys("right");
+				await keys("tour", "down");
 				assert.equal(await focus(), "color:1");
 				await keys("down", "right", "right", "tour"); // Forest green
 				assert.match((await text(".card"))[1], /Pine/);
@@ -111,6 +116,7 @@ const views = {
 			}
 			const { g } = await saved();
 			assert.deepEqual(g.palette, [10, 0, 2, 3], name);
+			assert.deepEqual(g.crafts[1], ["ramparts", "tinkers"]);
 			assert.deepEqual(g.captains, [null, null, "adaptive", "adaptive"]);
 			assert.equal(g.roundLimit, touch || name === "mouse" ? 5 : 10);
 			assert.equal(g.preset ?? null, touch || name === "mouse" ? "alliance" : null);

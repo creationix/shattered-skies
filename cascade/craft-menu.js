@@ -1,6 +1,8 @@
 import { crafts, price, unready } from "./crafts.mjs";
+import { corps } from "./corps.mjs";
+import { people, peoples } from "./peoples.mjs";
 import { ink } from "./crossing.js";
-// One column for each branch, its first craft above the one it opens.
+// One column for each branch, every craft above the one it opens.
 export const branches = ["Rim", "Valley", "Hold"];
 const mottos = {
 	Rim: "Mines and rivers",
@@ -12,8 +14,9 @@ const column = (branch) =>
 // Arrows move around the grid of cards.
 export function stroll(craft, key) {
 	const x = branches.indexOf(crafts[craft].branch),
-		y = column(crafts[craft].branch).indexOf(craft);
-	if (key === "up" || key === "down") return column(branches[x])[1 - y];
+		y = column(branches[x]).indexOf(craft);
+	if (key === "up" || key === "down")
+		return column(branches[x])[(y + (key === "up" ? 2 : 1)) % 3];
 	const next = (x + (key === "left" ? 2 : 1)) % 3;
 	return column(branches[next])[y];
 }
@@ -42,15 +45,18 @@ export function craftPanel(g, chosen, input, touch) {
 			(id === chosen ? " selected" : "") +
 			'"><b>' +
 			crafts[id].name +
-			"<em>" + (have ? "✓" : price(g, id) + " ore") + "</em></b><span>" +
-			crafts[id].benefit +
-			"</span><small>" + (have ? "Learned" : why || "Ready to learn") +
-			"<u>" + rivals + "</u></small></button>"
+			"<u>" + rivals + "</u><em>" + (have ? "✓" : price(g, id) + " ore") +
+			"</em></b><span>" + crafts[id].benefit + "</span></button>"
 		);
 	};
+	const own = peoples[people(g, g.player)];
 	return (
 		'<div class="craftTitle"><h1>Crafts</h1><p><b>' + g.ore[g.player] +
 		" ore</b> · Learn one each turn. It takes no action.</p></div>" +
+		(own
+			? '<p class="folk"><span><b>' + own.name + "</b> " + own.power + "</span><span><b>" +
+				corps[own.troop].name + "</b> " + corps[own.troop].benefit + "</span></p>"
+			: "") +
 		'<div class="crafts">' +
 		branches
 			.map(

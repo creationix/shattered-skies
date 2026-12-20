@@ -22,7 +22,7 @@ Choose **Fly the Isles** on the title screen for an endless tour of your saved w
 
 Choose **New match** from the title screen or pause menu. Everything is on one screen. Tap or click any choice. On a gamepad, keyboard or remote, the arrows move and A, Enter or OK chooses. LB and RB switch players. Press Y on a gamepad or hold OK on a remote to start from anywhere.
 
-Pick the number of players, then pick a player to set their color and who plays them: a person or a CPU captain. P1 starts human. All fourteen colors stay in view and show who holds them. Taking a held color swaps the two. The map shows the world you will play and where each player starts. **New map** deals another. **Rounds** sets 5 to 50 turns per player and suggests two per player, with a minimum of 10. The next match starts from the same choices. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands.
+Pick the number of players, then pick a player to set their people, their color and who plays them: a person or a CPU captain. P1 starts human. Everyone starts with a different people, and two players can share one. All fourteen colors stay in view and show who holds them. Taking a held color swaps the two. The map shows the world you will play and where each player starts. **New map** deals another. **Rounds** sets 5 to 50 turns per player and suggests two per player, with a minimum of 10. The next match starts from the same choices. Two to four players share 33 islands. From five through ten players, the map grows to 42, 51, 60, 66, 75 and 84 islands.
 
 You get three actions each turn, plus one if you hold a Grand Clock. Take the last opposing island to win early or hold the most points at the end of the last round. A foundry island is worth three, a capital is worth two and other islands are worth one. Buildings transfer with ownership, including any extra points.
 
@@ -148,16 +148,19 @@ Gold outlines show land the current building can use in at least one rotation. A
 
 ### Crafts
 
-A kingdom learns crafts with ore. Learning takes no action, and you can learn one each turn. The first craft in a branch opens the second. Every four islands you hold add 1 ore to the price, so smaller kingdoms can catch up.
+A kingdom learns crafts with ore. Learning takes no action, and you can learn one each turn. Each craft opens the next one in its branch. Every four islands you hold add 1 ore to the price, so smaller kingdoms can catch up.
 
 | Branch | Craft | Ore | Benefit |
 | --- | --- | ---: | --- |
 | Rim | Prospecting | 4 | 1 more ore from each Mine and Capital |
 | Rim | Windriding | 3 | March up waterfalls and dry passes, ignore armor when attacking along them, and train Windriders |
+| Rim | Blasting | 4 | Train Sappers |
 | Valley | Harvest | 3 | 1 more troop from each Farm |
 | Valley | Muster | 3 | Recruit 5 troops instead of 3 |
+| Valley | Chivalry | 4 | Train Champions |
 | Hold | Ramparts | 3 | 1 more guard on every island you hold, and train Archers |
 | Hold | Coronation | 5 | 2 more points from each Capital |
+| Hold | Monuments | 5 | 1 more point for each level your islands have gained |
 
 On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the turn menu. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
 
@@ -180,14 +183,41 @@ Rewards stay with the island, so a capture takes them too. The banner shows II o
 
 One island in the basin carries the Great Engine, a brass orrery guarded by 3 troops. It stands where every capital can reach it in about as many marches. It adds 1 point to its island. Each time its holder banks, it speeds up and adds 1 more, up to 4. A capture slows it back to 1. The banner shows a gear, and the projected score counts the speed still to come.
 
-### Windriders and Archers
+### Peoples
 
-| Unit | Craft | Ore | What they do |
+Every kingdom has a people. They start with one craft already learned, have a power of their own and train a troop nobody else can. `peoples.mjs` holds the list.
+
+| People | First craft | Power | Their troop |
+| --- | --- | --- | --- |
+| Falconers | Prospecting | One march a turn between your own islands takes no action | Falcons |
+| Merchants | Prospecting | Extra actions cost 2 less ore | Sellswords |
+| Shepherds | Harvest | Every Farm you build brings 4 troops | Rangers |
+| Corsairs | Harvest | 3 more troops when you take a rival's island | Boarders |
+| Stonefolk | Ramparts | 3 more guard on your Capitals | Shieldbearers |
+| Tinkers | Ramparts | Your first building each turn costs 1 less ore, but never less than 1 | Golems |
+
+Matches saved before peoples carry on without them. To measure a change, run `PEOPLES=deal node balance/crafts.mjs 4 30001 200 free` and compare the wins under `peoples`. Use `PEOPLES=start` to give everyone only their first craft, or add `NOTROOP=falconers` to take one people's troop away.
+
+### Special troops
+
+| Troops | Who can train them | Ore | What they do |
 | --- | --- | ---: | --- |
-| 3 Windriders | Windriding | 4 | Each counts as two when attacking |
-| 3 Archers | Ramparts | 3 | Each counts as two when defending |
+| 2 Sappers | Blasting | 4 | Each breaks 3 armor or guard |
+| 2 Falcons | Falconers | 3 | Each attacks as two and flies home if beaten |
+| 3 Boarders | Corsairs | 3 | +2 ore when they help take an island |
+| 3 Windriders | Windriding | 4 | Each attacks as two |
+| 3 Golems | Tinkers | 4 | Each fights as two |
+| 3 Champions | Chivalry | 6 | Each fights as three |
+| 3 Sellswords | Merchants | 2 | Once a turn, hiring takes no action |
+| 3 Rangers | Shepherds | 2 | +1 troop a turn on their island |
+| 3 Archers | Ramparts | 3 | Each defends as two |
+| 3 Shieldbearers | Stonefolk | 4 | Each defends as three |
 
-They are part of an island's garrison and you never have to sort them. Windriders are the first to march, Archers are the last to leave and ordinary troops fall before either. In the actions, find **Recruit** and press left or right to change the kind. On touch each kind has its own button. Badges on the banner count them.
+They are part of an island's garrison and you never have to sort them. Rangers, Archers and Shieldbearers stay home as long as others can march. Ordinary troops fall before any of them. With one or two kinds to choose from, each has its own line in the list. With more, they share a line called **Special troops**. Badges on the banner count them.
+
+### Awards
+
+The final score gives every player a different award, such as Most generous, Biggest upset or Engine keeper. `awards.mjs` counts what each kingdom does during the match. The lowest score chooses first, from the things they did more of than anyone else.
 
 ## Original map editor
 
