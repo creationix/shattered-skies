@@ -352,15 +352,16 @@ function branchesArt() {
 		branches
 			.map((b, i) => {
 				const x = 92 + i * 168;
+				const column = Object.values(crafts).filter((c) => c.branch === b),
+					step = 264 / column.length;
 				return (
-					text(x, 46, b, gold, 26) +
-					Object.values(crafts)
-						.filter((c) => c.branch === b)
+					text(x, 40, b, gold, 26) +
+					column
 						.map(
 							(c, k) =>
-								(k ? text(x, 57 + k * 90, "↓", gold, 22) : "") +
-								text(x, 93 + k * 90, c.name, "#fff2db", 20) +
-								text(x, 117 + k * 90, c.cost + " ore", ice, 16),
+								(k ? text(x, 66 + (k - 0.25) * step, "↓", gold, 18) : "") +
+								text(x, 84 + k * step, c.name, "#fff2db", 19) +
+								text(x, 105 + k * step, c.cost + " ore", ice, 15),
 						)
 						.join("")
 				);
@@ -504,8 +505,8 @@ function pages(input, limit) {
 			art: branchesArt,
 			lead: "Spend ore to learn a craft, one each turn. Each one opens the next in its branch.",
 			facts: [
-				["Rim", "digs ore, rides rivers and breaks walls."],
-				["Valley", "raises armies."],
+				["Rim", "digs ore, rides rivers and flies."],
+				["Valley", "raises armies and builds roads."],
 				["Hold", "defends its land and earns points."],
 			],
 		},

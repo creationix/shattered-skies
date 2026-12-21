@@ -103,7 +103,8 @@ export const clocks = (lands) => lands.reduce((sum, n) => sum + total(n, "Clock"
 // From v5 a held island keeps a standing guard that never marches.
 export const guard = (n) =>
 	n.owner < maxPlayers
-		? (n.guard ?? 0) + Number(skilled(n, "ramparts")) + (n.kind === "Keep" && skilled(n, "stonefolk") ? 3 : 0)
+		? (n.guard ?? 0) + Number(skilled(n, "ramparts")) + (n.kind === "Keep" && skilled(n, "stonefolk") ? 3 : 0) +
+			2 * Number(skilled(n, "anchors"))
 		: 0;
 export const armorBonus = (n) =>
 	total(n, "Armory") * armoryDefense +

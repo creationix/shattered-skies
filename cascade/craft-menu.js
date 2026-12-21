@@ -15,8 +15,9 @@ const column = (branch) =>
 export function stroll(craft, key) {
 	const x = branches.indexOf(crafts[craft].branch),
 		y = column(branches[x]).indexOf(craft);
+	const rows = column(branches[x]).length;
 	if (key === "up" || key === "down")
-		return column(branches[x])[(y + (key === "up" ? 2 : 1)) % 3];
+		return column(branches[x])[(y + (key === "up" ? rows - 1 : 1)) % rows];
 	const next = (x + (key === "left" ? 2 : 1)) % 3;
 	return column(branches[next])[y];
 }

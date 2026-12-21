@@ -155,12 +155,15 @@ A kingdom learns crafts with ore. Learning takes no action, and you can learn on
 | Rim | Prospecting | 4 | 1 more ore from each Mine and Capital |
 | Rim | Windriding | 3 | March up waterfalls and dry passes, ignore armor when attacking along them, and train Windriders |
 | Rim | Blasting | 4 | Train Sappers |
+| Rim | Skyships | 5 | Train Airships |
 | Valley | Harvest | 3 | 1 more troop from each Farm |
 | Valley | Muster | 3 | Recruit 5 troops instead of 3 |
 | Valley | Chivalry | 4 | Train Champions |
+| Valley | Roads | 4 | March in one action between any two of your islands that your land joins |
 | Hold | Ramparts | 3 | 1 more guard on every island you hold, and train Archers |
 | Hold | Coronation | 5 | 2 more points from each Capital |
 | Hold | Monuments | 5 | 1 more point for each level your islands have gained |
+| Hold | Anchors | 5 | 2 more guard on every island, and rival Airships can't land on them |
 
 On touch, tap **Crafts** beside Menu. On a keyboard, gamepad or remote, find **Crafts** in the turn menu. Colored dots on a card show which rivals know it. Saved matches pick crafts up where they left off.
 
@@ -202,6 +205,7 @@ Matches saved before peoples carry on without them. To measure a change, run `PE
 
 | Troops | Who can train them | Ore | What they do |
 | --- | --- | ---: | --- |
+| 1 Airship | Skyships | 4 | Each flies 4 troops to any island two crossings away |
 | 2 Sappers | Blasting | 4 | Each breaks 3 armor or guard |
 | 2 Falcons | Falconers | 3 | Each attacks as two and flies home if beaten |
 | 3 Boarders | Corsairs | 3 | +2 ore when they help take an island |
@@ -212,6 +216,8 @@ Matches saved before peoples carry on without them. To measure a change, run `PE
 | 3 Rangers | Shepherds | 2 | +1 troop a turn on their island |
 | 3 Archers | Ramparts | 3 | Each defends as two |
 | 3 Shieldbearers | Stonefolk | 4 | Each defends as three |
+
+Airships fly over gaps, broken bridges and waterfalls to any island two crossings away that troops on foot can't reach. Each carries four, itself included, and the flight shows as a high arc. Islands next door can't join a flight. With Roads, a march between two of your islands follows your own land, however far, as one action.
 
 They are part of an island's garrison and you never have to sort them. Rangers, Archers and Shieldbearers stay home as long as others can march. Ordinary troops fall before any of them. With one or two kinds to choose from, each has its own line in the list. With more, they share a line called **Special troops**. Badges on the banner count them.
 

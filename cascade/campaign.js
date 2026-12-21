@@ -264,6 +264,7 @@ const icons = {
 	ore: icon("M2.6 1h4.8L10 4 5 9.6 0 4z"),
 	windriders: icon("M5 1.2L10 7.4 6.7 6.2 5 8.8 3.3 6.2 0 7.4z"),
 	archers: icon("M2.8.3C9 1.7 9 8.3 2.8 9.7L2.5 8.6C6.7 7.3 6.7 2.7 2.5 1.4zM2.3.9h.7v8.2h-.7zM0 4.6h7.4V3.3L10 5 7.4 6.7V5.4H0z"),
+	airships: icon("M5 .5C8 .5 9.6 2 9.6 3.7S8 6.9 5 6.9.4 5.4.4 3.7 2 .5 5 .5zM3 7.4h4l-.5 2H3.5z"),
 	sappers: icon("M4.4 3.2a3.3 3.3 0 1 0 2.4 2.4L7.9 4.5 5.5 2.1zM7 1.2L8.8 3 9.8 1.8 8.6.4z"),
 	falcons: icon("M0 2.6C2.4 2.2 4.2 3.4 5 5 5.8 3.4 7.6 2.2 10 2.6 8.4 4 7 4.6 6.2 6.6L5 9 3.8 6.6C3 4.6 1.6 4 0 2.6z"),
 	boarders: icon("M5 .4a1.5 1.5 0 0 1 .6 2.9V4.4H7.6V5.5H5.6V8.2C7 8 8 7.2 8.3 6L7.4 6.3 8.9 4.2 10 6.6 9.3 6.3C8.9 8.4 7.2 9.6 5 9.6S1.1 8.4.7 6.3L0 6.6 1.1 4.2 2.6 6.3 1.7 6C2 7.2 3 8 4.4 8.2V5.5H2.4V4.4H4.4V3.3A1.5 1.5 0 0 1 5 .4z"),
@@ -1019,7 +1020,8 @@ function islandItems(n) {
 					"Attack",
 					text.replace("Capture · ", "") +
 						" · From " +
-						(help > 1 ? help + " sides" : other),
+						(help > 1 ? help + " sides" : other) +
+						(order.kind === "flight" ? " by air" : ""),
 					() => begin(from, order),
 				);
 			case "recruit":
@@ -1042,6 +1044,7 @@ function islandItems(n) {
 				return item(
 					"Bring troops",
 					"From " + (help > 1 ? help + " islands" : other) +
+						(order.kind === "flight" ? " by air" : order.kind === "road" ? " by road" : "") +
 						(freeMarch(g, order) ? " · No action" : ""),
 					() => begin(from, order),
 				);
@@ -1138,7 +1141,7 @@ function listed() {
 }
 function chosen() {
 	const { items, at } = listed();
-	if (items[at].run) items[at].run();
+	if (items[at]?.run) items[at].run();
 	else sound("error");
 }
 function openList(turn = false, kind) {
@@ -1359,14 +1362,17 @@ let squads = [],
 function muster() {
 	const o = current(),
 		b = g.nodes[o.to];
-	const squad = (n, edge, count) => ({ id: n.id, edge, count });
-	squads = [squad(source(), o.edge, source().units - 1)];
+	// Airships carry only so many.
+	const squad = (n, edge, count, most = n.units - 1) => ({ id: n.id, edge, count: Math.min(count, most), most });
+	const most = preview(g, id, o).max ?? source().units - 1;
+	squads = [squad(source(), o.edge, most, most)];
 	mover = 0;
 	count = squads[0].count;
 	if (!aid && !allied(g, b.owner, g.player))
 		for (const a of approaches(g, b)) {
 			if (a.id === id || a.units < 2) continue;
-			const route = marches(a, b)[0];
+			// Neighbors join on foot, never by air.
+			const route = marches(a, b).find((r) => r.edge !== undefined);
 			// Call on neighbors only until the island should fall.
 			if (route) squads.push(squad(a, route.edge, likely(plan().result) ? 0 : a.units - 1));
 		}
@@ -1400,7 +1406,7 @@ function plan() {
 function send(i, n) {
 	const others = squads.reduce((sum, s, k) => sum + (k === i ? 0 : s.count), 0);
 	mover = i;
-	count = Math.max(others ? 0 : 1, Math.min(g.nodes[squads[i].id].units - 1, n));
+	count = Math.max(others ? 0 : 1, Math.min(squads[i].most, n));
 	if (squads[i].count === count) return false;
 	squads[i].count = count;
 	return true;
@@ -1472,7 +1478,8 @@ function marchBar(b, who = b.name) {
 				? "▲▼ "
 				: "") +
 				"From " +
-				n.name,
+				n.name +
+				(current().kind === "flight" ? " by air" : ""),
 			n.units - count + (n.units - count === 1 ? " stays" : " stay") + " behind",
 		) +
 		cell(garrison(b), result.text)
@@ -1518,7 +1525,7 @@ function drawSending() {
 					'<div class="grip knob" role="slider" aria-label="Troops from ' +
 					g.nodes[s.id].name +
 					'" aria-valuemin="0" aria-valuemax="' +
-					(g.nodes[s.id].units - 1) +
+					s.most +
 					'" data-squad="' + i + '"></div>' +
 					button("cancel", "Cancel", () => key("back")),
 			)
@@ -1561,7 +1568,7 @@ document.addEventListener("pointermove", (e) => {
 	const dx = to[0] - x,
 		dy = to[1] - y;
 	const f = ((e.clientX - x) * dx + (e.clientY - y) * dy) / (dx * dx + dy * dy || 1);
-	if (!send(dragging, Math.round(f * (g.nodes[squad.id].units - 1)))) return;
+	if (!send(dragging, Math.round(f * squad.most))) return;
 	sound("step");
 	drawForce();
 });
@@ -1868,7 +1875,7 @@ function prepareCPU() {
 	decision = decide(g);
 	id = decision.id;
 	const o = decision.order;
-	index = actions().findIndex((a) => a.type === o.type && a.edge === o.edge);
+	index = actions().findIndex((a) => a.type === o.type && a.edge === o.edge && a.to === o.to);
 	count = decision.count || 0;
 	mode = "cpu";
 	const state = g;
@@ -2643,7 +2650,11 @@ function drawUI(snap = false) {
 				? (o.unit ? corps[o.unit].name : "Recruit") + " · " + draft(a, o.unit).cost + " ore"
 				: o.type === "end"
 					? "End turn"
-					: o.kind === "updraft"
+					: o.kind === "flight"
+						? "Airships · over the gaps"
+						: o.kind === "road"
+						? "Roads · across your land"
+						: o.kind === "updraft"
 						? "Updraft · uphill"
 						: o.kind === "falls"
 							? "Waterfall · one way"
@@ -3122,7 +3133,7 @@ function key(k, fromPad = false) {
 			if (current().type === "move") {
 				const { from, order: move, count: sent } = plan();
 				id = from;
-				index = actions().findIndex((o) => o.type === "move" && o.edge === move.edge);
+				index = actions().findIndex((o) => o.type === "move" && o.edge === move.edge && o.to === move.to);
 				count = sent;
 				mode = "travel";
 				const match = g;

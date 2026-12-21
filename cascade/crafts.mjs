@@ -22,6 +22,13 @@ export const crafts = {
 		cost: 4,
 		benefit: "Train Sappers, who break down walls",
 	},
+	skyships: {
+		name: "Skyships",
+		branch: "Rim",
+		needs: "blasting",
+		cost: 5,
+		benefit: "Train Airships, which fly troops two crossings away",
+	},
 	harvest: {
 		name: "Harvest",
 		branch: "Valley",
@@ -42,6 +49,13 @@ export const crafts = {
 		cost: 4,
 		benefit: "Train Champions, who fight as three",
 	},
+	roads: {
+		name: "Roads",
+		branch: "Valley",
+		needs: "chivalry",
+		cost: 4,
+		benefit: "March between any of your islands your land joins",
+	},
 	ramparts: {
 		name: "Ramparts",
 		branch: "Hold",
@@ -61,6 +75,13 @@ export const crafts = {
 		needs: "coronation",
 		cost: 5,
 		benefit: "+1 point for each level your islands have gained",
+	},
+	anchors: {
+		name: "Anchors",
+		branch: "Hold",
+		needs: "monuments",
+		cost: 5,
+		benefit: "+2 guard on every island. Airships can't land there",
 	},
 };
 // Every island carries what its owner knows, so any rule about an island can

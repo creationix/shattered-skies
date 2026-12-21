@@ -7,6 +7,7 @@ import {
 	combine,
 	corps,
 	draft,
+	lift,
 	squad,
 	stand,
 	station,
@@ -802,7 +803,8 @@ export function travelKind(e, from, n) {
 	if (from === e.a) return e.kind === "falls" ? "falls" : "blocked";
 	return e.updraft || skilled(n, "windriding") ? "updraft" : "blocked";
 }
-export function routes(g, id) {
+// The crossings at an island, whichever way they can be used.
+function crossings(g, id) {
 	const result = [];
 	for (let i = 0; i < g.edges.length; i++) {
 		const e = g.edges[i];
@@ -812,15 +814,50 @@ export function routes(g, id) {
 	}
 	return result;
 }
+export function routes(g, id) {
+	const ground = crossings(g, id);
+	return [...ground, ...skyways(g, id, ground)];
+}
+// Ways that use no crossing. Airships fly to anything two crossings away that
+// the troops couldn't march to, unless it is anchored. With Roads, troops
+// march to any island of their own that their land joins.
+export function skyways(g, id, ground = crossings(g, id), fly = g.nodes[id].airships) {
+	const n = g.nodes[id],
+		near = new Set([id, ...ground.filter((r) => r.kind !== "blocked").map((r) => r.to)]),
+		result = [];
+	if (fly) {
+		const two = new Set(ground.flatMap((r) => crossings(g, r.to).map((s) => s.to)));
+		for (const r of ground) two.add(r.to);
+		for (const to of two) {
+			const b = g.nodes[to];
+			if (near.has(to) || (b.owner !== n.owner && skilled(b, "anchors"))) continue;
+			result.push({ to, kind: "flight" });
+			near.add(to);
+		}
+	}
+	if (n.owner < g.players && skilled(n, "roads")) {
+		const seen = new Set([id]);
+		for (const at of seen)
+			for (const r of crossings(g, at))
+				if (r.kind !== "blocked" && g.nodes[r.to].owner === n.owner) seen.add(r.to);
+		for (const to of seen) if (!near.has(to)) result.push({ to, kind: "road" });
+	}
+	return result;
+}
 // Every island joined to this one, and the player's islands that can march there.
 export const linked = (g, n) =>
 	[...new Set(routes(g, n.id).map((r) => r.to))].map((to) => g.nodes[to]);
-export const approaches = (g, n, p = g.player) =>
-	linked(g, n).filter(
+// Airships and Roads reach farther than the crossings at the target show.
+export function approaches(g, n, p = g.player) {
+	const near = new Set(linked(g, n));
+	return g.nodes.filter(
 		(a) =>
 			a.owner === p &&
+			a !== n &&
+			(near.has(a) || a.airships || skilled(a, "roads")) &&
 			routes(g, a.id).some((r) => r.to === n.id && r.kind !== "blocked"),
 	);
+}
 export const weatherEnabled = (g) =>
 	!!g.secondChances && g.players >= 3 && !fixed(g);
 function revivalOrders(g) {
@@ -885,6 +922,10 @@ export function choices(g, id, includeDonation = true) {
 		spans = [];
 	for (const r of routes(g, id)) {
 		const e = g.edges[r.edge];
+		if (!e) {
+			moves.push({ ...r, type: "move" });
+			continue;
+		}
 		if (e.kind === "bridge")
 			spans.push({ ...r, type: e.broken ? "repair" : "cut" });
 		if (e.broken) continue;
@@ -939,8 +980,9 @@ function joinedForce(g, id, order) {
 	if (new Set([id, ...joined.map((j) => j.from)]).size <= joined.length) return;
 	let force = { units: 0 };
 	for (const { from, count } of joined) {
+		// Only troops on foot join in.
 		const ready = choices(g, from, false).some(
-			(o) => o.type === "move" && o.to === order.to,
+			(o) => o.type === "move" && o.to === order.to && o.edge !== undefined,
 		);
 		const most = g.nodes[from]?.units - 1;
 		if (!ready || !Number.isInteger(count) || count < 1 || count > most) return;
@@ -1025,7 +1067,7 @@ export function preview(g, id, order, count) {
 		return { cost, text: benefit ?? "Add " + count + " troops here" };
 	}
 	const b = g.nodes[order.to],
-		max = a.units - 1;
+		max = order.kind === "flight" ? Math.min(a.units - 1, lift(a)) : a.units - 1;
 	if (protectedKeep(g, b)) return fail("Capitals protected this round");
 	if (max < 1) return fail("Leave one troop behind");
 	if (count == null) count = max;

@@ -246,7 +246,9 @@ export function landscape(tv) {
 			}
 			return spots.length < 30 ? [...spots, ...wooded] : spots;
 		},
-		road(from, e) {
+		road(from, e, target) {
+			// Over the gaps, or across your own land: no crossing at all.
+			if (!e) return skyway(from, target);
 			const a = g.nodes[e.a],
 				b = g.nodes[e.b],
 				down = from === a;
@@ -275,6 +277,21 @@ export function landscape(tv) {
 			return { at, length, across: V(-along.z, 0, along.x) };
 		},
 	};
+	// A high arc from one island to another.
+	function skyway(from, to) {
+		const p = stand(from, 0, 0),
+			q = stand(to, 0, 0),
+			lift = 2.5 + 0.12 * p.distanceTo(q);
+		const curve = new T.CatmullRomCurve3([
+			p.clone().lerp(q, 0.12),
+			p.clone().lerp(q, 0.35).add(V(0, lift, 0)),
+			p.clone().lerp(q, 0.65).add(V(0, lift, 0)),
+			p.clone().lerp(q, 0.88),
+		]);
+		const length = curve.getLength(),
+			along = q.clone().sub(p).setY(0).normalize();
+		return { at: (d) => curve.getPointAt(Math.max(0, Math.min(1, d / length))), length, across: V(-along.z, 0, along.x) };
+	}
 	const army = battlefield(scene, tv, ground);
 	const tint = new T.Color(),
 		wire = new T.MeshBasicMaterial({
@@ -570,7 +587,7 @@ export function landscape(tv) {
 				p
 					.clone()
 					.lerp(q, 0.5)
-					.add(V(0, 0.47, 0)),
+					.add(V(0, ["flight", "road"].includes(kind) ? 3 : 0.47, 0)),
 				q,
 			];
 		if (kind === "updraft") {
@@ -785,7 +802,7 @@ export function landscape(tv) {
 		if (!freeing()) return;
 		const places = [
 			{ at: point(target), r: 1.5, roof: 6.5 },
-			...sides.map(([n, e]) => ({ at: ground.road(n, e).at(0), r: 1.6, roof: 2.5 })),
+			...sides.map(([n, e]) => ({ at: ground.road(n, e, target).at(0), r: 1.6, roof: 2.5 })),
 		];
 		const was = { at: free.at.clone(), distance: free.distance };
 		const inside = fits(places);

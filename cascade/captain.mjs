@@ -3,11 +3,12 @@ import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
 import { people } from "./peoples.mjs";
 import { crafts, price, recruits, unready } from "./crafts.mjs";
-import { breach, corps, draft, enough, holding, power, squad, stand, strike } from "./corps.mjs";
+import { breach, corps, draft, lift, enough, holding, power, squad, stand, strike } from "./corps.mjs";
 import { has, level, rising, steps } from "./levels.mjs";
 import {
 	owned,
 	travelKind,
+	skyways,
 	buildCost,
 	freeMarch,
 	donation,
@@ -80,6 +81,7 @@ export const captains = {
 	],
 };
 export function decide(g, style = g.captains?.[g.player] || "adaptive") {
+	game = g;
 	const player = g.player,
 		ore = g.ore[player],
 		remaining = roundLimit(g) - g.round;
@@ -111,15 +113,19 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 	const rival = (n) => !friend(n) && n.owner !== neutral;
 	const exits = g.nodes.map(() => []),
 		threat = g.nodes.map(() => 0);
-	function link(from, to) {
+	function link(from, to, most = Infinity) {
 		const x = g.nodes[from];
 		exits[from].push(g.nodes[to]);
-		if (rival(x)) threat[to] = Math.max(threat[to], x.units - 1);
+		if (rival(x)) threat[to] = Math.max(threat[to], Math.min(most, x.units - 1));
 	}
 	for (const e of g.edges) {
 		for (const [x, y] of [[e.a, e.b], [e.b, e.a]])
 			if (travelKind(e, x, g.nodes[x]) !== "blocked") link(x, y);
 	}
+	// Airships and Roads go where no crossing does.
+	for (const x of g.nodes)
+		if (x.airships || x.crafts?.includes("roads"))
+			for (const r of skyways(g, x.id)) link(x.id, r.to, r.kind === "flight" ? lift(x) : Infinity);
 	if (style !== "classic")
 		return strategy(g, style, {
 			player,
@@ -252,6 +258,14 @@ function raise(n, reward, remaining) {
 // troops cost two ore, and a Keep sets the price of points.
 const troop = 2 / 3,
 	point = 0.5;
+// Places Airships here could strike that troops on foot can't reach.
+function flights(n, fly = n.airships) {
+	return skyways(game, n.id, undefined, fly).filter((r) => {
+		const b = game.nodes[r.to];
+		return r.kind === "flight" && b.owner !== n.owner && value(b) > 0;
+	}).length;
+}
+let game;
 // Each captain leans toward one branch.
 const tastes = { raider: "Rim", opportunist: "Rim", builder: "Valley", patient: "Valley", warden: "Hold" };
 function study(g, style, { remaining, holdings, exits, friend, defense, threatened, calm }) {
@@ -307,6 +321,14 @@ function study(g, style, { remaining, holdings, exits, friend, defense, threaten
 		chivalry: Math.min(remaining, 5) * troop * (g.ore[g.player] >= 10 ? 4 : 2),
 		monuments:
 			holdings.reduce((sum, n) => sum + level(n) - 0.8, 0) * (remaining + 1) * point,
+		// Somewhere new to strike, or a long way round to bring help.
+		skyships:
+			Math.min(6, holdings.reduce((sum, n) => sum + flights(n, 1), 0)) *
+			troop * 3 * Math.min(1, remaining / 3),
+		roads: Math.max(0, holdings.length - 3) * troop * Math.min(remaining, 5) * 0.6,
+		anchors:
+			(threatened * 2 * troop + (g.nodes.some((n) => n.airships && !friend(n)) ? 4 : 0)) *
+			Math.min(1, remaining / 3),
 	};
 	// A craft also opens the one behind it.
 	for (const [id, { needs }] of Object.entries(crafts).reverse())
@@ -638,10 +660,13 @@ function strategy(
 						consider({ ...o, joined }, score, count, "Join forces");
 				}
 				const alone = armor([a]);
+				// Airships carry only so many.
+				const flying = o.kind === "flight";
 				if (open < armorBonus(b)) islands.get(b.id)(strike(b), alone);
 				let score = tactics.attack(a.id, b.id);
 				const force = tactics.troops(),
-					count = Math.min(a.units - 1, enough(a, force));
+					count = Math.min(a.units - 1, enough(a, force), flying ? lift(a) : Infinity);
+				if (flying && !g.chance && !preview(g, a.id, o, count).wins) score = 0;
 				if (alone < armorBonus(b)) islands.get(b.id)(strike(b));
 				// Don't march out and leave the island for a rival's muster.
 				if (count && !holds(a, count) && exposed > armorBonus(a))
@@ -699,6 +724,7 @@ function strategy(
 					(free && g.orders === 1 && ore > cost ? 15 : 0) +
 					(o.unit === "rangers" ? (a.rangers ? 0 : Math.min(remaining, 6) * 0.7) : 0) +
 					(o.unit === "boarders" ? 1.2 : 0) +
+					(o.unit === "airships" ? Math.min(6, (a.airships ? 1 : 2.5) * flights(a, 1)) : 0) +
 					(o.unit === "falcons" && near ? 1.2 : 0) +
 					(o.unit === "sappers"
 						? Math.min(5, Math.max(-3, ...frontier.map((n) => armorBonus(n) - breach(a) - 2)))

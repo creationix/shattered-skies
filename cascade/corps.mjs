@@ -4,6 +4,14 @@
 // counts as. Everyone else counts as one.
 import { recruits, skilled } from "./crafts.mjs";
 export const corps = {
+	airships: {
+		name: "Airships",
+		craft: "skyships",
+		count: 1,
+		cost: 4,
+		carry: 4,
+		benefit: "Each flies 4 troops to any island two crossings away",
+	},
 	sappers: {
 		name: "Sappers",
 		craft: "blasting",
@@ -191,5 +199,7 @@ export const settle = (n) => {
 	}
 	station(n, left);
 };
+// How many troops this island's Airships can fly at once.
+export const lift = (n) => (n.airships ?? 0) * corps.airships.carry;
 // How much armor and guard a party knocks down.
 export const breach = (party) => (party.sappers ?? 0) * corps.sappers.breach;

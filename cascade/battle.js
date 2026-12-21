@@ -43,7 +43,7 @@ function deal(sides, fallen) {
 	return lost;
 }
 // What each kind wears, in what color, and how big it stands.
-const extras = ["wings", "bow", "shield", "helm", "keg"];
+const extras = ["wings", "bow", "shield", "helm", "keg", "balloon"];
 const looks = {
 	windriders: { wings: 0xffffff },
 	falcons: { wings: 0xd9a066, size: 0.92 },
@@ -55,6 +55,7 @@ const looks = {
 	sellswords: { helm: 0x8d99a3 },
 	boarders: { helm: 0xd8434e },
 	sappers: { keg: 0xffffff },
+	airships: { balloon: 0xffffff, size: 1.1 },
 };
 // Toy soldiers with big heads, so their faces still read on a phone. Parts in
 // white take the kingdom's color.
@@ -68,7 +69,8 @@ function model() {
 		bow = new Batch(),
 		shield = new Batch(),
 		helm = new Batch(),
-		keg = new Batch();
+		keg = new Batch(),
+		balloon = new Batch();
 	const white = 0xffffff,
 		tilt = (a) => new T.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
 	cloth.cylinder(V(0, 0.32, 0), 0.13, 0.25, 0.4, white, 8);
@@ -103,6 +105,10 @@ function model() {
 	keg.cylinder(V(0, 0.42, -0.36), 0.19, 0.19, 0.46, 0xa8663a, 8);
 	for (const y of [0.27, 0.57]) keg.cylinder(V(0, y, -0.36), 0.2, 0.2, 0.05, 0x39424a, 8);
 	keg.beam(V(0, 0.65, -0.36), V(0.08, 0.86, -0.36), 0.03, 0xffd257);
+	// An Airship is a little gasbag on ropes, striped in the kingdom's color.
+	balloon.blob(V(0, 1.85, -0.1), 0.42, 0.3, 0.58, 0xffffff);
+	balloon.box(V(0, 1.85, -0.1), 0.86, 0.1, 0.5, 0xffe6a3);
+	for (const x of [-0.22, 0.22]) balloon.beam(V(x, 1.6, -0.1), V(x * 0.6, 1.05, -0.05), 0.025, 0x7a5230);
 	for (const side of [1, -1]) {
 		const [root, tip, tail] = [
 			V(side * 0.06, 0.72, -0.3),
@@ -118,7 +124,7 @@ function model() {
 	);
 	for (let i = 0; i < 4; i++) bow.beam(arc[i], arc[i + 1], 0.06, 0x8a5a34);
 	bow.beam(arc[0], arc[4], 0.02, 0xfff4d8);
-	return { cloth, kit, eyes, crosses, spear, wings, bow, shield, helm, keg };
+	return { cloth, kit, eyes, crosses, spear, wings, bow, shield, helm, keg, balloon };
 }
 function swords(b) {
 	for (const a of [0.72, -0.72]) {
@@ -291,7 +297,7 @@ export function battlefield(parent, tv, land) {
 		if (plan) states.clear();
 		const most = max(guard.units, ...sides.map((s) => s.units)),
 			per = max(1, ceil(most / crowd));
-		const roads = sides.map(({ node, edge }) => land.road(node, edge));
+		const roads = sides.map(({ node, edge }) => land.road(node, edge, target));
 		const take = (spots, to, n) => {
 			spots.sort((a, b) => a.distanceToSquared(to) - b.distanceToSquared(to));
 			const own = spots.splice(0, n);
@@ -366,7 +372,7 @@ export function battlefield(parent, tv, land) {
 			if (name === "spear" && look.bow) matrix = nothing;
 			m.setMatrixAt(i, matrix);
 			color.set(0xffffff);
-			if (name === "cloth") color.set(tint);
+			if (name === "cloth" || name === "balloon") color.set(tint);
 			else if (look[name]) color.set(look[name]);
 			if (name !== "crosses") color.multiplyScalar(lit);
 			m.setColorAt(i, color);

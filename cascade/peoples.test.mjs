@@ -4,7 +4,8 @@ import { corps, enough, holding, power, stand, strike, survive, trains } from ".
 import { deal, found, people, peoples } from "./peoples.mjs";
 import { armorBonus, fit } from "./plots.mjs";
 import { surveyIsland } from "./crossing.js";
-import { buildCost, choices, donation, giftCost, issue, newMatch, owned, preview, troopIncome } from "./routes.mjs";
+import { buildCost, choices, donation, giftCost, issue, neutral, newMatch, owned, preview, routes, troopIncome } from "./routes.mjs";
+import { spread } from "./crafts.mjs";
 // Mixed garrisons of every kind add up the same way marching, holding and falling.
 const kinds = Object.keys(corps);
 for (let seed = 1; seed <= 400; seed++) {
@@ -130,3 +131,41 @@ assert.equal(armorBonus(play("stonefolk").home), armorBonus(base) + 4);
 	assert.equal(preview(g, home.id, o, 5).armor, armorBonus(b) - 3);
 }
 console.log("Peoples, powers and their troops passed");
+// The fourth row: Airships fly over gaps with a few troops, Roads join your
+// land, and Anchors keep Airships away.
+{
+	const g = found(newMatch(42, 4), Array(4).fill("stonefolk"));
+	const home = owned(g)[0];
+	g.orders = 9;
+	const ground = new Set(routes(g, home.id).filter((r) => r.kind !== "blocked").map((r) => r.to));
+	Object.assign(home, { units: 20, airships: 1 });
+	const flights = choices(g, home.id).filter((o) => o.kind === "flight");
+	assert.ok(flights.length >= 2);
+	for (const o of flights) assert.ok(!ground.has(o.to) && o.edge === undefined);
+	const o = flights.find((o) => g.nodes[o.to].owner === neutral) ?? flights[0],
+		b = g.nodes[o.to];
+	delete b.ruin;
+	Object.assign(b, { owner: neutral, units: 1, crafts: undefined });
+	assert.equal(preview(g, home.id, o).count, 4);
+	assert.equal(preview(g, home.id, o, 5).error, "Invalid force");
+	assert.equal(issue(g, home.id, o, 4).wins, true);
+	assert.deepEqual([home.units, home.airships, b.owner], [16, undefined, 0]);
+	// No more Airships, no more flights. Roads take over between your own land.
+	assert.ok(!choices(g, home.id).some((o) => o.kind === "flight"));
+	const beside = g.nodes[[...ground].find((id) => g.nodes[id].owner === neutral && routes(g, id).some((r) => r.to === b.id && r.kind !== "blocked"))];
+	if (beside) {
+		beside.owner = 0;
+		g.crafts[0].push("roads");
+		spread(g);
+		assert.ok(choices(g, home.id).some((o) => o.kind === "road" && o.to === b.id));
+		assert.ok(!choices(g, home.id).some((o) => o.kind === "road" && g.nodes[o.to].owner !== 0));
+	}
+	// Anchored islands of others are out of the Airships' reach.
+	home.airships = 1;
+	for (const n of g.nodes) if (n.owner === neutral) n.owner = 1;
+	g.crafts[1].push("anchors");
+	spread(g);
+	assert.ok(!choices(g, home.id).some((o) => o.kind === "flight" && g.nodes[o.to].owner !== 0));
+	assert.equal(armorBonus(owned(g, 1).find((n) => n.home)), 1 + 1 + 3 + 2); // Guard, Ramparts, Stonefolk, Anchors
+}
+console.log("Airships, Roads and Anchors passed");

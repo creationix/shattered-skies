@@ -117,7 +117,7 @@ export function breakout(g, a) {
 	for (const route of routes(g, a.id)) {
 		const b = g.nodes[route.to];
 		if (b.owner === g.player || protectedKeep(g, b)) continue;
-		const repair = g.edges[route.edge].broken;
+		const repair = g.edges[route.edge]?.broken;
 		if (route.kind === "blocked" && !repair) continue;
 		const armor = armorBonus(b),
 			memo = new Map();
