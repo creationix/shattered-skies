@@ -5,12 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL(".", import.meta.url));
+// The compiler is pinned in ./versions, so the modules are the same bytes wherever they're built.
+const encantis = process.env.ENCANTIS || "encantis";
+const want = readFileSync(join(dir, "versions"), "utf8").match(/^ENCANTIS_VERSION=(.+)$/m)[1];
+const have = execFileSync(encantis, ["--version"], { encoding: "utf8" }).split(" ")[1];
+if (have !== want)
+	throw Error("needs encantis " + want + " (encantis/versions), found " + have);
 const tmp = mkdtempSync(join(tmpdir(), "skies-"));
 try {
 	for (const name of ["terrain", "tactics", "town"]) {
 		const path = join(tmp, name + ".wasm");
 		execFileSync(
-			process.env.ENCANTIS || "encantis",
+			encantis,
 			["wasm", name + ".ents", "--release", "-o", path],
 			{ cwd: dir, stdio: "inherit" },
 		);
