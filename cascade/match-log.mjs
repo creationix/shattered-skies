@@ -111,7 +111,8 @@ export function keep(log) {
 // One durable entry per finished game, independent of the active match save.
 // A vote can replace the queued packet while its first request is in flight.
 const prefix = "skies-pending-v1-";
-export function reports() {
+// may() asks the player's choice just before anything is kept or sent.
+export function reports(may) {
 	const pending = new Map();
 	let sending = false,
 		retry,
@@ -122,7 +123,7 @@ export function reports() {
 		}
 	} catch {}
 	async function flush() {
-		if (sending || !navigator.onLine || !pending.size) return;
+		if (sending || !may() || !navigator.onLine || !pending.size) return;
 		sending = true;
 		clearTimeout(retry);
 		for (const [key, body] of [...pending]) {
@@ -157,8 +158,9 @@ export function reports() {
 	window.addEventListener("online", flush);
 	window.addEventListener("pageshow", flush);
 	flush();
-	return (game, rating = null) => {
-		const body = JSON.stringify({ game, rating });
+	return (game) => {
+		if (!may()) return;
+		const body = JSON.stringify({ game, rating: null });
 		const key = prefix + game.id;
 		pending.set(key, body);
 		try {

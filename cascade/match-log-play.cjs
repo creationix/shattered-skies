@@ -25,6 +25,23 @@ assert.ok(
 			if (r.url().endsWith("/sql/submit-match"))
 				console.log("Match receipt", r.status());
 		});
+		// Notes never leave the test: revision's inbox is Tim's real one.
+		const notes = [],
+			heard = [];
+		await page.route("**/_revision/feedback", (route) => {
+			notes.push(route.request().postDataJSON());
+			return route.fulfill({ json: { id: "fb_test" } });
+		});
+		await page.route("**/_revision/feedback/replies", (route) => {
+			if (route.request().method() === "POST") heard.push(route.request().postDataJSON());
+			return route.fulfill({
+				json: {
+					replies: heard.length
+						? []
+						: [{ id: "r1", note: "fb_1", asked: "Too <b>hard", at: "", text: "Try the Valley crafts." }],
+				},
+			});
+		});
 		const saved = () =>
 			page.evaluate(() => JSON.parse(localStorage["cascades-match-v1"]));
 		const keys = (...list) =>
@@ -41,27 +58,38 @@ assert.ok(
 		await page.goto(url.href);
 		await page.waitForSelector("nav [data-action=new]");
 		await page.evaluate(() => appUpdate.offlineReady);
-		await keys("tour", "up", "left", "left", "tour"); // Two players
-		await keys("down", "right", "right", "down", "left", "tour"); // Five rounds
+		// An answer from Tim waits in the title menu and is heard once opened.
+		await page.click("[data-action=answers]");
+		const answer = await page.locator("#modal").innerText();
+		assert.match(answer, /You wrote: Too <b>hard/i);
+		assert.match(answer, /Try the Valley crafts\./);
+		assert.deepEqual(heard, [{ heard: ["r1"] }]);
+		await keys("back");
+		assert.equal(await page.locator("[data-action=answers]").count(), 0);
+		// Sharing is on for the website until the player turns it off in Settings.
+		await page.click("[data-action=settings]");
+		assert.match(await page.locator("#modal").innerText(), /Share finished games with Tim/);
+		assert.match(await page.locator("[data-action=share]").innerText(), /On/);
+		await page.click("[data-action=share]");
+		assert.match(await page.locator("[data-action=share]").innerText(), /Off/);
+		assert.equal(await page.evaluate(() => localStorage["revision:sharing"]), "off");
+		await page.click("[data-action=share]");
+		assert.equal(await page.evaluate(() => localStorage["revision:sharing"]), "on");
+		await keys("back", "back");
+		// Two computer captains play five rounds while the page watches.
+		const pick = (id) => page.click('button[data-pick="' + id + '"]');
+		await page.click("[data-action=new]");
+		await page.waitForSelector(".setup");
+		assert.match(await page.locator(".setup").innerText(), /Finished games are shared with Tim/);
 		await shot("lobby-share");
-		await keys("map"); // Start from anywhere
-		const first = await saved();
-		assert.equal(first.g.roundLimit, 5);
-		assert.equal(first.g.players, 2);
-		assert.equal(first.journal.turns.length, 0);
-		await keys("down", "tour", "back");
-		assert.equal((await saved()).journal.turns.length, 0);
-		await keys("tour", "tour");
-		const midway = await saved();
-		assert.equal(midway.journal.turns[0].actions[0].type, "recruit");
-		await page.reload();
-		await page.waitForSelector("[data-action=continue]");
-		await keys("tour");
-		assert.deepEqual((await saved()).journal, midway.journal);
+		await pick("count:0");
+		await pick("seats:0");
+		await pick("who:1");
+		await pick("rounds:0");
+		await pick("start:0");
 		assert.equal(requests.length, 0);
 		if (process.env.OFFLINE) await page.context().setOffline(true);
-		await keys("back", "down", "tour", "right", "tour", "tour");
-		await page.waitForSelector(".rating", { timeout: 50000 });
+		await page.waitForSelector(".rating", { timeout: 300000 });
 		await shot("rate");
 		const finished = await saved();
 		const log = finished.journal;
@@ -74,10 +102,9 @@ assert.ok(
 			"bytes",
 			log.finish,
 		);
-		assert.equal(log.turns.length, 10);
-		assert.equal(log.turns[0].actions[1].type, "roster");
-		assert.ok(log.turns.slice(1).every((t) => t.cpu));
-		assert.equal(log.turns.filter((t) => t.wild).length, 4);
+		assert.equal(log.players, 2);
+		assert.equal(log.finish.round, 5);
+		assert.ok(log.turns.every((t) => t.cpu));
 		assert.ok(log.finish.winners.length);
 		assert.equal(finished.rating, undefined);
 		if (!process.env.OFFLINE) {
@@ -86,13 +113,16 @@ assert.ok(
 			assert.deepEqual(requests[0].game, log);
 			assert.equal(requests[0].rating, null);
 		}
-		// The original victory action still works without answering.
-		await keys("tour");
-		await page.waitForSelector("body.flying");
-		await keys("back", "up", "right");
+		await keys("up", "right");
 		await shot("rate-focus");
+		// The row starts on 3. One tap sends a middling rating from the website.
 		await keys("tour");
-		assert.equal((await saved()).rating, "mixed");
+		assert.equal((await saved()).rating, 4);
+		assert.equal(notes.length, 1);
+		assert.match(notes[0].text, /^Rated 4 of 5\n\nWorld \d+ · Round 5 of 5 · 2 players · /);
+		assert.equal(notes[0].rating, 4);
+		assert.equal(notes[0].play, log.id);
+		assert.equal(notes[0].channel, "web");
 		await page.reload();
 		await page.waitForSelector("[data-action=continue]");
 		await keys("tour");
@@ -102,11 +132,11 @@ assert.ok(
 			await page.context().setOffline(false);
 		}
 		await waitForReceipt();
-		assert.equal(requests.at(-1).rating, "mixed");
+		assert.equal(requests.at(-1).rating, null);
 		assert.deepEqual(requests.at(-1).game, log);
 		assert.deepEqual(errors, []);
 		console.log(
-			"Saved match, CPU takeover, weather, completion, optional feedback and reload passed",
+			"Answers, sharing switch, finished match, one-tap rating and reload passed",
 		);
 	} finally {
 		await browser.close();

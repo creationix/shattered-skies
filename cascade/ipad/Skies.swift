@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import StoreKit
 
 @main
 final class Skies: UIResponder, UIApplicationDelegate {
@@ -44,7 +45,21 @@ final class GameView: UIViewController, WKNavigationDelegate {
         game.allowsLinkPreview = false
         view = game
         let gameURL = Bundle.main.url(forResource: "Kingdoms", withExtension: "html")!
-        game.loadFileURL(gameURL, allowingReadAccessTo: gameURL)
+        // Where feedback goes, and which build this is, before the page's scripts run.
+        // TestFlight and the store share a build, so ask now. When in doubt it's the store's.
+        Task { @MainActor in
+            var channel = "store"
+            if case .verified(let app)? = try? await AppTransaction.shared, app.environment != .production {
+                channel = "test"
+            }
+            #if DEBUG
+            channel = "test"
+            #endif
+            config.userContentController.addUserScript(WKUserScript(
+                source: "globalThis.revisionOrigin = 'https://shattered-skies.revision.site'; globalThis.revisionChannel = '\(channel)'",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            game.loadFileURL(gameURL, allowingReadAccessTo: gameURL)
+        }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()

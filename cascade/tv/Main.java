@@ -27,7 +27,8 @@ public class Main extends Activity {
   view.getSettings().setJavaScriptEnabled(true);
   view.getSettings().setMediaPlaybackRequiresUserGesture(false);
   view.getSettings().setDomStorageEnabled(true);
-  view.getSettings().setBlockNetworkLoads(true);
+  // The page is whole in the package. The network is only for a note the player sends.
+  view.getSettings().setBlockNetworkLoads(false);
   view.getSettings().setAllowFileAccess(false);
   view.getSettings().setAllowContentAccess(false);
   view.setSoundEffectsEnabled(false);
@@ -41,7 +42,9 @@ public class Main extends Activity {
   boolean tv = uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
       getPackageManager().hasSystemFeature("android.software.leanback");
   String gameUrl = "file:///android_asset/kingdoms.html?native" +
-      (tv ? "&tv" : "&touch") + (paired ? "&pad" : "");
+      (tv ? "&tv" : "&touch") + (paired ? "&pad" : "") +
+      // Only a copy no store installed counts as a test build.
+      "&channel=" + (getPackageManager().getInstallerPackageName(getPackageName()) == null ? "test" : "store");
   boolean benchmark = getIntent().getBooleanExtra("benchmark",false);
   view.setWebViewClient(new WebViewClient(){
    @Override public boolean onRenderProcessGone(WebView dead, RenderProcessGoneDetail detail) {

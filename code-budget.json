@@ -12,6 +12,7 @@
     "cascade/sound/instruments.js",
     "cascade/match-log.test.mjs",
     "cascade/match-log-play.cjs",
+    "cascade/feedback-play.cjs",
     "cascade/audio.test.cjs",
     "cascade/bloom-play.cjs",
     "cascade/browser-pad.test.cjs",

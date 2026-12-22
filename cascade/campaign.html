@@ -58,6 +58,9 @@ body.reading footer,body.reading header,body.reading #labels{visibility:hidden}
 @media (hover:hover){#modal button.menuItem:hover{box-shadow:inset 0 0 0 1px #ffda8b}}
 #order[hidden]{display:none}
 #modal p{margin:.6em 0}
+#modal textarea{display:block;width:100%;height:5.4em;margin-top:.35em;padding:.5em .8em;border:0;border-radius:.25em;background:#19364d;color:inherit;font:inherit;resize:none;outline:0;-webkit-user-select:text;user-select:text}
+#modal textarea.selected,#modal textarea:focus{box-shadow:inset 0 0 0 .15em #ffda8b}
+#modal textarea::placeholder{color:#b9cbd6}
 #battle{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:8;color:#ffdf99;pointer-events:none}
 #battle.story{top:50%;transform:translate(-50%,-50%);background:linear-gradient(140deg,#173a4a,#09182b);box-shadow:0 0 0 100vmax #06152588;width:min(35em,86vw);padding:1.6em 2em;border-top:4px solid #efbf62;pointer-events:auto}
 #battle h1{font-size:2em;margin:.35em 0}

@@ -39,6 +39,11 @@ final class Game: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.addUserScript(WKUserScript(
             source: "window.skiesNative = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Where feedback goes, and whether this copy came from the App Store or was built by hand.
+        let store = FileManager.default.fileExists(atPath: Bundle.main.appStoreReceiptURL?.path ?? "")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "globalThis.revisionOrigin = 'https://shattered-skies.revision.site'; globalThis.revisionChannel = '\(store ? "store" : "test")'",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if checking {
             config.websiteDataStore = .nonPersistent()
             config.userContentController.addUserScript(WKUserScript(

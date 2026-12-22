@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="studio.roama.cascades" android:versionName="2.7" android:versionCode="21">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+<uses-permission android:name="android.permission.INTERNET"/>
 <application android:label="Shattered Skies" android:icon="@mipmap/skies" android:roundIcon="@mipmap/skies" android:banner="@drawable/banner" android:appCategory="game" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:hardwareAccelerated="true">
 <!-- Google TV can start MAIN again even when a paused game is in the task. -->
 <activity android:name=".Main" android:launchMode="singleTask" android:label="Shattered Skies" android:icon="@mipmap/skies" android:banner="@drawable/banner" android:exported="true" android:screenOrientation="landscape">

@@ -7,6 +7,7 @@ import {
 	keep,
 	reports,
 } from "./match-log.mjs";
+import { inbox, revision } from "./feedback.mjs";
 import { lockPageZoom } from "./web-app.js";
 import { mapBenchmark } from "./map-benchmark.js";
 import {
@@ -147,13 +148,39 @@ const website =
 const recording = persist && !params.has("benchmark"),
 	appVersion = updates?.current ?? SKIES_VERSION;
 // The desktop, TV and tablet packages and test boards never send games.
-const submit =
-	website && updates && !params.has("native") && !params.has("benchmark")
-		? reports()
-		: null;
+// The website sends them while the player's choice in Settings allows it.
+let submit = null,
+	sharing;
+if (website && updates && !params.has("native") && !params.has("benchmark"))
+	revision("sharing").then((m) => {
+		sharing = m.sharing;
+		submit = reports(() => sharing.on);
+		if (mode === "lobby" || mode === "menu") drawModal();
+	}, () => {});
 let journal,
 	rating = null,
 	vote = -1;
+// Notes for Tim: a form in Settings, and a rating when a match ends.
+const notes = inbox(website, params.get("channel"));
+const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+// Tim's answers wait in the title menu until they're read. A native app's copy reads none.
+let answers = [];
+const heard = () =>
+	revision("feedback").then(({ feedback }) => feedback.heard(answers.map((a) => a.id)), () => {});
+if (website && persist)
+	revision("feedback")
+		.then(({ feedback }) => feedback.replies())
+		.then((list) => {
+			answers = list;
+			if (mode === "menu") drawModal();
+		}, () => {});
+const thanks = "Thanks: Tim will see it.";
+let note = "",
+	stars = 0,
+	noteFrom,
+	noteStatus = "",
+	rateError = "",
+	typing = false;
 const resumeKey = "skies-update-v1";
 let updating = false,
 	updateError = "",
@@ -434,9 +461,19 @@ function menu() {
 			["ambience", "Island ambience", ambienceSetting()],
 			["anthem", "Victory music", anthemSetting()],
 			["tips", "First-match tips", tipsOn() ? "On" : "Off"],
+			...(submit ? [["share", "Share finished games", sharing.on ? "On" : "Off"]] : []),
 			...(!atTitle && fixed(g) && !g.done
 				? [["split", "Switch to free-for-all"]]
 				: []),
+			...(notes ? [["feedback", "Send feedback"]] : []),
+			["return", "Back"],
+		];
+	if (menuPage === "answers") return [["return", "Back"]];
+	if (menuPage === "feedback")
+		return [
+			["stars", "Rating", stars ? stars + " of 5" : "None"],
+			["note"],
+			["send", "Send"],
 			["return", "Back"],
 		];
 	if (atTitle)
@@ -447,6 +484,7 @@ function menu() {
 			["fly", "Fly the Isles"],
 			["settings", "Settings"],
 			...(website ? [["website", "Back to website"]] : []),
+			...(answers.length ? [["answers", "Tim answered your note"]] : []),
 		];
 	if (menuPage === "restart")
 		return [
@@ -515,13 +553,25 @@ function menuPanel() {
 			? "Restart this map?"
 			: menuPage === "settings"
 				? "Settings"
-				: "World " + g.seed;
+				: menuPage === "feedback"
+					? "Send feedback"
+					: menuPage === "answers" ? "Tim answered"
+					: "World " + g.seed;
 	const detail =
 		menuPage === "restart"
 			? "Replace this match and return to round one with the same players and map."
-			: menuPage === "settings" && offlineReady
-				? "Ready to play offline"
-				: menuPage === "main" ? updateError : "";
+			: menuPage === "settings"
+				? (submit
+						? "Share finished games with Tim, who makes this game. Sends the moves, the scores and the game’s version, with no name or account."
+						: "") + (offlineReady ? " Ready to play offline" : "")
+				: menuPage === "answers"
+					? answers
+							.map((a) => "<small>You wrote: " + esc(a.asked) + "</small><br>" + esc(a.text))
+							.join("</p><p>")
+				: menuPage === "feedback"
+					? noteStatus ||
+						"Tim, who makes this game, reads every note. It goes with the world, round, controls and game version, and no name or account."
+					: menuPage === "main" ? updateError : "";
 	return (
 		"<small>" +
 		(menuPage === "main"
@@ -532,9 +582,14 @@ function menuPanel() {
 		"</h1>" +
 		(detail ? "<p>" + detail + "</p>" : "") +
 		menu()
-			.map(
-				([action, label, value], i) =>
-					'<button class="menuItem ' +
+			.map(([action, label, value], i) =>
+				action === "note"
+					? '<textarea id="note" maxlength="3800" placeholder="What worked? What got in the way?" class="' +
+						(i === row ? "selected" : "") +
+						'">' +
+						esc(note) +
+						"</textarea>"
+					: '<button class="menuItem ' +
 					(i === row ? "selected" : "") +
 					'" data-action="' +
 					action +
@@ -544,7 +599,7 @@ function menuPanel() {
 					label +
 					(value
 						? "<span>" +
-							(menuPage === "settings" ? "◀　" + value + "　▶" : value) +
+							(menuPage === "main" ? value : "◀　" + value + "　▶") +
 							"</span>"
 						: "") +
 					"</button>",
@@ -556,20 +611,25 @@ function menuKey(k, step, arrow) {
 	const options = menu(),
 		action = options[row][0];
 	const adjust = k === "left" || k === "right";
+	typing = false;
 	if (k === "back" || (k === "tour" && action === "return")) {
 		if (menuPage === "main" && atTitle) {
 			row = 0;
 			return;
 		}
-		if (menuPage === "main") resumeMatch();
-		else {
-			const parent = menuPage;
+		// The form from the final score goes back to it.
+		if (menuPage === "main" || (menuPage === "feedback" && !noteFrom)) {
 			menuPage = "main";
-			row = menu().findIndex(([id]) => id === parent);
+			resumeMatch();
+		} else {
+			const parent = menuPage;
+			menuPage = noteFrom && parent === "feedback" ? noteFrom : "main";
+			if (parent === "answers") answers = [];
+			row = Math.max(0, menu().findIndex(([id]) => id === parent));
 		}
 		return;
 	}
-	if (arrow && !(adjust && menuPage === "settings" && options[row][2])) {
+	if (arrow && !(adjust && menuPage !== "main" && options[row][2])) {
 		row = wrap(row + step, options.length);
 		return;
 	}
@@ -617,10 +677,28 @@ function menuKey(k, step, arrow) {
 			draftLobby ??= lobby(g, newSeed());
 			mode = "lobby";
 			break;
+		case "answers":
+			// Opening them is hearing them.
+			void heard();
 		case "settings":
 		case "restart":
 			menuPage = action;
 			row = 0;
+			break;
+		case "share":
+			sharing.set(!sharing.on);
+			break;
+		case "feedback":
+			openFeedback("settings", 0);
+			break;
+		case "stars":
+			stars = wrap(stars + (k === "left" ? -1 : 1), 6);
+			break;
+		case "note":
+			typing = true;
+			break;
+		case "send":
+			if (k === "tour") sendNote();
 			break;
 		case "combat":
 			g.chance = !g.chance;
@@ -655,6 +733,44 @@ function menuKey(k, step, arrow) {
 			start(g.seed);
 			return true;
 	}
+}
+function openFeedback(from, n) {
+	noteFrom = from;
+	stars = n;
+	noteStatus = "";
+	menuPage = "feedback";
+	mode = "menu";
+	row = n ? 1 : 0;
+}
+// What the server can't know, with nothing personal: the match and the build.
+const tell = (text, n) =>
+	notes.send(
+		text +
+			"\n\n" +
+			(atTitle && !hasSave
+				? ""
+				: "World " + g.seed + " · Round " + g.round + " of " + roundLimit(g) +
+					" · " + g.players + " players · ") +
+			input.name + " · " + SKIES_VERSION,
+		{ rating: n || undefined, play: journal?.id },
+	);
+function sendNote() {
+	const text = note.trim() || (stars ? "Rated " + stars + " of 5" : "");
+	if (noteStatus === "Sending…") return;
+	noteStatus = text ? "Sending…" : "Write a note or choose a rating.";
+	if (text)
+		void tell(text, stars).then((sent) => {
+			noteStatus = sent.ok ? thanks : sent.error;
+			if (sent.ok) {
+				note = "";
+				stars = 0;
+				row = 3;
+				// A note sent from the final score answers its rating too.
+				if (!noteFrom) rating = "sent";
+				save();
+			}
+			if (mode === "menu" && menuPage === "feedback") drawModal();
+		});
 }
 function openMenu() {
 	menuPage = "main";
@@ -2318,38 +2434,44 @@ function continueAfterOrder() {
 	drawUI();
 }
 // The normal victory controls stay active until someone chooses to rate.
-const ratings = ["yes", "mixed", "no"];
 function ratingPanel() {
-	if (rating) return cell("Match feedback", "Thanks for playing!");
+	if (rating) return cell("Match feedback", thanks);
+	let picks = "";
+	for (let n = 1; n <= 5; n++)
+		picks +=
+			'<button data-key="rate-' + n + '" class="' +
+			(vote === n - 1 ? "selected" : "") + '">' + n + "</button>";
 	return (
-		'<div class="rating"><small>Was this a good game? · Optional</small>' +
-		ratings
-			.map(
-				(value, i) =>
-					'<button data-key="rate-' +
-					value +
-					'" class="' +
-					(vote === i ? "selected" : "") +
-					'">' +
-					["Yes", "So-so", "No"][i] +
-					"</button>",
-			)
-			.join("") +
-		"</div>"
+		'<div class="rating"><small>' +
+		(rateError || "How was this game? 1 to 5 · Optional") +
+		"</small>" + picks + "</div>"
 	);
 }
 function rateMatch(k) {
-	if (!submit || !journal?.finish || rating) return false;
-	const choice = ratings.find((value) => k === "rate-" + value);
+	if (!notes || !journal?.finish || rating) return false;
+	const choice = /^rate-[1-5]$/.test(k) && +k[5];
 	if (choice || (vote >= 0 && k === "tour")) {
-		rating = choice || ratings[vote];
+		const n = choice || vote + 1;
 		vote = -1;
-		save();
-		submit(journal, rating);
-	} else if (k === "up") vote = 0;
+		rateError = "";
+		// A store build sends only from Send, and a 1 or a 5 asks why.
+		if (notes.channel === "store" || n === 1 || n === 5) openFeedback(null, n);
+		else {
+			rating = n;
+			save();
+			void tell("Rated " + n + " of 5", n).then((sent) => {
+				if (!sent.ok) {
+					rating = null;
+					rateError = sent.error;
+					save();
+				}
+				if (mode === "done") drawUI();
+			});
+		}
+	} else if (k === "up") vote = 2;
 	else if (vote < 0) return false;
 	else if (k === "left" || k === "right")
-		vote = wrap(vote + (k === "left" ? -1 : 1), ratings.length);
+		vote = wrap(vote + (k === "left" ? -1 : 1), 5);
 	else if (k === "back" || k === "down") vote = -1;
 	return true;
 }
@@ -2462,7 +2584,9 @@ function drawModal() {
 			input,
 			(!atTitle || hasSave) && !g.done,
 			submit
-				? "When the game ends, we send turns and scores to the developer for balancing. Rating the game is optional."
+				? sharing.on
+					? "Finished games are shared with Tim, who makes this game: the moves, the scores and the version, with no name or account. Settings turns it off."
+					: ""
 				: "",
 		);
 		$("keys").hidden = true;
@@ -2482,6 +2606,20 @@ function drawModal() {
 	if (mode === "menu") {
 		modal.innerHTML = menuPanel();
 		if (touching()) $("keys").hidden = $("order").hidden = true;
+		const box = $("note");
+		if (box) {
+			box.oninput = () => (note = box.value);
+			box.onfocus = () => {
+				typing = true;
+				row = 1;
+				modal.querySelector(".selected")?.classList.remove("selected");
+				box.classList.add("selected");
+			};
+			if (typing) {
+				box.focus();
+				box.selectionStart = note.length;
+			}
+		}
 	}
 	if (mode === "help")
 		modal.innerHTML = guide(
@@ -2759,7 +2897,7 @@ function drawUI(snap = false) {
 	} else if (mode === "done") {
 		bar = cell("Final score", resultLabel()) + recap();
 		drawAwards();
-		if (submit && journal?.finish) bar += ratingPanel();
+		if (notes && journal?.finish) bar += ratingPanel();
 		buttons = [
 			["left", "◀"],
 			[
@@ -2772,11 +2910,11 @@ function drawUI(snap = false) {
 		if (vote >= 0)
 			buttons = [
 				["left", "◀"],
-				["tour", input.confirm + "  Send rating"],
+				["tour", input.confirm + "  Rate"],
 				["right", "▶"],
 				["back", input.cancel + "  Cancel"],
 			];
-		else if (submit && journal?.finish && !rating)
+		else if (notes && journal?.finish && !rating)
 			buttons.push(["up", "▲  Rate game"]);
 	}
 	if (mode === "cpu") {
@@ -3153,6 +3291,15 @@ function key(k, fromPad = false) {
 	return true;
 }
 window.onkeydown = (e) => {
+	// Keys in the feedback box are typing. Escape or Tab moves on to Send.
+	if (e.target.id === "note") {
+		if (e.key === "Escape" || e.key === "Tab") {
+			e.preventDefault();
+			e.target.blur();
+			window.tvAction("down");
+		}
+		return;
+	}
 	if (!tv) useDevice(keyboard);
 	if (
 		device === keyboard &&
@@ -3195,7 +3342,7 @@ function useDevice(next, target) {
 	input = next;
 	resetAxes();
 	// Keep a pressed button in the DOM until its click draws the next screen.
-	if (target?.closest?.("button,input")) return;
+	if (target?.closest?.("button,input,textarea")) return;
 	// A full redraw during a computer move would interrupt troop travel.
 	if (watching() && !confirmScreen()) {
 		if (mode === "cpu") $("keys").innerHTML = keys(cpuButtons());

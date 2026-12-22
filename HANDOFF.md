@@ -79,7 +79,15 @@ From the last 8,000-match run (win share against a fair 100, about ±5):
 3. The first player gets no introduction to their people when the match starts. Later players see it on their pass screen.
 4. Island labels overlap when fully zoomed out with ten players.
 5. Tapping a bridge or waterfall on touch still recenters the camera.
-6. Finished matches post to `/_revision/sql/submit-match` from the web only. Native apps keep them on the device. Sending from native apps waits on Revision allowing cross-origin calls to that action (requested through the Revision agent's feedback, per AGENTS.md).
+6. Finished matches post to `/_revision/sql/submit-match` from the web only, while "Share finished games" in Settings is on (revision's `/_revision/sharing.js` keeps the choice). Native apps keep them on the device. To send from native apps too, name the action in `cors` in `revision-config.json` (see Revision's config.md and telemetry.md) and give the shells a sharing switch of their own.
+7. `submit-match` still follows the older shape: it counts by `$_visitor` and keeps a `rating` column that nothing writes any more. Revision's telemetry.md asks for limits by day and no visitor id. Read the old ratings, back up main, then reshape it.
+8. On the Android TVs the feedback note is typed with the on-screen keyboard. Check on a real TV that the box takes focus and the keyboard opens.
+
+## Feedback from players
+
+Notes and ratings go to Tim's one Revision inbox, with no table of the game's own (`feedback.mjs`, and Revision's telemetry.md). "Send feedback" is in Settings, and a 1 to 5 row is on the final score. The website and hand-installed builds send a 2, 3 or 4 on one tap. A 1 or 5 opens the form to ask why. A store build sends only from Send. Tim's answers show in the title menu on the website.
+
+Each native shell says where the game lives and which build it is: the Mac and iPad apps set `globalThis.revisionOrigin` and `revisionChannel` before the page runs, and the Android app adds `&channel=` to the address. The Android app now has the internet permission for this. Browser tests stub the inbox (`feedback-play.cjs`): never send a real note from a test.
 
 ### Ideas not built yet
 
