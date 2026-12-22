@@ -39,7 +39,7 @@ A rule change usually touches `routes.mjs` and `captain.mjs`, plus a test in `pe
   - `cascade/tools/remote-suite.sh [tests…]` copies the checkout there, packs it and runs every test, or the ones named. Add `PATIENT=1` when that machine is busy. Light tests such as `node crafts.test.mjs` are fine locally.
   - `cascade/tools/balance-lab.sh <name> 50 40 2=2 3=3 4=4 10=10` plays 8,000 computer matches there and prints each people's win rate against a fair share (100), which crafts get learned, troops trained and first moves.
 - **Preview:** `npm run preview` in `cascade/` (background), as AGENTS.md says.
-- **Before committing:** run the tests, copy back the packed `cascade/Kingdoms.html` and `site/play/index.html` (or pack locally), and run `node code-budget.mjs --update` from the root.
+- **Before committing:** run the tests, copy back the packed `cascade/Kingdoms.html` and `site/play/index.html` (or pack locally), and run `node code-budget.mjs` from the root. If it fails, first make something smaller; raise it with `--update` only after asking the owner (Revision's practices.md asks for this; it was skipped during the December work, which raised it from 127k to 133k tokens).
 - **Release:** `npm run release` in `cascade/`, then `PLAY_URL=https://shattered-skies.revision.site/play/ node web-app-play.cjs` on the remote, then `cascade/tools/install-devices.sh` with the device lists (it explains its settings at the top). The owner's standing wish has been: commit and push to main often, and install on all six devices after each milestone.
 - `?test` in the URL turns off saving, so scripts that load a prepared save must leave it out.
 - Never run `match-log-play.cjs` against main: it submits synthetic games to the live database.
