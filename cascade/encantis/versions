@@ -1,4 +1,4 @@
 # The compiler that builds the .wasm.js modules, pinned: build.mjs refuses any other
 # version. Change it here, run npm run encantis, and commit what it writes along
 # with this file.
-ENCANTIS_VERSION=0.9.0
+ENCANTIS_VERSION=0.9.1
