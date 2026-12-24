@@ -3,11 +3,11 @@
 def limit = 84
 type Land = (units: f64, armor: f64, points: f64, prize: f64, target: bool, acts: bool,
   incoming: f64, source: u32, runner: f64, exits: u32#(limit + 1))
-data lands: [*]mut Land = mut [Land(0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0, 0.0, 0); limit]
-// Each land's exits, in a row of limit. begin, island and link assert that
-// every index is in range.
-data paths: [*]mut [limit]u32 = mut [[0:u32; limit]; limit]
-global size: u32 = 0
+data lands: *mut [limit]Land = mut [Land(0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0, 0.0, 0); limit]
+// Each land's exits, in a row of limit. Every index is compared with size or
+// limit first, which proves it: no access is unchecked.
+data paths: *mut [limit][limit]u32 = mut [[0:u32; limit]; limit]
+global size: u32#(limit + 1) = 0
 global chance: bool = false
 global second: bool = false
 global late: bool = false
@@ -49,7 +49,7 @@ export func link(a: u32, b: u32) {
   let source = land(a)
   let dest = land(b)
   let e = source.exits
-  assert e < limit
+  assert a < size && e < limit
   paths[a][e] = b
   source.exits = e + 1
   if source.acts {
@@ -79,6 +79,7 @@ func probability(sent: f64, d: f64) -> f64 {
 }
 // How much does a transfer or recruitment unlock? Only reward new frontiers.
 export func opening(i: u32, units: f64) -> (best: f64) {
+  assert i < size
   let a = land(i)
   best = 0.0
   for j in a.exits {
@@ -93,6 +94,7 @@ export func opening(i: u32, units: f64) -> (best: f64) {
 func continuation(i: u32, survive: f64) -> (best: f64) {
   best = 0.0
   return when !second || survive <= 1.0
+  assert i < size
   let b = land(i)
   for j in b.exits {
     let dest = paths[i][j]
@@ -163,12 +165,12 @@ global sides: u32#(most + 1) = 0
 global me: u32#most = 0
 export func standings(count: u32, player: u32) {
   assert count <= most && player < count
-  me = player as u32#most
+  me = player
   sides = count
 }
 export func score_for(side: u32, points: f64) {
   assert side < sides
-  scores[side as u32#most] = points
+  scores[side] = points
 }
 func share(victim: u32, gain: f64) -> f64 {
   let mine = scores[me] + gain

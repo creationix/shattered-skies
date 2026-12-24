@@ -167,6 +167,9 @@ body.stack #keys>*{direction:ltr;min-height:44px!important}body.stack #keys>span
 body.stack footer{left:24vw;right:20vw}body.stack #order{padding-top:.45em;padding-bottom:.45em}
 body.far .token{font-size:max(.8em,11px);padding:.08em .4em}body.far .token:not(.dest) .gains b:not(.pts),body.far .gains .pts small{display:none}
 .token.candidate{box-shadow:0 0 0 .19em #081c2aaa,0 0 .7em var(--color);z-index:1}
+/* Only the island pointed at tells its whole story. The rest show their troops, and Whole world keeps the points. */
+body:not(.wide) .token:is(.candidate,.neighbor) :is(.gains,.level,.reach){display:none}
+body:not(.wide) .token:is(.candidate,.neighbor){padding:0 .42em;font-size:.82em;border-width:1.5px;background:#0b1e31cc;box-shadow:none}
 .token.cursor{z-index:4;outline:.22em solid #ffe383;box-shadow:0 0 0 .46em #132838,0 0 1.4em #ffd375}
 .token.cursor:after{content:"";position:absolute;left:calc(50% - .62em);bottom:calc(100% + .7em);border:.62em solid transparent;border-top:1em solid #ffe383;filter:drop-shadow(0 2px 3px #162737)}
 #modal.forecast{width:min(70vw,124vh);font-size:min(1.36vw,2.42vh);box-shadow:0 0 0 100vmax #07182c88}
