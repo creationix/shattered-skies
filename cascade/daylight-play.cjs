@@ -77,7 +77,11 @@ const { pathToFileURL } = require("node:url");
 		});
 		await page.goto(url);
 		await ready();
-		assert.deepEqual(rgb(await page.evaluate(() => colors.horizon)), day);
+		// On a busy machine the sky is drawn once before the saved match loads.
+		await page.waitForFunction(
+			(day) => colors.horizon.map((x) => Math.round(255 * x)).join() === day.join(),
+			day,
+		);
 		assert.deepEqual(errors, []);
 		console.log("Sunrise, handoff fade, noon, sunset, early win and 50-round restore passed");
 	} finally {

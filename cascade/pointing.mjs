@@ -54,7 +54,7 @@ export function deeds(g, n, all = false) {
 		friend = allied(g, n.owner, g.player),
 		list = [];
 	const add = (kind, from, order, p = preview(g, from.id, order)) =>
-		list.push({ kind, from: from.id, order, text: p.text, error: p.error });
+		list.push({ kind, from: from.id, order, text: p.text ?? "", error: p.error });
 	const own = mine ? choices(g, n.id) : [];
 	const [first] = senders(g, n);
 	if (first && !friend) add("attack", first, march(g, first, n));

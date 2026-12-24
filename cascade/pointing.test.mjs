@@ -62,6 +62,10 @@ for (const d of deeds(g, home).filter((d) => ["recruit", "build", "cut"].include
 // brings them in, and so does an ally.
 target.owner = 1;
 assert.ok(kinds(target).includes("attack") && kinds(target).includes("aid"));
+// With one troop left to send, the attack stays listed and says why. Its
+// empty text once froze the island list on every press.
+for (const a of senders(g, target)) a.units = 1;
+assert.equal(deeds(g, target).find((d) => d.kind === "attack").text, "");
 target.owner = 0;
 assert.ok(kinds(target).includes("bring") && !kinds(target).includes("attack"));
 const team = newMatch(724, 4, "alliance");

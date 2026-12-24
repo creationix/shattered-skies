@@ -171,7 +171,8 @@ body.far .token{font-size:max(.8em,11px);padding:.08em .4em}body.far .token:not(
 body:not(.wide) .token:is(.candidate,.neighbor) :is(.gains,.level,.reach){display:none}
 body:not(.wide) .token:is(.candidate,.neighbor){padding:0 .42em;font-size:.82em;border-width:1.5px;background:#0b1e31cc;box-shadow:none}
 .token.cursor{z-index:4;outline:.22em solid #ffe383;box-shadow:0 0 0 .46em #132838,0 0 1.4em #ffd375}
-.token.cursor:after{content:"";position:absolute;left:calc(50% - .62em);bottom:calc(100% + .7em);border:.62em solid transparent;border-top:1em solid #ffe383;filter:drop-shadow(0 2px 3px #162737)}
+.token.cursor:after{content:"";position:absolute;top:calc(50% - .62em);right:calc(100% + .5em);border:.62em solid transparent;border-right:1em solid #ffe383;filter:drop-shadow(0 2px 3px #162737)}
+.token.cursor.left:after{right:auto;left:calc(100% + .5em);border-right-color:transparent;border-left:1em solid #ffe383}
 #modal.forecast{width:min(70vw,124vh);font-size:min(1.36vw,2.42vh);box-shadow:0 0 0 100vmax #07182c88}
 .forecast h1{font-size:2em;margin:.16em 0 .6em}
 #modal.forecast button{display:grid;align-items:center;grid-template-columns:2.8em 8em 1fr;min-height:3.6em;padding:.6em .9em;border:1px solid #90d4ef38}

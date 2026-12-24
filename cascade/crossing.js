@@ -1039,14 +1039,22 @@ export function landscape(tv) {
 		}
 		for (const el of labels) {
 			const n = g.nodes[+el.dataset.id],
+				// The island pointed at keeps its land clear: its label stands beside it.
+				aside = el.classList.contains("cursor"),
 				pos = point(n)
 					// Labels clear the top of the Great Engine.
 					.add(V(0, overview ? 1 : world[n.id].rings ? 5 : 2.75, 0))
 					.project(camera);
 			const x = Math.round((1 + pos.x) * 0.5 * innerWidth),
-				y = Math.round((1 - pos.y) * 0.5 * innerHeight);
+				y = Math.round((1 - pos.y) * 0.5 * innerHeight),
+				// On whichever side has more room.
+				side = x > innerWidth * 0.55 ? -1 : 1,
+				r = Math.round((Math.max(n.rx, n.rz) * innerHeight) / (2 * distance));
+			el.classList.toggle("left", side < 0);
 			const transform =
-				"translate(" + x + "px," + y + "px) translate(-50%,-50%)";
+				"translate(" + x + "px," + y + "px) translate(" +
+				(!aside ? "-50%" : side < 0 ? "calc(-100% - 1.7em - " + r + "px)" : "calc(1.7em + " + r + "px)") +
+				",-50%)";
 			if (el.dataset.last !== transform) {
 				el.style.transform = transform;
 				el.dataset.last = transform;

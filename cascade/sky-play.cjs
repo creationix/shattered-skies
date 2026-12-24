@@ -69,10 +69,9 @@ const { pathToFileURL } = require("node:url");
 		// Track the incoming island's projected position before and after A.
 		const centered = async () => {
 			await page.waitForFunction(() => {
+				// The label stands beside its island, so read where it is anchored.
 				const n = document.querySelector("#labels .source, #labels .dest");
-				if (!n) return false;
-				const box = n.getBoundingClientRect();
-				return Math.abs(box.x + box.width / 2 - innerWidth / 2) <= 2;
+				return n && Math.abs(parseInt(n.style.transform.slice(10)) - innerWidth / 2) <= 2;
 			});
 			const source = page.locator("#labels .source, #labels .dest");
 			const id = Number(await source.getAttribute("data-id"));
