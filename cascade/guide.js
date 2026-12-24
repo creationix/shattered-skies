@@ -454,8 +454,8 @@ function pages(input, limit) {
 			art: turns,
 			lead: "Attack, recruit or build, in any order. Then the next player goes.",
 			facts: [
-				["Crafts are extra.", "Learning one costs ore, not an action."],
-				["One more?", "Give " + donationCosts[0] + " ore to the player in last place for an extra action."],
+				["Crafts open more.", "Learning one costs ore, not an action. Each adds buildings or moves."],
+				["One more?", "With Muster, give " + donationCosts[0] + " ore to the player in last place for an extra action."],
 			],
 		},
 		{
@@ -483,7 +483,7 @@ function pages(input, limit) {
 			art: crossing,
 			lead: "Bridges go both ways. Waterfalls only go down. Rising wind also goes back up.",
 			facts: [
-				["Break a bridge", "for " + bridgeCosts.cut + " ore to block an attack. Building one costs " + bridgeCosts.repair + "."],
+				["With Blasting, break a bridge", "for " + bridgeCosts.cut + " ore to block an attack. Building one costs " + bridgeCosts.repair + "."],
 				["Capitals", "start safe from rivals for two rounds."],
 			],
 		},

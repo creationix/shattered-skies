@@ -245,6 +245,8 @@ const { choose, chosen, seek } = require("./choose.cjs");
 			const { g } = inspectMatch();
 			g.orders = 2;
 			g.ore[0] = 4;
+			// Coronation opens the Guildhall, whose point decides this match.
+			g.crafts[0].push("coronation");
 		});
 		await pad("tour");
 		await choose(p, "Recruit", true);
@@ -427,7 +429,7 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		await pad("tour", "back", "back");
 		console.log("Illustrated guide, sound effects and mute control passed");
 		await p.keyboard.press("b");
-		// The balanced four-player start is Duskcrest. The armory fits here.
+		// The balanced four-player start is Duskcrest. A new kingdom knows the Farm and the Watchtower.
 		await p.keyboard.press("ArrowRight");
 		await p.keyboard.press("ArrowRight");
 		await p.keyboard.press("Enter");
@@ -440,20 +442,22 @@ const { choose, chosen, seek } = require("./choose.cjs");
 			p.evaluate(() => JSON.parse(localStorage.getItem("cascades-match-v1")));
 		const match = await saved();
 		assert.equal(match.g.orders, 2);
-		assert.equal(match.g.ore[0], 1);
-		assert.equal(match.g.nodes[match.id].built[0].kind, "Armory");
+		assert.equal(match.g.ore[0], 2);
+		assert.equal(match.g.nodes[match.id].built[0].kind, "Watchtower");
 		await p.reload();
 		await p.waitForFunction(() => window.tvAction);
 		await press("tour");
-		assert.match(await p.locator("#stock").innerText(), /1 ore .* 2 actions/);
+		assert.match(await p.locator("#stock").innerText(), /2 ore .* 2 actions/);
 		await press("build");
 		for (
 			let n = 0;
-			n < 7 && !(await p.locator("#list .chosen").innerText()).includes("Ore Rig");
+			n < 7 && !(await p.locator("#list .chosen").innerText()).includes("Farm");
 			n++
 		)
 			await press("right");
-		assert.match(await p.locator("#list .chosen").innerText(), /Ore Rig.*Needs 3 ore/s);
+		assert.match(await p.locator("#list .chosen").innerText(), /Farm · 2 ore/);
+		// What Ramparts and Coronation open isn't offered yet.
+		assert.doesNotMatch(await p.locator("#list").innerText(), /Armory|Guildhall/);
 		await press(
 			"back",
 			"back",

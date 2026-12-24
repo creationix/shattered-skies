@@ -44,6 +44,7 @@ export const people = (g, p) => g.crafts?.[p]?.find((id) => peoples[id]);
 // Found each kingdom. Matches saved before peoples have none, and play on.
 export function found(g, chosen) {
 	g.crafts = chosen.map((id) => (id ? [peoples[id].craft, id] : []));
+	g.gated = true;
 	// A head start helps whoever moves first, so the other side of a duel gets
 	// more ore to answer with.
 	if (g.players === 2) g.ore[1]++;

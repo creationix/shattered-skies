@@ -76,7 +76,7 @@ import {
 	soundscape,
 } from "./effects.js";
 import { chapters, guide } from "./guide.js";
-import { crafts, recruits, unready } from "./crafts.mjs";
+import { crafts, locked, recruits, unready } from "./crafts.mjs";
 import { engineName, hasEngine } from "./engine.mjs";
 import { corps, draft, power, stand, strike, trains } from "./corps.mjs";
 import { awards } from "./awards.mjs";
@@ -1221,9 +1221,11 @@ function turnItems() {
 		},
 	];
 }
+// The buildings this kingdom knows how to raise.
+const shop = () => structures.filter((kind) => !locked(g, kind));
 function planItems() {
 	const a = source();
-	return structures.map((kind, i) => {
+	return shop().map((kind, i) => {
 		const plan = plans[kind];
 		const why = duplicateClock({ kind })
 			? "Already hold one"
@@ -1762,14 +1764,15 @@ function pick(hit) {
 let piece = 0,
 	placement;
 function choosePlan(i) {
-	piece = wrap(i, structures.length);
-	const kind = structures[piece],
+	const open = shop();
+	piece = wrap(i, open.length);
+	const kind = open[piece],
 		a = source();
 	placement = fit(a, kind, true) || { kind, x: 0, z: 0, turn: 0 };
 	mode = "catalog";
 }
 function openPlans() {
-	choosePlan(Math.max(0, structures.findIndex((kind) => fit(source(), kind))));
+	choosePlan(Math.max(0, shop().findIndex((kind) => fit(source(), kind))));
 }
 function footprint(p) {
 	const lots = cells(p);

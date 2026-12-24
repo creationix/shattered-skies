@@ -1,7 +1,7 @@
 import { bank, witness } from "./awards.mjs";
 import { naturalWeather } from "./weather-rules.mjs";
 import { kingdom, cultures, maxPlayers } from "./cultures.mjs";
-import { crafts, price, skilled, spread, unready } from "./crafts.mjs";
+import { crafts, locked, price, skilled, spread, unready } from "./crafts.mjs";
 import {
 	breach,
 	combine,
@@ -917,7 +917,7 @@ export function donation(g) {
 export const bridgeCosts = { cut: 2, repair: 1 };
 export function choices(g, id, includeDonation = true) {
 	if (g.lastOrder || g.done || g.nodes[id]?.owner !== g.player) return [];
-	const offer = includeDonation && donation(g);
+	const offer = includeDonation && !locked(g, "donate") && donation(g);
 	const moves = [],
 		spans = [];
 	for (const r of routes(g, id)) {
@@ -926,7 +926,7 @@ export function choices(g, id, includeDonation = true) {
 			moves.push({ ...r, type: "move" });
 			continue;
 		}
-		if (e.kind === "bridge")
+		if (e.kind === "bridge" && !locked(g, "cut"))
 			spans.push({ ...r, type: e.broken ? "repair" : "cut" });
 		if (e.broken) continue;
 		if (r.kind !== "blocked") moves.push({ ...r, type: "move" });
@@ -1026,6 +1026,8 @@ export function preview(g, id, order, count) {
 	if (order.type === "build") {
 		const error = conflict(a, order.plan);
 		if (error) return fail(error);
+		const craft = locked(g, order.plan.kind);
+		if (craft) return fail("Learn " + crafts[craft].name + " first");
 		if (order.plan.kind === "Clock" && holdsClock(owned(g)))
 			return fail("Already hold a Grand Clock");
 		const { benefit } = plans[order.plan.kind],

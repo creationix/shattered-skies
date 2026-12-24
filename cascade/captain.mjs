@@ -2,7 +2,7 @@ import { instantiate } from "./encantis/module.js";
 import tacticsBinary from "./encantis/tactics.wasm.js";
 import { kingdom } from "./cultures.mjs";
 import { people } from "./peoples.mjs";
-import { crafts, price, recruits, unready } from "./crafts.mjs";
+import { crafts, locked, price, recruits, unready } from "./crafts.mjs";
 import { breach, corps, draft, lift, enough, holding, power, squad, stand, strike } from "./corps.mjs";
 import { has, level, rising, steps } from "./levels.mjs";
 import {
@@ -92,8 +92,9 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 	const saving =
 		canInvest &&
 		ore >= plans.Clock.cost - 3 &&
+		!locked(g, "Clock") &&
 		holdings.some((n) => n.lots && site(n, "Clock"));
-	const cost = giftCost(g);
+	const cost = !locked(g, "donate") && giftCost(g);
 	if (
 		!saving &&
 		g.orders === 1 &&
@@ -212,7 +213,7 @@ export function decide(g, style = g.captains?.[g.player] || "adaptive") {
 		}
 		if (!a.lots?.length) continue;
 		const build = (kind, score) => {
-			if (ore < buildCost(g, kind) || score <= best.score) return;
+			if (ore < buildCost(g, kind) || score <= best.score || locked(g, kind)) return;
 			const plan = site(a, kind);
 			if (plan)
 				consider({ type: "build", plan, reward: pick(a, remaining, danger, exposed > 0) }, score);
@@ -760,7 +761,7 @@ function strategy(
 			boon = style === "flat" ? 0 : raise(a, reward, remaining) - dangerCost;
 		function build(kind, score) {
 			if (boon > 0) score += boon;
-			if (ore < buildCost(g, kind) || score <= best.score) return;
+			if (ore < buildCost(g, kind) || score <= best.score || locked(g, kind)) return;
 			const plan = site(a, kind);
 			if (plan)
 				consider(

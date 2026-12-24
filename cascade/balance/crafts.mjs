@@ -39,6 +39,8 @@ for (let seed = +first; seed < +first + +count; seed++) {
 	if (path === "off") delete g.crafts;
 	// STILL=1 leaves the Great Engine out.
 	if (process.env.STILL) for (const n of g.nodes) delete n.engine;
+	// OPEN=1 plays the rules from before crafts unlocked buildings, bridges and extra actions.
+	if (process.env.OPEN) delete g.gated;
 	for (const [p, n] of (process.env.SEATS ?? "").split(",").entries())
 		if (p < P) g.ore[p] += +n;
 	const words = path.split("+"),

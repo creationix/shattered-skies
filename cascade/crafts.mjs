@@ -6,7 +6,7 @@ export const crafts = {
 		name: "Prospecting",
 		branch: "Rim",
 		cost: 4,
-		benefit: "+1 ore from each Mine and Capital",
+		benefit: "+1 ore from each Mine and Capital. Build Ore Rigs",
 	},
 	windriding: {
 		name: "Windriding",
@@ -20,7 +20,7 @@ export const crafts = {
 		branch: "Rim",
 		needs: "windriding",
 		cost: 4,
-		benefit: "Train Sappers, who break down walls",
+		benefit: "Train Sappers, who break down walls. Break and build bridges",
 	},
 	skyships: {
 		name: "Skyships",
@@ -40,7 +40,7 @@ export const crafts = {
 		branch: "Valley",
 		needs: "harvest",
 		cost: 3,
-		benefit: "Recruit 5 troops instead of 3",
+		benefit: "Recruit 5 troops instead of 3. Buy extra actions",
 	},
 	chivalry: {
 		name: "Chivalry",
@@ -60,14 +60,14 @@ export const crafts = {
 		name: "Ramparts",
 		branch: "Hold",
 		cost: 3,
-		benefit: "+1 guard on every island. Train Archers",
+		benefit: "+1 guard on every island. Train Archers. Build Armories and Keeps",
 	},
 	coronation: {
 		name: "Coronation",
 		branch: "Hold",
 		needs: "ramparts",
 		cost: 5,
-		benefit: "+2 points from each Capital",
+		benefit: "+2 points from each Capital. Build Guildhalls and Grand Clocks",
 	},
 	monuments: {
 		name: "Monuments",
@@ -84,6 +84,21 @@ export const crafts = {
 		benefit: "+2 guard on every island. Airships can't land there",
 	},
 };
+// A match opens with a few things to do, and crafts bring the rest. Matches
+// begun before this (no g.gated) keep everything open.
+export const gates = {
+	Factory: "prospecting",
+	cut: "blasting",
+	repair: "blasting",
+	donate: "muster",
+	Armory: "ramparts",
+	Keep: "ramparts",
+	Clock: "coronation",
+	Depot: "coronation",
+};
+// The craft the player to move still needs for this, or nothing.
+export const locked = (g, what) =>
+	g.gated && gates[what] && !g.crafts[g.player].includes(gates[what]) ? gates[what] : "";
 // Every island carries what its owner knows, so any rule about an island can
 // answer without the rest of the game.
 export const skilled = (n, craft) => !!n.crafts?.includes(craft);
