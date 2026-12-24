@@ -698,11 +698,12 @@ export function landscape(tv) {
 		zoom = next;
 	}
 	// One camera serves the whole match: a point, a heading and a distance. The
-	// view tilts from the board up to the atlas with zoom. Nothing but the player
-	// turns it, so right stays right from one island to the next.
+	// view looks steeply down, so no island hides another, and rises to the
+	// atlas with zoom. Only fingers and the mouse turn it, never a gamepad or
+	// the game, so right stays right from one island to the next.
 	const heading = 1.09;
 	const free = { at: V(), angle: heading, lean: 0, distance: 17 };
-	const freeLow = 0.78;
+	const freeLow = 1.2;
 	let worldSpan = 37,
 		subject = "";
 	function freePitch() {

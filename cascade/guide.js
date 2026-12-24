@@ -436,7 +436,7 @@ function pages(input, limit) {
 					? [
 							["Y", "opens the turn menu: End turn, Crafts and Whole world."],
 							["B", "goes back one step."],
-							["Right stick and triggers", "turn and zoom the view. Click the stick to reset."],
+							["Whole world", "in the turn menu shows every island at once."],
 						]
 					: keys
 						? [

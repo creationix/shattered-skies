@@ -57,14 +57,13 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		const watch = async () => {
 			const before = await stateOf();
 			await axes(90, 0, 80, -35, 0, 80);
-			await p.waitForFunction((d) => inspectMatch().camera.distance < d, before.camera.distance, { timeout: 1200 });
+			await p.waitForTimeout(200);
 			await axes();
 			const after = await stateOf();
-			assert.notEqual(after.camera.angle, before.camera.angle);
+			// Sticks leave the view, the mode and the match alone while watching.
+			assert.deepEqual(after.camera, before.camera);
 			assert.equal(after.mode, before.mode);
 			assert.deepEqual(after.g, before.g);
-			await pad("recenter");
-			assert.equal((await stateOf()).camera.angle, rest.angle);
 		};
 		await axes(8, -8, 9, 6, 4, 0);
 		await p.waitForTimeout(100);
@@ -72,10 +71,8 @@ const { choose, chosen, seek } = require("./choose.cjs");
 		await axes(0, 0, 85, -65, 0, 66);
 		await p.waitForTimeout(320);
 		await neutral();
-		const orbit = (await stateOf()).camera;
-		assert.ok(orbit.angle !== rest.angle && orbit.lean !== rest.lean && orbit.distance < rest.distance);
-		await pad("recenter");
-		await p.waitForTimeout(620);
+		// The right stick and triggers never turn, tilt or zoom the map.
+		assert.deepEqual((await stateOf()).camera, rest);
 		// The stick's exact heading picks the island, whoever owns it.
 		const aim = await p.evaluate(() => {
 			const { g, id, view } = inspectMatch();

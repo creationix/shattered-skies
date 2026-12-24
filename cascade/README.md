@@ -46,13 +46,13 @@ Back undoes one step at a time and opens the pause menu from the board. The turn
 | Build here | | X | B |
 | Turn a building | Hold OK | LB and RB | R |
 | Move the view | | | Drag |
-| Turn the view | | Right stick | Right-drag or Shift-drag |
-| Zoom | Whole world | LT and RT | Scroll or pinch |
+| Turn the view | | | Right-drag or Shift-drag |
+| Zoom | Whole world | Whole world | Scroll or pinch |
 | Reset the view | | Click the right stick | 0 |
 
 When choosing troops, left and right change the number. If several islands can join, up and down switch between them.
 
-The view never turns by itself, so left on the screen stays left on the map. An arrow goes to the nearest island in that direction. `node pointing.test.mjs` checks that the arrows can reach every island from every other one, on maps for two to ten players and at several angles.
+The view looks steeply down so no island hides another, and it never turns by itself, so left on the screen stays left on the map. A remote or gamepad has two views: close, and **Whole world** from the turn menu. An arrow goes to the nearest island in that direction. `node pointing.test.mjs` checks that the arrows can reach every island from every other one, on maps for two to ten players and at several angles.
 
 ### Rules
 

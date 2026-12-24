@@ -112,12 +112,12 @@ const { pathToFileURL } = require("node:url");
 		assert.notEqual((await camera()).angle, rest.angle);
 		await reset();
 		await p.keyboard.press("ArrowLeft");
-		assert.notEqual((await camera()).angle, rest.angle);
+		assert.equal((await camera()).angle, rest.angle);
 		assert.deepEqual((await state()).g, waiting.g);
 		await p.keyboard.press("Enter");
 		await p.clock.resume();
 		await p.waitForFunction(() => inspectMatch().mode === "pass");
-		console.log("Mouse and arrow orbit during CPU play, fast forward and fresh handoff passed");
+		console.log("Mouse orbit during CPU play, fast forward and fresh handoff passed");
 		assert.deepEqual(errors, []);
 		console.log(
 			"Mouse pan, turn, scroll, pinch, reset, grid panning and island clicks passed",

@@ -83,13 +83,8 @@ const { pathToFileURL } = require("node:url");
 		await send([7], [0, 0, 0.65, 0.3]);
 		await page.waitForTimeout(140);
 		await send();
-		const camera = (await state()).camera;
-		assert.ok(
-			camera.angle !== rest.angle && camera.distance < rest.distance && camera.lean !== rest.lean,
-			JSON.stringify(camera),
-		);
-		await press(11);
-		assert.equal((await state()).camera.angle, rest.angle);
+		// The right stick and trigger leave the map's view alone.
+		assert.deepEqual((await state()).camera, rest);
 		const home = (await state()).picked.island;
 		const initial = (await state()).g;
 		// The D-pad steps to an island nobody here owns and A shows its choices.
@@ -139,7 +134,7 @@ const { pathToFileURL } = require("node:url");
 		assert.equal((await state()).g.player, 1);
 		assert.deepEqual(errors, []);
 		console.log(
-			"Chrome standard pad, analog orbit/zoom, D-pad, menu, build, map, reconnect and fresh A passed",
+			"Chrome standard pad, still camera, D-pad, menu, build, map, reconnect and fresh A passed",
 		);
 	} finally {
 		await browser.close();

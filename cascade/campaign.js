@@ -1985,7 +1985,6 @@ function scoreboard() {
 }
 function cpuButtons() {
 	return [
-		["", input.pad ? "RS  Orbit" : input === keyboard ? "Drag to orbit" : "◀ ▶  Orbit"],
 		...(fast ? [] : [["tour", input.confirm + "  Fast forward"]]),
 		["back", input.cancel + "  Menu"],
 	];
@@ -2227,7 +2226,6 @@ function drawStorm() {
 							...(input.pad
 								? [
 										["map", "Y  Next"],
-										["", "LT / RT  Zoom"],
 									]
 								: [["capture", input.map + "  Next"]]),
 							["tour", confirm + "  Review"],
@@ -3516,12 +3514,9 @@ function analogFrame(t) {
 	if (t > until) return resetAxes();
 	const { x, y, u, v, zoom, hx, hy } = axes,
 		hat = hx || hy;
-	// Camera input must not redraw an order, cancel moving troops, change
-	// the handoff device or pass a left-stick command into the next turn.
-	if (watching()) {
-		if (u || v || zoom) view.adjust(u, v, zoom, dt);
-		return;
-	}
+	// A stick must not redraw an order, cancel moving troops, change the
+	// handoff device or pass a command into the next turn.
+	if (watching()) return;
 	const strength = Math.hypot(x, y);
 	const active = hat || strength > 0.32 || u || v || zoom;
 	// Ignore normal stick drift when the player switches back to the keyboard.
@@ -3529,9 +3524,8 @@ function analogFrame(t) {
 		input = axisInput;
 		drawUI();
 	}
-	if ((u || v || zoom) && pointerContext()) {
-		view.adjust(u, v, zoom, dt);
-	}
+	// The right stick and triggers frame the building grid. The map keeps its view.
+	if (mode === "place") view.adjust(u, v, zoom, dt);
 	const step = steps.step(
 		t,
 		hat ? hx : x,
@@ -3557,14 +3551,6 @@ function sendAction(action, source) {
 	if (action === "recenter" && pointerContext()) {
 		view.home(subjects());
 		return true;
-	}
-	if (!surprise && watching()) {
-		const dx = Number(action === "right") - Number(action === "left");
-		const dy = Number(action === "down") - Number(action === "up");
-		if (dx || dy) {
-			view.adjust(dx, dy, 0, 0.12);
-			return true;
-		}
 	}
 	if (mode === "casting") return true;
 	if (!surprise && confirmScreen()) {

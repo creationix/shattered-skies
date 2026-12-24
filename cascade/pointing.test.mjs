@@ -15,7 +15,7 @@ let worst = 0, total = 0, trips = 0;
 for (let players = 2; players <= 10; players++)
 	for (const seed of [724, 725, 733, 901])
 		for (const angle of [0.81, 0, 2.2, 4.1])
-			for (const pitch of [0.78, 1.42]) {
+			for (const pitch of [1.2, 1.42]) {
 				const g = newMatch(seed, players);
 				const next = g.nodes.map((n) =>
 					arrows.map(([x, y]) => hop(g.nodes, n, view(n, angle, pitch), x, y).id));
