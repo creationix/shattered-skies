@@ -22,10 +22,6 @@ const tips = [
 		ready: (s) => s.ore >= 2,
 		text: () => "Try Build on your land. A Farm adds a troop every turn.",
 	},
-	{
-		id: "end",
-		text: (c) => "Your turn ends after your last action. To stop early, " + c.end + ".",
-	},
 ];
 export const lessons = tips.map((t) => t.id);
 export function nextTip(learned, state, controls) {

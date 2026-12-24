@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { lessons, nextTip } from "./tips.mjs";
-const c = { move: "Move", act: "Press A", end: "press Y" };
+const c = { move: "Move", act: "Press A" };
 const order = [], learned = [];
 for (let tip; (tip = nextTip(learned, { ore: 3 }, c)); learned.push(tip.id)) {
 	order.push(tip.id);
@@ -8,8 +8,8 @@ for (let tip; (tip = nextTip(learned, { ore: 3 }, c)); learned.push(tip.id)) {
 }
 assert.deepEqual(order, lessons);
 // A tip that needs ore waits for it. Doing things early skips their tips.
-assert.equal(nextTip(["look", "attack"], { ore: 0 }, c).id, "end");
-assert.equal(nextTip(["look", "attack", "end"], { ore: 0 }, c), undefined);
+assert.equal(nextTip(["look", "attack"], { ore: 0 }, c), undefined);
+assert.equal(nextTip(["look", "attack"], { ore: 2 }, c).id, "recruit");
 assert.equal(nextTip(["attack"], { ore: 3 }, c).id, "look");
 assert.equal(nextTip(["look", "recruit"], { ore: 3 }, c).id, "attack");
 console.log("First-match tips come in order, wait for ore and never repeat");

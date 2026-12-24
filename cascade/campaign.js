@@ -167,7 +167,7 @@ const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 let answers = [];
 const heard = () =>
 	revision("feedback").then(({ feedback }) => feedback.heard(answers.map((a) => a.id)), () => {});
-if (website && persist)
+if (website)
 	revision("feedback")
 		.then(({ feedback }) => feedback.replies())
 		.then((list) => {
@@ -2641,10 +2641,6 @@ function drawTip() {
 				touch: touching(),
 				move: input.pad ? "Move the left stick" : "Use the arrows to move",
 				act: touching() ? "Tap it" : "Press " + input.confirm,
-				end: touching()
-					? "tap End turn"
-					: (tv && !input.pad ? "hold OK" : "press " + input.map) +
-						" for the turn menu",
 			},
 		);
 	$("tip").hidden = !tip;
