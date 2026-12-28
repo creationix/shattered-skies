@@ -75,35 +75,36 @@ export func height(x: f64, z: f64) -> f64 =>
 
 // Two contiguous ranges. The atlas can omit everything below the cliff lip.
 type P = (x: f32, y: f32, z: f32)
-def split = 4096 * 3
-def capacity = 12288 * 3
-data pos: [*]mut P = mut [P(0.0, 0.0, 0.0); capacity]
-data tint: [*]mut P = mut [P(0.0, 0.0, 0.0); capacity]
+// Counted in faces, of three corners each.
+def split = 4096
+def capacity = 12288
+data pos: *mut [capacity][3]P = mut [[P(0.0, 0.0, 0.0); 3]; capacity]
+data tint: *mut [capacity][3]P = mut [[P(0.0, 0.0, 0.0); 3]; capacity]
 global base: u32 = 0
 global detail: u32 = 0
 export func positions() -> u32 => pos as u32
 export func colors() -> u32 => tint as u32
-export func tail() -> u32 => split * 3
-export func main_size() -> u32 => base * 3
-export func detail_size() -> u32 => (detail - split) * 3
-func vertex(i: u32, p: V, c: RGB) {
-  pos[i] = P((ox + p.x) to f32, (oy + p.y) to f32, (oz + p.z) to f32)
-  tint[i] = P(c.r to f32, c.g to f32, c.b to f32)
+export func tail() -> u32 => split * 9
+export func main_size() -> u32 => base * 9
+export func detail_size() -> u32 => (detail - split) * 9
+func vertex(i: u32#capacity, corner: u32#3, p: V, c: RGB) {
+  pos[i][corner] = P((ox + p.x) to f32, (oy + p.y) to f32, (oz + p.z) to f32)
+  tint[i][corner] = P(c.r to f32, c.g to f32, c.b to f32)
 }
 func tri(a: V, b: V, c: V, paint: RGB, near: bool) {
   let i: u32
   if near {
     i = detail
-    detail += 3
-    assert detail <= capacity
+    detail += 1
   } else {
     i = base
-    base += 3
-    assert base <= split
+    assert i < split
+    base += 1
   }
-  vertex(i, a, paint)
-  vertex(i + 1, b, paint)
-  vertex(i + 2, c, paint)
+  assert i < capacity
+  vertex(i, 0, a, paint)
+  vertex(i, 1, b, paint)
+  vertex(i, 2, c, paint)
 }
 
 func mix(a: RGB, b: RGB, t: f64) -> RGB =>
@@ -128,16 +129,19 @@ func meadow(a: V, b: V, c: V, lip: bool) {
   color = color.mix(RGB(0.21, 0.23, 0.18), sat((hills(x, z) - 0.53) * 2.2))
   tri(a, b, c, color.light(0.91 + 0.17 * rand()), false)
 }
-data rim: [*]mut V = mut [V(0.0, 0.0, 0.0); 84]
-data rings: [*]mut V = mut [V(0.0, 0.0, 0.0); 168]
+// The most points around an island, and the last two rings of them.
+def around = 84
+type Around = u32#(around + 1)
+data rim = mut [V(0.0, 0.0, 0.0); around]
+data rings: *mut [2][around]V = mut [[V(0.0, 0.0, 0.0); around]; 2]
 export func edge() -> u32 => rim as u32
-func surface(n: u32, layers: u32) {
-  let prev = rings
-  let inner = n
+func surface(n: Around, layers: u32) {
+  let prev = &rings[0]
+  let inner: Around = n
   for k in (layers + 1) {
     // Shorter rings near the central meadow avoid a starburst of sliver faces.
-    let count = if k * 6 <= layers { n / 4 } elif k * 3 <= layers { n / 2 } else { n }
-    let row = rings + (k % 2) * n
+    let count: Around = if k * 6 <= layers { n >> 2 } elif k * 3 <= layers { n >> 1 } else { n }
+    let row = &rings[k % 2]
     for j in count {
       let a = j to f64
       let t = k to f64
@@ -155,16 +159,19 @@ func surface(n: u32, layers: u32) {
       let z = sin(a) * r * rz
       row[j] = V(x, level(x, z, r / coast, abs(z - stream(x)) - width(x), hills(x, z)) - oy, z)
     }
-    if k == layers { rim[..count] = row[..count] }
+    if k == layers { rim[..] = row[..] }
     if k > 0 {
-      let segments = if k == 1 { count } else { inner }
+      let segments: Around = if k == 1 { count } else { inner }
       for i in segments {
         let j = (i + 1) % segments
+        assert j < segments
         if segments != count {
           let m = i * 2
+          let next = j * 2
+          assert m < around - 1 && next < around
           meadow(prev[i], row[m + 1], row[m], false)
           meadow(prev[i], prev[j], row[m + 1], false)
-          meadow(prev[j], row[j * 2], row[m + 1], false)
+          meadow(prev[j], row[next], row[m + 1], false)
           continue
         }
         // Cross the gentler diagonal on steep riverbanks to avoid pinching the channel.
@@ -220,7 +227,7 @@ func vine(p: V, l: f64, w: f64, c: RGB) {
 
 data scale = [1.01:f64, 0.95, 0.79, 0.54, 0.25, 0.0]
 data depth = [0.065:f64, 0.22, 0.50, 0.72, 0.91, 1.0]
-func cliffs(n: u32) {
+func cliffs(n: Around) {
   let prev = rim
   let deep = rx * (0.82 + 0.21 * cos(phase * 2.0))
   let drift = sin(phase) * 1.25
@@ -230,7 +237,7 @@ func cliffs(n: u32) {
   for k in 6 {
     let d = depth[k]
     let size = scale[k]
-    let row = rings + (k % 2) * n
+    let row = &rings[k % 2]
     for i in n {
       let theta = (i to f64) * tau / (n to f64)
       // A ridge continues through successive layers, then converges on one tip.
@@ -241,6 +248,7 @@ func cliffs(n: u32) {
     }
     for i in n {
       let j = (i + 1) % n
+      assert j < n
       let a = (i to f64) * tau / (n to f64)
       let ledge = sin(a * 4.0 + phase + d * 3.0) * 0.5 + 0.5
       let band = if k == 1 { 0.54 } elif k == 3 { 0.31 } else { 0.08 }
@@ -283,7 +291,7 @@ func cliffs(n: u32) {
   }
 }
 export func generate(n: u32, layers: u32) -> u32 {
-  assert n >= 12 && n <= 84 && n % 4 == 0 && layers >= 6 && layers <= 19
+  assert n >= 12 && n <= around && n % 4 == 0 && layers >= 6 && layers <= 19
   base = 0
   detail = split
   let begin = state
