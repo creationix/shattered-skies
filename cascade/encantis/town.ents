@@ -20,6 +20,8 @@ def gold = 0xffbc47
 def lamp = 0xffef8b
 def teal = 0x277b80
 def tile = 0x984537
+// A part that stands on both sides is built once for each, mirrored.
+data sides = [1.0:f32, -1.0]
 def capacity = 2048
 data faces: *mut [capacity][3]V = mut [[V(0.0, 0.0, 0.0); 3]; capacity]
 data paints = mut [0:u32; capacity]
@@ -41,9 +43,9 @@ func ring(x: f32, z: f32, y: f32, w: f32, d: f32, paint: u32) {
   quad(V(x - w, y, z - d), V(x - w, y, z + d), V(x + w, y, z + d), V(x + w, y, z - d), paint)
 }
 func wall(x: f32, z: f32, y: f32, top: f32, w: f32, d: f32, paint: u32) {
-  for i in 2 {
-    let u = if i == 0 { w } else { -w }
-    let v = if i == 0 { d } else { -d }
+  for s in sides {
+    let u = w * s
+    let v = d * s
     quad(V(x - u, y, z + v), V(x + u, y, z + v), V(x + u, top, z + v), V(x - u, top, z + v), paint)
     quad(V(x + u, y, z + v), V(x + u, y, z - v), V(x + u, top, z - v), V(x + u, top, z + v), paint)
   }
@@ -67,16 +69,14 @@ func tower(x: f32, z: f32, y: f32, top: f32, r: f32, t: f32, n: u32, paint: u32)
     let u = V(x + cos(theta) * t, top, z + sin(theta) * t)
     tri(a, b, v, paint)
     if t > 0.0 { tri(v, b, u, paint) }
-    a = v
-    b = u
+    (a, b) = (v, u)
   }
 }
 // Hipped roofs have a short ridge and bright metal end caps.
 func roof(x: f32, z: f32, y: f32, w: f32, d: f32, rise: f32, paint: u32) {
   let h = y + rise
   let l = w * 0.69
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     let end = V(x + l * s, h, z)
     let a = V(x - w * s, y, z + d * s)
     let b = V(x + w * s, y, z + d * s)
@@ -143,8 +143,7 @@ func castle() {
     let window = 0.22 + 0.28 * (i to f32)
     arch(window, 0.917, 1.24, 1.595, 0.068, ink)
     arch(window, 0.922, 1.29, 1.55, 0.034, lamp)
-    for j in 2 {
-      let side: f32 = if j == 0 { 0.035 } else { 0.965 }
+    for side in &[0.035:f32, 0.965] {
       quad(V(side, 1.24, window - 0.1), V(side, 1.24, window), V(side, 1.53, window), V(side, 1.53, window - 0.1), ink)
     }
   }
@@ -159,10 +158,8 @@ func lookout() {
   tower(0.0, 0.0, 0.85, 1.05, 0.28, 0.459, 8, oak)
   tower(0.0, 0.0, 1.05, 1.12, 0.459, 0.459, 8, gold)
   arch(0.0, 0.357, 0.16, 0.55, 0.084, ink)
-  for i in 4 {
-    let x: f32 = if i < 2 { 0.24 } else { -0.24 }
-    let z: f32 = if i % 2 == 0 { 0.24 } else { -0.24 }
-    wall(x, z, 1.12, 1.57, 0.036, 0.036, ink)
+  for x in sides {
+    for z in sides { wall(0.24 * x, 0.24 * z, 1.12, 1.57, 0.036, 0.036, ink) }
   }
   ring(0.0, 0.0, 1.12, 0.3, 0.3, oak)
   tower(0.0, 0.0, 1.12, 1.24, 0.12, 0.22, 6, copper)
@@ -175,8 +172,7 @@ func lookout() {
 func armory() {
   block(0.0, 0.0, 0.0, 0.68, 1.38, 0.395, ash)
   roof(0.0, 0.0, 0.71, 1.46, 0.46, 0.45, slate)
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     block(s * 1.19, 0.0, 0.0, 0.96, 0.226, 0.433, slate)
     block(s * 1.19, 0.0, 0.94, 1.025, 0.258, 0.456, enamel)
     for j in 2 {
@@ -249,34 +245,33 @@ func farm() {
 func pithead() {
   block(0.0, 0.0, 0.0, 0.2, 0.415, 0.413, slate)
   ring(0.0, 0.0, 0.208, 0.32, 0.309, ink)
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     let x = 0.32 * s
     wall(x, 0.0, 0.2, 1.024, 0.064, 0.085, oak)
-    for j in 2 {
-      let z: f32 = if j == 0 { 0.36 } else { -0.36 }
+    for front in sides {
+      let z = 0.36 * front
       quad(V(x, 0.2, z), V(x, 0.2, z * 0.72), V(x, 0.845, 0.0), V(x, 0.994, 0.0), copper)
     }
   }
   block(0.0, 0.0, 0.971, 1.136, 0.432, 0.157, enamel)
   crest(0.0, 0.164, 1.041, 0.107, gold)
 }
+// The point at a distance and an angle from the center of an upright wheel.
+func spoke(center: V, r: f32, angle: f32) -> V =>
+  V(center.x + r * cos(angle), center.y + r * sin(angle), center.z)
 func cart(x: f32, z: f32) {
   block(x, z, 0.068, 0.394, 0.343, 0.26, oak)
   wall(x, z, 0.31, 0.365, 0.35, 0.277, copper)
   for j in 2 {
-    let wheel_x = x - 0.21 + 0.42 * (j to f32)
+    let hub = V(x - 0.21 + 0.42 * (j to f32), 0.135, z + 0.275)
     for k in 6 {
       let a = (k to f32) * pi / 3.0
       let b = a + pi / 3.0
-      tri(V(wheel_x, 0.135, z + 0.275), V(wheel_x + 0.11 * cos(a), 0.135 + 0.11 * sin(a), z + 0.275), V(wheel_x + 0.11 * cos(b), 0.135 + 0.11 * sin(b), z + 0.275), ink)
+      tri(hub, hub.spoke(0.11, a), hub.spoke(0.11, b), ink)
     }
   }
-  for i in 2 {
-    let offset: f32 = if i == 0 { -0.139 } else { 0.139 }
-    let h: f32 = if i == 0 { 0.666 } else { 0.568 }
-    tower(x + offset, z, 0.392, h, 0.192, 0.0, 5, gold)
-  }
+  tower(x - 0.139, z, 0.392, 0.666, 0.192, 0.0, 5, gold)
+  tower(x + 0.139, z, 0.392, 0.568, 0.192, 0.0, 5, gold)
 }
 func wheel() {
   for i in 16 {
@@ -301,8 +296,7 @@ func wheel() {
 func rig() {
   pithead()
   wheel()
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     let x = s * 0.337
     wall(x, -0.107, 1.13, 2.02, 0.046, 0.06, slate)
     quad(V(x, 0.04, -0.79), V(x, 0.04, -0.65), V(x, 1.86, -0.065), V(x, 2.02, -0.065), oak)
@@ -341,16 +335,16 @@ func foundry() {
 // A finished gear stands on the casting bed beside the molten crucible.
 func cog(x: f32, z: f32) {
   block(x, z, 0.0, 0.17, 0.415, 0.346, slate)
-  let y: f32 = 0.563
+  let center = V(x, 0.563, z + 0.11)
   for j in 24 {
     let a = (j to f32) * pi / 12.0
     let b = a + pi / 12.0
     let r: f32 = if j % 3 == 0 { 0.338 } else { 0.446 }
     let t: f32 = if (j + 1) % 3 == 0 { 0.338 } else { 0.446 }
-    let v = V(x + r * cos(a), y + r * sin(a), z + 0.11)
-    let u = V(x + t * cos(b), y + t * sin(b), z + 0.11)
+    let v = center.spoke(r, a)
+    let u = center.spoke(t, b)
     quad(v, u, V(u.x, u.y, z - 0.11), V(v.x, v.y, z - 0.11), copper)
-    quad(v, u, V(x + 0.139 * cos(b), y + 0.139 * sin(b), z + 0.11), V(x + 0.139 * cos(a), y + 0.139 * sin(a), z + 0.11), gold)
+    quad(v, u, center.spoke(0.139, b), center.spoke(0.139, a), gold)
   }
 }
 func casting(x: f32, z: f32) {
@@ -401,9 +395,9 @@ func small_farm(wide: bool) {
   if wide {
     for j in 3 {
       let u = 0.68 + 0.32 * (j to f32)
-      for k in 2 {
-        let r: f32 = if k == 0 { -0.144 } else { 0.144 }
-        quad(V(u + r, 0.0, -0.4), V(u + r, 0.0, 0.4), V(u, 0.235, 0.4), V(u, 0.235, -0.4), gold)
+      for s in sides {
+        let edge = u - 0.144 * s
+        quad(V(edge, 0.0, -0.4), V(edge, 0.0, 0.4), V(u, 0.235, 0.4), V(u, 0.235, -0.4), gold)
       }
     }
   }
@@ -418,8 +412,7 @@ func palace(wide: bool) {
   block(x, 0.34, 0.34, 0.408, width + 0.028, 0.745, gold)
   block(x, 0.237, 0.408, 1.08, width - 0.065, 0.574, stone)
   block(x, 0.237, 1.08, 1.18, width, 0.641, enamel)
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     let end = x + s * wing
     tower(end, 0.762, 0.414, 1.28, 0.249, 0.245, 6, cream)
     tower(end, 0.762, 1.28, 1.355, 0.291, 0.291, 6, copper)
@@ -476,10 +469,11 @@ func dial(side: u32, u: f32, v: f32, z: f32) -> V => if side == 0 {
 } else {
   V(-z, 2.135 + v, u)
 }
+// The tip of a hand on one of the faces.
+func hand(side: u32, angle: f32, r: f32, z: f32) -> V => dial(side, cos(angle) * r, sin(angle) * r, z)
 func grand_clock() {
   block(0.0, 0.0, 0.0, 0.264, 1.414, 0.45, slate)
-  for i in 2 {
-    let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+  for s in sides {
     block(s * 0.494, s * 0.957, 0.0, 0.613, 0.906, 0.415, stone)
     roof(s * 0.494, s * 0.957, 0.646, 0.98, 0.476, 0.399, enamel)
     for j in 3 {
@@ -500,11 +494,11 @@ func grand_clock() {
     for i in 12 {
       let a = pi * (i to f32) / 6.0
       let b = a + pi / 6.0
-      let l = dial(k, cos(a) * 0.412, sin(a) * 0.412, 0.48)
-      let r = dial(k, cos(b) * 0.412, sin(b) * 0.412, 0.48)
+      let l = hand(k, a, 0.412, 0.48)
+      let r = hand(k, b, 0.412, 0.48)
       tri(dial(k, 0.0, 0.0, 0.48), l, r, lamp)
-      quad(l, r, dial(k, cos(b) * 0.468, sin(b) * 0.468, 0.486), dial(k, cos(a) * 0.468, sin(a) * 0.468, 0.486), copper)
-      tri(dial(k, cos(a) * 0.362, sin(a) * 0.362, 0.486), dial(k, cos(a - 0.055) * 0.415, sin(a - 0.055) * 0.415, 0.486), dial(k, cos(a + 0.055) * 0.415, sin(a + 0.055) * 0.415, 0.486), oak)
+      quad(l, r, hand(k, b, 0.468, 0.486), hand(k, a, 0.468, 0.486), copper)
+      tri(hand(k, a, 0.362, 0.486), hand(k, a - 0.055, 0.415, 0.486), hand(k, a + 0.055, 0.415, 0.486), oak)
     }
     tri(dial(k, -0.058, 0.019, 0.495), dial(k, 0.042, -0.055, 0.495), dial(k, 0.205, 0.31, 0.495), ink)
     tri(dial(k, -0.04, -0.063, 0.495), dial(k, 0.042, 0.057, 0.495), dial(k, -0.273, 0.128, 0.495), ink)
@@ -517,43 +511,45 @@ func grand_clock() {
   tower(0.0, 0.0, 3.852, 4.113, 0.06, 0.0, 6, gold)
 }
 
-export func build(model: u32, lots: u32) -> u32 {
+// The host gives a model by its number, in this order.
+enum Model { Farm, Factory, Armory, Keep, Watchtower, Depot, Mine, Foundry, Harbor, Capital, Clock }
+export func build(model: Model, lots: u32) -> u32 {
   count = 0
-  if model == 0 {
+  if model == Farm {
     if lots >= 3 { farm() } else { small_farm(lots == 2) }
-  } elif model == 1 {
+  } elif model == Factory {
     rig()
-  } elif model == 2 {
+  } elif model == Armory {
     armory()
-  } elif model == 3 {
+  } elif model == Keep {
     castle()
-  } elif model == 4 {
+  } elif model == Watchtower {
     lookout()
-  } elif model == 5 {
+  } elif model == Depot {
     hall()
-  } elif model == 6 {
+  } elif model == Mine {
     pithead()
     if lots == 2 {
       block(1.0, 0.0, 0.0, 0.32, 0.32, 0.258, oak)
       tower(1.0, 0.0, 0.32, 0.639, 0.368, 0.0, 6, gold)
     }
-  } elif model == 7 {
+  } elif model == Foundry {
     foundry()
     if lots >= 2 { cog(1.0, if lots == 2 { 0.0 } else { 1.0 }) }
     if lots == 4 {
       casting(0.0, -1.0)
       casting(0.0, 1.0)
     }
-  } elif model == 8 {
+  } elif model == Harbor {
     harbor()
     if lots == 2 {
       wall(1.0, 0.0, 0.0, 0.415, 0.355, 0.36, stone)
       tower(1.0, 0.0, 0.415, 0.815, 0.627, 0.0, 4, enamel)
       arch(1.0, 0.37, 0.0, 0.36, 0.117, oak)
     }
-  } elif model == 9 {
+  } elif model == Capital {
     if lots >= 4 { palace(lots == 6) } else { small_capital(lots == 2) }
-  } elif model == 10 {
+  } elif model == Clock {
     grand_clock()
   }
   return count
@@ -579,8 +575,8 @@ func rope(x: f32, y: f32, x2: f32, y2: f32, z: f32) {
 }
 func pier(x: f32, y: f32, broken: bool) {
   block(x, 0.0, y - 0.59, y - 0.027, 0.163, 0.426, slate)
-  for j in 2 {
-    let z: f32 = if j == 0 { 0.348 } else { -0.348 }
+  for s in sides {
+    let z = 0.348 * s
     wall(x, z, y - 0.139, y + 0.517, 0.075, 0.075, oak)
     let cap: u32 = if broken { 0xffad25 } else { 0xffcc6b }
     if broken { wall(x, z, y + 0.362, y + 0.517, 0.084, 0.084, cap) }
@@ -595,9 +591,9 @@ func broken_end(x: f32, y: f32, s: f32) {
     tri(V(x, y, z - 0.114), V(x, y, z + 0.114), V(x + r * s, y - 0.056, z), 0xd29152)
   }
 }
-export func span(length: f32, rise: f32, sag: f32, n: u32, bays: u32, broken: u32) -> u32 {
+export func span(length: f32, rise: f32, sag: f32, n: u32, bays: u32, broken: bool) -> u32 {
   count = 0
-  if broken != 0 {
+  if broken {
     broken_end(0.0, 0.0, 1.0)
     broken_end(length, rise, -1.0)
     return count
@@ -634,8 +630,8 @@ export func span(length: f32, rise: f32, sag: f32, n: u32, bays: u32, broken: u3
     let hi = curve(rise, sag, last)
     let mid = 0.5 * (start + last)
     let dip = curve(rise, sag, mid) + 0.348
-    for k in 2 {
-      let side: f32 = if k == 0 { 0.348 } else { -0.348 }
+    for s in sides {
+      let side = 0.348 * s
       if j != 0 {
         wall(start * length, side, lo - 0.167, lo + 0.467, 0.047, 0.047, oak)
         tower(start * length, side, lo + 0.467, lo + 0.529, 0.072, 0.0, 4, copper)
