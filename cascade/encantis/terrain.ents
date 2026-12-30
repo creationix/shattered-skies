@@ -9,9 +9,7 @@ export memory
 def tau = 6.283185307179586:f64
 type V = (x: f64, y: f64, z: f64)
 type RGB = (r: f64, g: f64, b: f64)
-global ox: f64 = 0.0
-global oy: f64 = 0.0
-global oz: f64 = 0.0
+global origin = V(0.0, 0.0, 0.0)
 global rx: f64 = 1.0
 global rz: f64 = 1.0
 global spring: f64 = 0.0
@@ -26,13 +24,11 @@ func rand() -> f64 {
   step()
   return state to f64 / 4294967296.0
 }
-export func setup(seed: u32, index: u32, x: f64, y: f64, z: f64, w: f64, d: f64, wet: u32, pool: f64) -> f64 {
-  ox = x
-  oy = y
-  oz = z
+export func setup(seed: u32, index: u32, x: f64, y: f64, z: f64, w: f64, d: f64, wet: bool, pool: f64) -> f64 {
+  origin = V(x, y, z)
   rx = w
   rz = d
-  river = wet != 0
+  river = wet
   spring = pool
   id = index
   state = seed
@@ -55,7 +51,7 @@ func radius(a: f64) -> f64 {
   let mask = if river { min(1.0, abs(sin(a)) * 4.0) } else { 1.0 }
   return 1.0 + ((0.09 + 0.071 * sin(phase)) * cos(3.0 * a + phase) +
     0.124 * sin((4.0 + (id % 4) to f64) * a + phase * 0.6) +
-      0.065 * sin(9.0 * a - phase) + 0.023 * cos(14.0 * a + phase)) * mask
+    0.065 * sin(9.0 * a - phase) + 0.023 * cos(14.0 * a + phase)) * mask
 }
 export func frac(x: f64, z: f64) -> f64 {
   let u = x / rx
@@ -67,7 +63,7 @@ export func hills(x: f64, z: f64) -> f64 {
   return max(0.0, (m + 0.56) * sat((-z / rz - 0.18) * 2.4) + 0.13 * sin(x * 0.8 + z * 0.2) + 0.07)
 }
 func level(x: f64, z: f64, f: f64, bank: f64, rise: f64) -> f64 {
-  return oy - 0.18 + sat((bank + 0.13) * 3.6) * (0.32 + rise * sat((1.08 - f) * 3.0) +
+  return origin.y - 0.18 + sat((bank + 0.13) * 3.6) * (0.32 + rise * sat((1.08 - f) * 3.0) +
     0.025 * sin(6.0 * x + 2.0 * z)) - 0.18 * sat((f - 0.93) * 13.0)
 }
 export func height(x: f64, z: f64) -> f64 =>
@@ -88,7 +84,7 @@ export func tail() -> u32 => split * 9
 export func main_size() -> u32 => base * 9
 export func detail_size() -> u32 => (detail - split) * 9
 func vertex(i: u32#capacity, corner: u32#3, p: V, c: RGB) {
-  pos[i][corner] = P((ox + p.x) to f32, (oy + p.y) to f32, (oz + p.z) to f32)
+  pos[i][corner] = P((origin.x + p.x) to f32, (origin.y + p.y) to f32, (origin.z + p.z) to f32)
   tint[i][corner] = P(c.r to f32, c.g to f32, c.b to f32)
 }
 func tri(a: V, b: V, c: V, paint: RGB, near: bool) {
@@ -111,18 +107,19 @@ func mix(a: RGB, b: RGB, t: f64) -> RGB =>
   RGB(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t)
 func light(c: RGB, f: f64) -> RGB => RGB(c.r * f, c.g * f, c.b * f)
 func add(p: V, x: f64, y: f64, z: f64) -> V => V(p.x + x, p.y + y, p.z + z)
-data sunny = [RGB(0.54, 0.57, 0.09), RGB(0.33, 0.54, 0.05), RGB(0.69, 0.44, 0.06),
-  RGB(0.36, 0.54, 0.14), RGB(0.44, 0.56, 0.07), RGB(0.26, 0.57, 0.23), RGB(0.60, 0.48, 0.05)]
-data shade = [RGB(0.07, 0.27, 0.09), RGB(0.04, 0.28, 0.10), RGB(0.19, 0.29, 0.06),
-  RGB(0.03, 0.24, 0.12), RGB(0.09, 0.28, 0.07), RGB(0.03, 0.22, 0.15), RGB(0.20, 0.29, 0.06)]
+// Each meadow in the sun and in the shade.
+data meadows = [(RGB(0.54, 0.57, 0.09), RGB(0.07, 0.27, 0.09)), (RGB(0.33, 0.54, 0.05), RGB(0.04, 0.28, 0.10)),
+  (RGB(0.69, 0.44, 0.06), RGB(0.19, 0.29, 0.06)), (RGB(0.36, 0.54, 0.14), RGB(0.03, 0.24, 0.12)),
+  (RGB(0.44, 0.56, 0.07), RGB(0.09, 0.28, 0.07)), (RGB(0.26, 0.57, 0.23), RGB(0.03, 0.22, 0.15)),
+  (RGB(0.60, 0.48, 0.05), RGB(0.20, 0.29, 0.06))]
 // Sample each triangle at its centroid for cool damp hollows, dry ridges
 // and narrow alluvial banks.
 func meadow(a: V, b: V, c: V, lip: bool) {
   let x = (a.x + b.x + c.x) / 3.0
   let z = (a.z + b.z + c.z) / 3.0
   let wet = sat(0.46 + 0.29 * cos(0.8 * x + phase) + 0.24 * sin(z * 0.74 + x * 0.4) + 0.11 * sin(2.3 * z - 1.8 * x))
-  let i = id % 7
-  let color = sunny[i].mix(shade[i], wet)
+  let (sunny, shade) = meadows[id % 7]
+  let color = sunny.mix(shade, wet)
   let bank = abs(z - stream(x)) - width(x)
   let sand = if lip { 0.64 } else { 0.0 }
   color = color.mix(RGB(0.76, 0.49, 0.19), max(sand, 0.88 * sat((0.34 - bank) * 3.2)))
@@ -157,14 +154,13 @@ func surface(n: Around, layers: u32) {
       let r = (1.0 + (coast - 1.0) * min(1.0, 1.65 * t)) * t
       let x = cos(a) * r * rx
       let z = sin(a) * r * rz
-      row[j] = V(x, level(x, z, r / coast, abs(z - stream(x)) - width(x), hills(x, z)) - oy, z)
+      row[j] = V(x, level(x, z, r / coast, abs(z - stream(x)) - width(x), hills(x, z)) - origin.y, z)
     }
     if k == layers { rim[..] = row[..] }
     if k > 0 {
       let segments: Around = if k == 1 { count } else { inner }
       for i in segments {
         let j = (i + 1) % segments
-        assert j < segments
         if segments != count {
           let m = i * 2
           let next = j * 2
@@ -225,8 +221,8 @@ func vine(p: V, l: f64, w: f64, c: RGB) {
   }
 }
 
-data scale = [1.01:f64, 0.95, 0.79, 0.54, 0.25, 0.0]
-data depth = [0.065:f64, 0.22, 0.50, 0.72, 0.91, 1.0]
+// Six belts of rock down to the tip: how wide each is, and how deep.
+data belts = [(1.01:f64, 0.065:f64), (0.95, 0.22), (0.79, 0.50), (0.54, 0.72), (0.25, 0.91), (0.0, 1.0)]
 func cliffs(n: Around) {
   let prev = rim
   let deep = rx * (0.82 + 0.21 * cos(phase * 2.0))
@@ -234,9 +230,8 @@ func cliffs(n: Around) {
   let lean = -0.68 * cos(phase)
   let warm = 0.5 + 0.5 * sin(phase + id to f64)
   let basalt = RGB(0.14, 0.10, 0.15).mix(RGB(0.25, 0.125, 0.073), warm)
-  for k in 6 {
-    let d = depth[k]
-    let size = scale[k]
+  for k, belt in belts {
+    let (size, d) = belt
     let row = &rings[k % 2]
     for i in n {
       let theta = (i to f64) * tau / (n to f64)
@@ -248,7 +243,6 @@ func cliffs(n: Around) {
     }
     for i in n {
       let j = (i + 1) % n
-      assert j < n
       let a = (i to f64) * tau / (n to f64)
       let ledge = sin(a * 4.0 + phase + d * 3.0) * 0.5 + 0.5
       let band = if k == 1 { 0.54 } elif k == 3 { 0.31 } else { 0.08 }
